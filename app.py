@@ -584,7 +584,7 @@ DEFAULT_CREDENTIALS = {
 }
 
 DEFAULT_PANELS = {
-    "P1": "Panel 1", "P2": "Admission panel", "P3": "Panel 3", "P4": "Panel 4", "P5": "Panel 5",
+    "P1": "Entry panel", "P2": "Upload form panel", "P3": "List for data", "P4": "Panel 4", "P5": "Panel 5",
     "P6": "Panel 6", "P7": "CCE panel", "P8": "Panel 8", "P9": "Panel 9", "P10": "Panel 10",
     "P11": "Panel 11", "P12": "Panel 12", "P13": "Panel 13", "P14": "Panel 14", "P15": "Panel admin"
 }
@@ -739,7 +739,12 @@ def load_panel_names():
 def _load_panel_names_cached():
     if os.path.exists(PANEL_NAME_FILE):
         try:
-            with open(PANEL_NAME_FILE, "r", encoding="utf-8") as f: return json.load(f)
+            with open(PANEL_NAME_FILE, "r", encoding="utf-8") as f: _pn = json.load(f)
+            # purane default naam (jo kabhi rename nahi hue) naye default naam se badal do
+            for _pk, _old in (("P1", "Panel 1"), ("P2", "Admission panel"), ("P3", "Panel 3")):
+                if _pn.get(_pk) == _old:
+                    _pn[_pk] = DEFAULT_PANELS[_pk]
+            return _pn
         except: return DEFAULT_PANELS.copy()
     return DEFAULT_PANELS.copy()
 
@@ -2661,9 +2666,14 @@ function mkpdf(){
   var b=document.getElementById('pdfBtn');
   if(!window.html2pdf){alert('PDF library load nahi hui (internet check karein). Tab tak 🖨️ Print -> Save as PDF use karein.');return;}
   b.textContent='⏳ बन रही है...';
+  // area ko screen se bahar (left:-12000px) rakha gaya hai -> uska clone seedha visible position me do, warna PDF blank aati hai
+  var el=document.getElementById('area').cloneNode(true);
+  el.removeAttribute('id');
+  el.style.position='static'; el.style.left='0'; el.style.top='0'; el.style.width='1100px';
+  el.style.background='#fff'; el.style.color='#000';
   html2pdf().set({margin:8,filename:'__FNAME__.pdf',image:{type:'jpeg',quality:0.98},
     html2canvas:{scale:2},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}})
-   .from(document.getElementById('area')).save().then(function(){b.textContent='📄 PDF';});
+   .from(el).save().then(function(){b.textContent='📄 PDF';});
 }
 </script>
 """
