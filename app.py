@@ -2253,6 +2253,136 @@ def p1_renumber_law(df):
     out["Form No."] = [f"LAW{n:03d}" for n in range(1, len(out) + 1)]
     return out.reset_index(drop=True)
 
+# ==========================================================
+# 🧮 P6 (Marks) / 🏆 P7 (Result) — Marks 100 me se, Percentage aur Grade apne aap
+# ==========================================================
+P6_MARKS_FILE = "p6_marks.csv"        # Form No. -> Marks Obtained (yahin save hota hai)
+P6_TOTAL_MARKS = 100                  # ✏️ Total marks
+# ✏️ Grade scale: (minimum percentage, grade) — upar se neeche. Isse kam ho to P7_FAIL_GRADE.
+P7_GRADE_SCALE = [(90, "A+"), (80, "A"), (70, "B+"), (60, "B"), (50, "C"), (40, "D")]
+P7_FAIL_GRADE = "F"
+
+
+def p6_marks_load():
+    if os.path.exists(P6_MARKS_FILE):
+        try:
+            _d = pd.read_csv(P6_MARKS_FILE, dtype=str, keep_default_na=False)
+            return {str(r["Form No."]).strip(): str(r["Marks Obtained"]).strip() for _, r in _d.iterrows()}
+        except Exception:
+            pass
+    return {}
+
+
+def p6_marks_save(marks_map):
+    pd.DataFrame([{"Form No.": k, "Marks Obtained": v} for k, v in marks_map.items()],
+                 columns=["Form No.", "Marks Obtained"]).to_csv(P6_MARKS_FILE, index=False, encoding="utf-8-sig")
+
+
+def p67_num(v):
+    try:
+        if v is None or str(v).strip() == "" or str(v).strip().lower() == "nan":
+            return None
+        return float(str(v).strip())
+    except Exception:
+        return None
+
+
+def p67_pct(marks):
+    return None if marks is None or pd.isna(marks) else round(float(marks) * 100.0 / P6_TOTAL_MARKS, 2)
+
+
+def p67_pct_text(marks):
+    _p = p67_pct(marks)
+    return "" if _p is None else f"{_p:.2f}%"
+
+
+def p67_grade(marks):
+    _p = p67_pct(marks)
+    if _p is None:
+        return "—"
+    for _min, _g in P7_GRADE_SCALE:
+        if _p >= _min:
+            return _g
+    return P7_FAIL_GRADE
+
+
+def p67_base_df():
+    """P1 ki admission entries + P6 ke saved marks. Columns: Form No., Student Name, Father Name, Marks Obtained."""
+    _forms = p1_sort_entries(p1_form_load()).fillna("").astype(str)
+    _marks = p6_marks_load()
+    _rows = []
+    for _, _r in _forms.iterrows():
+        _fn = _r["Form No."].strip()
+        _rows.append({
+            "Form No.": _fn,
+            "Student Name": _r["Applicant Name (English)"].strip() or _r["Applicant Name (Hindi)"].strip(),
+            "Father Name": _r["Father Name"].strip(),
+            "Marks Obtained": p67_num(_marks.get(_fn)),
+        })
+    return pd.DataFrame(_rows, columns=["Form No.", "Student Name", "Father Name", "Marks Obtained"])
+
+
+def p67_export_block(df_out, title, fname, key):
+    """List ke niche: 📥 Excel + 📄 PDF + 🖨️ Print (A4 Landscape)."""
+    import html as _h
+    _df = df_out.fillna("").astype(str).reset_index(drop=True)
+    _head = "<th>S.No.</th>" + "".join(f"<th>{_h.escape(str(c))}</th>" for c in _df.columns)
+    _body = "".join(
+        f"<tr><td>{i + 1}</td>" + "".join(f"<td>{_h.escape(str(v))}</td>" for v in row) + "</tr>"
+        for i, row in enumerate(_df.values.tolist()))
+    _stamp = pd.Timestamp.now().strftime("%d-%m-%Y")
+    _html = """
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
+<style>
+ body{margin:0;font-family:"Segoe UI","Noto Sans Devanagari",Arial,sans-serif;background:transparent;}
+ .bar{display:flex;gap:16px;}
+ .bar button{flex:1;height:46px;border:0;border-radius:10px;color:#fff;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.22);font-family:inherit;}
+ .bar button:disabled{opacity:.65;cursor:wait;}
+ #pdfBtn{background:linear-gradient(135deg,#E04B4B,#B02A2A);}
+ #prBtn{background:linear-gradient(135deg,#2F6FDB,#1B4A9C);}
+ #area{position:absolute;left:-12000px;top:0;width:1062px;background:#fff;color:#000;padding:6px;}
+ #area h2{text-align:center;margin:0 0 4px 0;font-size:22px;color:#0F2A4A;}
+ #area .d{text-align:center;margin:0 0 12px 0;font-size:12px;color:#444;}
+ #area table{width:100%;border-collapse:collapse;font-size:13px;}
+ #area th{background:#0F2A4A;color:#fff;padding:7px 8px;border:1px solid #0F2A4A;text-align:left;}
+ #area td{padding:6px 8px;border:1px solid #9aa5b5;}
+ #area tr{page-break-inside:avoid;} #area thead{display:table-header-group;}
+ #area tr:nth-child(even) td{background:#F3F6FA;}
+ @media print{ .bar{display:none;} #area{position:static;width:auto;} @page{size:A4 landscape;margin:8mm;} }
+</style>
+<div class="bar">
+  <button id="pdfBtn" onclick="mkpdf()">📄 PDF डाउनलोड</button>
+  <button id="prBtn" onclick="window.print()">🖨️ Print</button>
+</div>
+<div id="area"><h2>__TITLE__</h2><p class="d">Date: __STAMP__</p><table><thead><tr>__HEAD__</tr></thead><tbody>__BODY__</tbody></table></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script>
+async function mkpdf(){
+  var b=document.getElementById('pdfBtn');
+  if(!window.html2pdf){alert('PDF library load nahi hui (internet check karein). Tab tak Print -> Save as PDF use karein.');return;}
+  b.disabled=true; b.textContent='⏳ बन रही है...';
+  try{ await document.fonts.load('400 14px "Noto Sans Devanagari"','अआइईक'); await document.fonts.ready; }catch(e){}
+  var el=document.getElementById('area').cloneNode(true);
+  el.removeAttribute('id'); el.style.position='static'; el.style.left='0'; el.style.top='0'; el.style.width='1062px'; el.style.background='#fff';
+  html2pdf().set({margin:8,filename:'__FNAME__.pdf',image:{type:'jpeg',quality:0.98},
+    html2canvas:{scale:2,scrollX:0,scrollY:0,windowWidth:1062},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},
+    pagebreak:{mode:['css']}}).from(el).save().then(function(){b.disabled=false;b.textContent='📄 PDF डाउनलोड';});
+}
+</script>
+"""
+    _html = (_html.replace("__TITLE__", _h.escape(title)).replace("__STAMP__", _stamp)
+                  .replace("__HEAD__", _head).replace("__BODY__", _body).replace("__FNAME__", fname))
+    _c1, _c2 = st.columns([1, 2])
+    with _c1:
+        st.download_button("📥 Excel डाउनलोड (.xlsx)", data=dataframe_to_excel_bytes(_df, title[:28]),
+                           file_name=f"{fname}.xlsx",
+                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                           key=key, use_container_width=True)
+    with _c2:
+        components.html(_html, height=56)
+    st.caption("📄 PDF / 🖨️ Print A4 Landscape में बनता है। PDF बनने में कुछ सेकंड लग सकते हैं।")
+
+
 P2_OCR_FIELDS = [c for c in P1_FORM_COLUMNS if c != "Entry Timestamp"]
 
 def p2_image_to_data_url(file_bytes, mime):
@@ -3521,7 +3651,68 @@ async function mkpdf(){
         # ----------------------------------------------------------------------
         # P4, P5, P6, P7: PLACEHOLDER PANELS (har panel ka kaam baad me jodna hai)
         # ----------------------------------------------------------------------
-        elif current_panel_id in ["P4", "P5", "P6", "P7"]:
+        elif current_panel_id == "P6":
+            st.header(f"🧮 {get_panel_title('P6')}")
+            st.caption(f"Marks Obtained ({P6_TOTAL_MARKS} में से) भरें और 💾 Save दबाएँ — Percentage अपने आप निकल जाएगा।")
+            _p6_msg = st.session_state.pop("p6_msg", None)
+            if _p6_msg:
+                st.success(_p6_msg)
+            _p6 = p67_base_df()
+            if _p6.empty:
+                st.info("अभी कोई Admission Form entry नहीं है। पहले P1 / P2 में entry करें।")
+            else:
+                _p6_done = int(_p6["Marks Obtained"].notna().sum())
+                st.markdown(f"**👥 कुल:** {len(_p6)} &nbsp;|&nbsp; **✅ Marks भरे:** {_p6_done} &nbsp;|&nbsp; **⏳ बाकी:** {len(_p6) - _p6_done}")
+                _p6_show = _p6.copy()
+                _p6_show["Percentage"] = [p67_pct_text(_x) for _x in _p6_show["Marks Obtained"]]
+                _p6_ed = st.data_editor(
+                    _p6_show, hide_index=True, use_container_width=True, num_rows="fixed",
+                    disabled=["Form No.", "Student Name", "Father Name", "Percentage"],
+                    column_config={
+                        "Marks Obtained": st.column_config.NumberColumn(
+                            f"Marks Obtained (/{P6_TOTAL_MARKS})", min_value=0, max_value=P6_TOTAL_MARKS, step=0.5, format="%g"),
+                    },
+                    key="p6_marks_editor")
+                _p6_new = {}
+                for _, _r in _p6_ed.iterrows():
+                    if not pd.isna(_r["Marks Obtained"]):
+                        _p6_new[str(_r["Form No."]).strip()] = f"{float(_r['Marks Obtained']):g}"
+                _p6_old = {str(_r["Form No."]).strip(): f"{float(_r['Marks Obtained']):g}"
+                           for _, _r in _p6.iterrows() if not pd.isna(_r["Marks Obtained"])}
+                if _p6_new != _p6_old:
+                    st.info("✏️ बदलाव अभी Save नहीं हुए — 💾 Save दबाने पर Percentage अपडेट होगा और P7 में Grade दिखेगा।")
+                if st.button("💾 Marks Save करें", type="primary", key="p6_save_btn"):
+                    _m = p6_marks_load()
+                    for _fn in list(_p6_old.keys()):
+                        _m.pop(_fn, None)
+                    _m.update(_p6_new)
+                    p6_marks_save(_m)
+                    st.session_state["p6_msg"] = f"🎉 {len(_p6_new)} students के Marks सेव हो गए।"
+                    st.rerun()
+
+                st.markdown("---")
+                st.subheader("📤 Export / Print")
+                _p6_out = _p6_show[["Form No.", "Student Name", "Father Name", "Marks Obtained", "Percentage"]].copy()
+                _p6_out["Marks Obtained"] = [("" if pd.isna(_x) else f"{_x:g}") for _x in _p6_out["Marks Obtained"]]
+                p67_export_block(_p6_out, "Marks List", f"marks_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p6_excel_download")
+
+        elif current_panel_id == "P7":
+            st.header(f"🏆 {get_panel_title('P7')}")
+            st.caption("Form No., Student Name, Father Name और Grade — Grade P6 के Marks से अपने आप बनता है।")
+            _p7 = p67_base_df()
+            if _p7.empty:
+                st.info("अभी कोई Admission Form entry नहीं है। पहले P1 / P2 में entry करें।")
+            else:
+                _p7["Grade"] = [p67_grade(_x) for _x in _p7["Marks Obtained"]]
+                _p7_out = _p7[["Form No.", "Student Name", "Father Name", "Grade"]]
+                _scale = " | ".join(f"{_g}: {_min}%+" for _min, _g in P7_GRADE_SCALE) + f" | {P7_FAIL_GRADE}: {P7_GRADE_SCALE[-1][0]}% से कम"
+                st.caption(f"📋 Grade scale — {_scale}  (जिनके Marks P6 में नहीं भरे, उनका Grade '—')")
+                st.dataframe(_p7_out, hide_index=True, use_container_width=True)
+                st.markdown("---")
+                st.subheader("📤 Export / Print")
+                p67_export_block(_p7_out, "Result List", f"result_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p7_excel_download")
+
+        elif current_panel_id in ["P4", "P5"]:
             st.markdown(
                 f"""<div class="pg-empty"><div class="pg-empty-ic">🚧</div>
                 <h3>{current_panel_id} abhi khali hai</h3>
