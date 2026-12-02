@@ -2204,77 +2204,129 @@ def find_short_term_logo_uri():
     return find_logo_uri("short") or find_logo_uri("stcc") or find_logo_uri("krgc")
 
 def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
-    """P3 ki list ke liye saaf, A4-landscape report ke pages (HTML) banata hai.
-    Har page par header + table header + footer (Page x of y); aakhri page par signature line."""
+    """P3 ki list ke liye saaf A4-landscape report (HTML pages).
+    - Text wrap hota hai (shabd beech se nahi katte).
+    - Agar columns zyada hain to unhe kai "hisso" me baant diya jata hai; har hisse me Form No. + Naam saath rehta hai,
+      taaki har page par saari details padhne layak size me aayein.
+    - Har page par header + table header + footer (Part / Page x of y); aakhri page par signature line."""
     import math as _math
     _esc = _html_escape_lib.escape
-    PAGE_H, HEAD_H, FOOT_H, PAD = 728, 84, 26, 12
+    PAGE_H, HEAD_H, FOOT_H, PAD = 728, 92, 26, 12
     CAP = PAGE_H - HEAD_H - FOOT_H - PAD          # table ke liye bachi hui height (px)
     SIGN_H = 56
-    LINE_H, CELL_PAD = 13, 9
-    TOTAL_W = 1062 - 46                           # S.No. column ke baad bacha hua width
-    rows = [[str(r[c]) for c in cols] for _, r in df_view.iterrows()]
-    # column widths: content ki lambai ke hisaab se (min/max ke saath)
-    mx = []
-    for j, c in enumerate(cols):
-        longest = max([len(r[j]) for r in rows] + [0])
-        longest_word = max([len(w) for w in c.split()] + [4])
-        mx.append(min(max(longest, longest_word + 2, 6), 38))
-    tot = float(sum(mx)) or 1.0
-    widths = [TOTAL_W * m / tot for m in mx]
+    LINE_H, CELL_PAD = 14, 10
+    SNO_W = 46
+    TOTAL_W = 1062 - SNO_W
+    CH = 6.9                                       # ek akshar ka andaza (px) — Hindi/English dono ke liye surakshit
+    cols = list(cols)
+    rows_all = {c: [str(v) for v in df_view[c].tolist()] for c in cols}
+    n_rows = len(df_view)
+
+    def _want(c):                                  # column ki pasand ki chaudai (px)
+        longest = max([len(v) for v in rows_all[c]] + [0])
+        longest_word = max([len(w) for w in c.split()] + [3])
+        need_min = longest_word * CH + 14          # sabse lamba shabd na kate
+        for v in rows_all[c]:
+            for w in v.split():
+                need_min = max(need_min, min(len(w), 22) * CH + 14)
+        ideal = min(longest, 34) * CH + 14
+        return max(need_min, min(ideal, 260)), need_min
+
+    anchors = [c for c in ("Form No.", "Applicant Name (English)") if c in cols]
+    if not anchors:
+        anchors = cols[:1]
+    rest = [c for c in cols if c not in anchors]
+    a_w = sum(_want(c)[0] for c in anchors)
+    avail = TOTAL_W - a_w
+    groups, cur, cur_w = [], [], 0.0
+    for c in rest:
+        w = _want(c)[0]
+        if cur and cur_w + w > avail:
+            groups.append(cur); cur, cur_w = [], 0.0
+        cur.append(c); cur_w += w
+    if cur or not groups:
+        groups.append(cur)
+    n_groups = len(groups)
+
     def _lines(text, w):
-        cpl = max(int((w - 10) / 6.4), 3)
-        return max(1, sum(max(1, _math.ceil(len(part) / cpl)) for part in str(text).split("\n")))
-    head_h = max(_lines(c, widths[j]) for j, c in enumerate(cols)) * LINE_H + CELL_PAD + 2
-    row_h = [max([_lines(v, widths[j]) for j, v in enumerate(r)] + [1]) * LINE_H + CELL_PAD for r in rows]
-    # pages me baato (greedy)
-    pages, cur, used = [], [], head_h
-    for i, h in enumerate(row_h):
-        if cur and used + h > CAP:
-            pages.append(cur); cur, used = [], head_h
-        cur.append(i); used += h
-    if cur:
-        pages.append(cur)
-    if not pages:
-        pages = [[]]
-    sign_page_new = (head_h + sum(row_h[i] for i in pages[-1]) + SIGN_H > CAP) and bool(pages[-1])
-    if sign_page_new:
+        cpl = max(int((w - 12) / CH), 2)
+        total = 0
+        for part in str(text).split("\n"):
+            line, cnt = 0, 1
+            for word in part.split(" "):
+                wl = len(word)
+                if line == 0:
+                    line = wl
+                elif line + 1 + wl <= cpl:
+                    line += 1 + wl
+                else:
+                    cnt += 1; line = wl
+                if wl > cpl:
+                    cnt += _math.ceil(wl / cpl) - 1
+            total += cnt
+        return max(1, total)
+
+    # har hisse ke liye pages banao
+    built = []   # (group_cols, widths, pages(list of row index lists), head_h, row_h)
+    for g in groups:
+        gcols = anchors + g
+        want = [_want(c)[0] for c in gcols]
+        scale = TOTAL_W / sum(want)
+        widths = [w * scale for w in want] if scale >= 1 else [_want(c)[1] * (TOTAL_W / sum(_want(x)[1] for x in gcols)) for c in gcols]
+        head_h = max(_lines(c, widths[j]) for j, c in enumerate(gcols)) * LINE_H + CELL_PAD + 2
+        row_h = [max(_lines(rows_all[c][i], widths[j]) for j, c in enumerate(gcols)) * LINE_H + CELL_PAD for i in range(n_rows)]
+        pages, cp, used = [], [], head_h
+        for i, h in enumerate(row_h):
+            if cp and used + h > CAP:
+                pages.append(cp); cp, used = [], head_h
+            cp.append(i); used += h
+        if cp:
+            pages.append(cp)
+        if not pages:
+            pages = [[]]
+        built.append((gcols, widths, pages, head_h, row_h))
+    # aakhri hisse ke aakhri page par signature ki jagah chahiye
+    gcols, widths, pages, head_h, row_h = built[-1]
+    if pages[-1] and head_h + sum(row_h[i] for i in pages[-1]) + SIGN_H > CAP:
         pages.append([])
-    n_pages = len(pages)
+    n_pages = sum(len(bg[2]) for bg in built)
     now = pd.Timestamp.now().strftime("%d/%m/%Y %H:%M")
-    colgroup = '<col style="width:46px">' + "".join(f'<col style="width:{w:.1f}px">' for w in widths)
-    thead = "<thead><tr><th class='c'>S.No.</th>" + "".join(f"<th>{_esc(c)}</th>" for c in cols) + "</tr></thead>"
     logo_html = f'<img class="logo" src="{logo_uri}">' if logo_uri else '<div class="logo ph">🏛️</div>'
     right_logo_html = f'<img class="logo" src="{right_logo_uri}">' if right_logo_uri else '<div class="logo" style="border:none"></div>'
-    out = []
-    for pi, idxs in enumerate(pages):
-        body = "".join(
-            "<tr><td class='c'>" + str(i + 1) + "</td>" + "".join(f"<td>{_esc(v)}</td>" for v in rows[i]) + "</tr>" for i in idxs
-        )
-        table = f'<table>{"<colgroup>" + colgroup + "</colgroup>"}{thead}<tbody>{body}</tbody></table>' if idxs else ""
-        sign = ""
-        if pi == n_pages - 1:
-            sign = ('<div class="sign"><div>तैयार करने वाला / Prepared By</div><div>जाँचकर्ता / Verified By</div>'
-                    '<div>प्राचार्य / Principal</div></div>')
-        out.append(
-            f'<div class="pg">'
-            f'<div class="hd">{logo_html}<div class="ttl">'
-            f'<div class="hi">शासकीय कमलाराजा कन्या स्नातकोत्तर स्वशासी महाविद्यालय ग्वालियर (म.प्र.)</div>'
-            f'<div class="en">Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)</div>'
-            f'<div class="sub">Short Term Vocational / Skill Based Certificate Course — Admission Form Entries</div>'
-            f'<div class="meta">दिनांक / Date: <b>{now}</b> &nbsp;|&nbsp; कुल एंट्रियाँ / Total: <b>{len(rows)}</b></div></div>'
-            f'{right_logo_html}</div>'
-            f'<div class="bd">{table}</div>{sign}'
-            f'<div class="ft"><span>Admission Form Entries</span><span>Page {pi + 1} of {n_pages}</span></div>'
-            f'</div>'
-        )
+    out, pno = [], 0
+    for gi, (gcols, widths, pages, head_h, row_h) in enumerate(built):
+        colgroup = f'<col style="width:{SNO_W}px">' + "".join(f'<col style="width:{w:.1f}px">' for w in widths)
+        thead = "<thead><tr><th class='c'>S.No.</th>" + "".join(f"<th>{_esc(c)}</th>" for c in gcols) + "</tr></thead>"
+        for pi, idxs in enumerate(pages):
+            pno += 1
+            body = "".join(
+                "<tr><td class='c'>" + str(i + 1) + "</td>" + "".join(f"<td>{_esc(rows_all[c][i])}</td>" for c in gcols) + "</tr>" for i in idxs
+            )
+            table = f'<table><colgroup>{colgroup}</colgroup>{thead}<tbody>{body}</tbody></table>' if idxs else ""
+            sign = ""
+            if pno == n_pages:
+                sign = ('<div class="sign"><div>तैयार करने वाला / Prepared By</div><div>जाँचकर्ता / Verified By</div>'
+                        '<div>प्राचार्य / Principal</div></div>')
+            part = f" — Part {gi + 1} of {n_groups}" if n_groups > 1 else ""
+            out.append(
+                f'<div class="pg">'
+                f'<div class="hd">{logo_html}<div class="ttl">'
+                f'<div class="hi">शासकीय कमलाराजा कन्या स्नातकोत्तर स्वशासी महाविद्यालय ग्वालियर (म.प्र.)</div>'
+                f'<div class="en">Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)</div>'
+                f'<div class="sub">Short Term Vocational / Skill Based Certificate Course — Admission Form Entries</div>'
+                f'<div class="meta">दिनांक / Date: <b>{now}</b> &nbsp;|&nbsp; कुल एंट्रियाँ / Total: <b>{n_rows}</b></div></div>'
+                f'{right_logo_html}</div>'
+                f'<div class="bd">{table}</div>{sign}'
+                f'<div class="ft"><span>Admission Form Entries{part}</span><span>Page {pno} of {n_pages}</span></div>'
+                f'</div>'
+            )
     css = """
  *{box-sizing:border-box;}
  .pg{width:1062px;height:%dpx;position:relative;background:#fff;color:#111;overflow:hidden;
      font-family:'Noto Sans Devanagari','Mangal','Nirmala UI','Segoe UI',Arial,sans-serif;page-break-after:always;break-after:page;}
  .pg:last-child{page-break-after:auto;break-after:auto;}
  .hd{height:%dpx;display:flex;align-items:center;gap:14px;border-bottom:3px solid #C9973F;padding:6px 4px 8px 4px;}
- .logo{width:62px;height:62px;object-fit:contain;flex-shrink:0;border-radius:8px;border:1.5px solid #C9973F;}
+ .logo{width:66px;height:66px;object-fit:contain;flex-shrink:0;border-radius:8px;border:1.5px solid #C9973F;}
  .logo.ph{display:flex;align-items:center;justify-content:center;font-size:30px;}
  .ttl{flex:1;text-align:center;}
  .hi{font-size:17px;font-weight:700;color:#0F2A4A;line-height:1.25;}
@@ -2283,8 +2335,8 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
  .meta{font-size:10.5px;color:#333;margin-top:2px;}
  .bd{padding-top:8px;}
  table{border-collapse:collapse;width:100%%;table-layout:fixed;font-size:10.5px;line-height:%dpx;}
- th{background:#0F2A4A;color:#fff;font-weight:600;text-align:left;padding:4px 5px;border:1px solid #0F2A4A;vertical-align:middle;word-wrap:break-word;overflow-wrap:anywhere;}
- td{padding:4px 5px;border:1px solid #C9D3E0;vertical-align:top;word-wrap:break-word;overflow-wrap:anywhere;}
+ th{background:#0F2A4A;color:#fff;font-weight:600;text-align:left;padding:5px 6px;border:1px solid #0F2A4A;vertical-align:middle;white-space:normal;word-break:normal;overflow-wrap:break-word;}
+ td{padding:5px 6px;border:1px solid #C9D3E0;vertical-align:top;white-space:normal;word-break:normal;overflow-wrap:break-word;}
  tbody tr:nth-child(even) td{background:#F4F7FB;}
  th.c,td.c{text-align:center;}
  .sign{position:absolute;left:0;right:0;bottom:%dpx;display:flex;justify-content:space-between;padding:0 30px;font-size:11px;color:#333;}
