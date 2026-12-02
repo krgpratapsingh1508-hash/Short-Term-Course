@@ -2164,6 +2164,95 @@ def p2_ocr_form_image(data_url):
             pass
     return _out, None
 
+
+def p3_build_report_pages(df_view, cols, logo_uri=""):
+    """P3 ki list ke liye saaf, A4-landscape report ke pages (HTML) banata hai.
+    Har page par header + table header + footer (Page x of y); aakhri page par signature line."""
+    import math as _math
+    _esc = _html_escape_lib.escape
+    PAGE_H, HEAD_H, FOOT_H, PAD = 728, 84, 26, 12
+    CAP = PAGE_H - HEAD_H - FOOT_H - PAD          # table ke liye bachi hui height (px)
+    SIGN_H = 56
+    LINE_H, CELL_PAD = 13, 9
+    TOTAL_W = 1062 - 46                           # S.No. column ke baad bacha hua width
+    rows = [[str(r[c]) for c in cols] for _, r in df_view.iterrows()]
+    # column widths: content ki lambai ke hisaab se (min/max ke saath)
+    mx = []
+    for j, c in enumerate(cols):
+        longest = max([len(r[j]) for r in rows] + [0])
+        longest_word = max([len(w) for w in c.split()] + [4])
+        mx.append(min(max(longest, longest_word + 2, 6), 38))
+    tot = float(sum(mx)) or 1.0
+    widths = [TOTAL_W * m / tot for m in mx]
+    def _lines(text, w):
+        cpl = max(int((w - 10) / 6.4), 3)
+        return max(1, sum(max(1, _math.ceil(len(part) / cpl)) for part in str(text).split("\n")))
+    head_h = max(_lines(c, widths[j]) for j, c in enumerate(cols)) * LINE_H + CELL_PAD + 2
+    row_h = [max([_lines(v, widths[j]) for j, v in enumerate(r)] + [1]) * LINE_H + CELL_PAD for r in rows]
+    # pages me baato (greedy)
+    pages, cur, used = [], [], head_h
+    for i, h in enumerate(row_h):
+        if cur and used + h > CAP:
+            pages.append(cur); cur, used = [], head_h
+        cur.append(i); used += h
+    if cur:
+        pages.append(cur)
+    if not pages:
+        pages = [[]]
+    sign_page_new = (head_h + sum(row_h[i] for i in pages[-1]) + SIGN_H > CAP) and bool(pages[-1])
+    if sign_page_new:
+        pages.append([])
+    n_pages = len(pages)
+    now = pd.Timestamp.now().strftime("%d/%m/%Y %H:%M")
+    colgroup = '<col style="width:46px">' + "".join(f'<col style="width:{w:.1f}px">' for w in widths)
+    thead = "<thead><tr><th class='c'>S.No.</th>" + "".join(f"<th>{_esc(c)}</th>" for c in cols) + "</tr></thead>"
+    logo_html = f'<img class="logo" src="{logo_uri}">' if logo_uri else '<div class="logo ph">🏛️</div>'
+    out = []
+    for pi, idxs in enumerate(pages):
+        body = "".join(
+            "<tr><td class='c'>" + str(i + 1) + "</td>" + "".join(f"<td>{_esc(v)}</td>" for v in rows[i]) + "</tr>" for i in idxs
+        )
+        table = f'<table>{"<colgroup>" + colgroup + "</colgroup>"}{thead}<tbody>{body}</tbody></table>' if idxs else ""
+        sign = ""
+        if pi == n_pages - 1:
+            sign = ('<div class="sign"><div>तैयार करने वाला / Prepared By</div><div>जाँचकर्ता / Verified By</div>'
+                    '<div>प्राचार्य / Principal</div></div>')
+        out.append(
+            f'<div class="pg">'
+            f'<div class="hd">{logo_html}<div class="ttl">'
+            f'<div class="hi">शासकीय कमलाराजा कन्या स्नातकोत्तर स्वशासी महाविद्यालय ग्वालियर (म.प्र.)</div>'
+            f'<div class="en">Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)</div>'
+            f'<div class="sub">Short Term Vocational / Skill Based Certificate Course — Admission Form Entries</div></div>'
+            f'<div class="meta"><div>दिनांक / Date: <b>{now}</b></div><div>कुल एंट्रियाँ / Total: <b>{len(rows)}</b></div></div></div>'
+            f'<div class="bd">{table}</div>{sign}'
+            f'<div class="ft"><span>Admission Form Entries</span><span>Page {pi + 1} of {n_pages}</span></div>'
+            f'</div>'
+        )
+    css = """
+ *{box-sizing:border-box;}
+ .pg{width:1062px;height:%dpx;position:relative;background:#fff;color:#111;overflow:hidden;
+     font-family:'Noto Sans Devanagari','Mangal','Nirmala UI','Segoe UI',Arial,sans-serif;page-break-after:always;break-after:page;}
+ .pg:last-child{page-break-after:auto;break-after:auto;}
+ .hd{height:%dpx;display:flex;align-items:center;gap:14px;border-bottom:3px solid #C9973F;padding:6px 4px 8px 4px;}
+ .logo{width:62px;height:62px;object-fit:contain;flex-shrink:0;border-radius:8px;border:1.5px solid #C9973F;}
+ .logo.ph{display:flex;align-items:center;justify-content:center;font-size:30px;}
+ .ttl{flex:1;text-align:center;}
+ .hi{font-size:17px;font-weight:700;color:#0F2A4A;line-height:1.25;}
+ .en{font-size:12.5px;font-weight:700;color:#A97A25;margin-top:1px;}
+ .sub{font-size:11px;color:#444;margin-top:3px;letter-spacing:.2px;}
+ .meta{font-size:10.5px;color:#333;text-align:right;line-height:1.6;min-width:170px;}
+ .bd{padding-top:8px;}
+ table{border-collapse:collapse;width:100%%;table-layout:fixed;font-size:10.5px;line-height:%dpx;}
+ th{background:#0F2A4A;color:#fff;font-weight:600;text-align:left;padding:4px 5px;border:1px solid #0F2A4A;vertical-align:middle;word-wrap:break-word;overflow-wrap:anywhere;}
+ td{padding:4px 5px;border:1px solid #C9D3E0;vertical-align:top;word-wrap:break-word;overflow-wrap:anywhere;}
+ tbody tr:nth-child(even) td{background:#F4F7FB;}
+ th.c,td.c{text-align:center;}
+ .sign{position:absolute;left:0;right:0;bottom:%dpx;display:flex;justify-content:space-between;padding:0 30px;font-size:11px;color:#333;}
+ .sign div{border-top:1px solid #333;padding-top:4px;width:230px;text-align:center;}
+ .ft{position:absolute;left:0;right:0;bottom:0;height:%dpx;border-top:1px solid #C9D3E0;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#666;padding:0 4px;}
+""" % (PAGE_H, HEAD_H, LINE_H, FOOT_H + 6, FOOT_H)
+    return css, "".join(out)
+
 # ==========================================================
 # 🛑स्टेप 5: सुरक्षित लॉगिन ऑथेंटिकेशन गेटवे (Bold Mantra & Shadow Border Added)
 # ==========================================================
@@ -2641,36 +2730,25 @@ else:
             if _p3_df.empty:
                 st.info("अभी P1 में कोई एंट्री नहीं हुई है।")
             else:
-                _esc = _html_escape_lib.escape
-                _th = "".join(f"<th>{_esc(c)}</th>" for c in ["S.No."] + _p3_print_cols)
-                _trs = "".join(
-                    "<tr><td>" + str(_i + 1) + "</td>" + "".join(f"<td>{_esc(str(_r[c]))}</td>" for c in _p3_print_cols) + "</tr>"
-                    for _i, (_, _r) in enumerate(_p3_view.iterrows())
-                )
                 _fname = f"admission_form_entries_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}"
+                _p3_css, _p3_pages = p3_build_report_pages(
+                    _p3_view, _p3_print_cols,
+                    get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png")))
                 _p3_html = """
 <style>
  body{margin:0;font-family:Arial,sans-serif;}
  .bar{display:flex;gap:8px;}
  .bar button{flex:1;padding:8px 10px;font-size:14px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer;}
  .bar button:hover{background:#f0f2f6;}
- #area{position:absolute;left:-12000px;top:0;width:1100px;background:#fff;color:#000;padding:10px;}
- #area h3{margin:0 0 2px 0;text-align:center;font-size:15px;}
- #area p{margin:0 0 8px 0;text-align:center;font-size:11px;}
- #area table{border-collapse:collapse;width:100%;font-size:10px;}
- #area th,#area td{border:1px solid #000;padding:3px 4px;text-align:left;vertical-align:top;}
- #area th{background:#eee;}
+ #area{position:absolute;left:-12000px;top:0;width:1062px;background:#fff;}
+ __CSS__
  @media print{ .bar{display:none;} #area{position:static;width:auto;} @page{size:A4 landscape;margin:8mm;} }
 </style>
 <div class="bar">
   <button onclick="window.print()">🖨️ Print</button>
   <button id="pdfBtn" onclick="mkpdf()">📄 PDF</button>
 </div>
-<div id="area">
-  <h3>Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)</h3>
-  <p>Application For Admission — Short Term Vocational / Skill Based Certificate Course | Total: __COUNT__ | __NOW__</p>
-  <table><thead><tr>__TH__</tr></thead><tbody>__TRS__</tbody></table>
-</div>
+<div id="area">__PAGES__</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script>
 function mkpdf(){
@@ -2680,16 +2758,16 @@ function mkpdf(){
   // area ko screen se bahar (left:-12000px) rakha gaya hai -> uska clone seedha visible position me do, warna PDF blank aati hai
   var el=document.getElementById('area').cloneNode(true);
   el.removeAttribute('id');
-  el.style.position='static'; el.style.left='0'; el.style.top='0'; el.style.width='1100px';
+  el.style.position='static'; el.style.left='0'; el.style.top='0'; el.style.width='1062px';
   el.style.background='#fff'; el.style.color='#000';
   html2pdf().set({margin:8,filename:'__FNAME__.pdf',image:{type:'jpeg',quality:0.98},
-    html2canvas:{scale:2},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}})
+    html2canvas:{scale:2,scrollX:0,scrollY:0,windowWidth:1062},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},
+    pagebreak:{mode:['css']}})
    .from(el).save().then(function(){b.textContent='📄 PDF';});
 }
 </script>
 """
-                _p3_html = (_p3_html.replace("__TH__", _th).replace("__TRS__", _trs).replace("__COUNT__", str(len(_p3_view)))
-                            .replace("__NOW__", pd.Timestamp.now().strftime("%d/%m/%Y %H:%M")).replace("__FNAME__", _fname))
+                _p3_html = _p3_html.replace("__CSS__", _p3_css).replace("__PAGES__", _p3_pages).replace("__FNAME__", _fname)
                 components.html(_p3_html, height=48)
 
             st.markdown("---")
