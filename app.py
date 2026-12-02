@@ -3059,10 +3059,14 @@ else:
     else:
         _hidden_n = sum(1 for p in allowed_panels if st.session_state.get(f"hide_panel_{p}", False))
         _initial = (username[:1] or "U").upper()
+        # 🏛️ Avatar me "A" ki jagah Pratap college ka logo (logo na mile to purana letter dikhega)
+        _nav_logo = find_college_logo_uri() or get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png"))
+        _avatar_html = (f'<div class="pgnav-avatar logo"><img src="{_nav_logo}" alt="logo"></div>' if _nav_logo
+                        else f'<div class="pgnav-avatar">{_initial}</div>')
         st.sidebar.markdown(
             f"""
             <div class="pgnav-user">
-                <div class="pgnav-avatar">{_initial}</div>
+                {_avatar_html}
                 <div class="pgnav-user-text">
                     <div class="pgnav-uname">{username.upper()}</div>
                     <div class="pgnav-role">{role.replace('_',' ').upper()}</div>
@@ -3091,6 +3095,8 @@ else:
             .pgnav-avatar{width:42px;height:42px;border-radius:12px;flex-shrink:0;display:flex;align-items:center;justify-content:center;
                 font:700 19px 'Poppins',sans-serif;color:#0F2A4A !important;background:linear-gradient(135deg,#E9C989,#C9973F);
                 box-shadow:0 2px 8px rgba(201,151,63,.45);}
+            .pgnav-avatar.logo{background:#fff;padding:3px;box-shadow:0 2px 8px rgba(0,0,0,.35);}
+            .pgnav-avatar.logo img{width:100%;height:100%;object-fit:contain;border-radius:9px;display:block;}
             .pgnav-user-text{flex:1;min-width:0;line-height:1.25;}
             .pgnav-uname{font:700 13.5px 'Poppins',sans-serif;color:#fff !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
             .pgnav-role{display:inline-block;margin-top:3px;padding:1px 8px;border-radius:20px;font:600 9.5px 'Inter',sans-serif;
