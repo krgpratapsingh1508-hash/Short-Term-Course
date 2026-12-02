@@ -2547,14 +2547,17 @@ else:
                 if st.button("💾 P3 में Save करें", type="primary", key="p2_save_btn", use_container_width=True):
                     _cur = p1_form_load()
                     _ed = _p2_edit.fillna("").astype(str)
-                    _added, _updated, _skipped = 0, 0, []
+                    _added, _updated, _skipped, _autos = 0, 0, [], []
                     _stamp = pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S")
                     for _, _r in _ed.iterrows():
                         _fn = _r.get("Form No.", "").strip()
-                        if not _fn:
-                            _skipped.append(f"{_r.get('Source File', '?')} (Form No. खाली)")
-                            continue
                         _rec = {c: str(_r.get(c, "")).strip() for c in P1_FORM_COLUMNS}
+                        if not _fn:
+                            # Form No. photo se nahi padha gaya / khali hai -> entry ruke nahi, apne aap AUTO number de do
+                            _nums = [int(m.group(1)) for m in (re.fullmatch(r"AUTO-(\d+)", str(x).strip()) for x in _cur["Form No."]) if m]
+                            _fn = f"AUTO-{(max(_nums) if _nums else 0) + 1:03d}"
+                            _rec["Form No."] = _fn
+                            _autos.append(f"{_r.get('Source File', '?')} → {_fn}")
                         _rec["Entry Timestamp"] = _stamp
                         _hit = _cur.index[_cur["Form No."].astype(str).str.strip() == _fn]
                         if len(_hit):
@@ -2569,11 +2572,19 @@ else:
                     p1_form_save(_cur)
                     st.session_state["p2_parsed_df"] = None
                     st.session_state["p2_parse_errors"] = []
-                    st.session_state["p2_save_msg"] = f"✅ {_added} नई एंट्री जुड़ी, {_updated} अपडेट हुई — P3 में देखें।" + (f" छोड़ी गई: {', '.join(_skipped)}" if _skipped else "")
+                    st.session_state["p2_save_msg"] = f"✅ {_added} नई एंट्री जुड़ी, {_updated} अपडेट हुई — P3 (Data Panel) में देखें। अब कुल एंट्रियाँ: {len(_cur)}"
+                    _w = []
+                    if _autos:
+                        _w.append("Form No. खाली था, इसलिए अपने आप नंबर दिया गया (P3 में Edit करके असली नंबर डाल सकते हैं): " + "; ".join(_autos))
+                    if _skipped:
+                        _w.append("छोड़ी गई एंट्रियाँ: " + "; ".join(_skipped))
+                    st.session_state["p2_save_warn"] = _w
                     st.rerun()
             _p2_msg = st.session_state.pop("p2_save_msg", None)
             if _p2_msg:
                 st.success(_p2_msg)
+                for _w in st.session_state.pop("p2_save_warn", []):
+                    st.warning("⚠️ " + _w)
 
         # ----------------------------------------------------------------------
         # P3: ADMISSION FORM ENTRIES — EXCEL (Edit / Lock / Print / PDF / Excel)
