@@ -840,7 +840,13 @@ def save_twin_mappings(mapping_dict):
     _load_twin_mappings_cached.clear()
 
 def load_live_data():
-    return _load_live_data_cached().copy()
+    try:
+        st.session_state.pop("_live_db_load_error", None)
+        return _load_live_data_cached().copy()
+    except Exception as _ld_err:
+        # 🛟 Pehle yahan error chup-chaap "khali list" ban jata tha — ab asli wajah yaad rakhi jati hai
+        st.session_state["_live_db_load_error"] = f"{type(_ld_err).__name__}: {_ld_err}"
+        return pd.DataFrame(columns=DEFAULT_COLUMNS)
 
 @st.cache_data(show_spinner=False)
 def _load_live_data_cached():
@@ -871,8 +877,8 @@ def _load_live_data_cached():
                 mask2 = (df[target_col].astype(str).str.strip() != "") & (df[source_col].astype(str).str.strip() == "")
                 df.loc[mask2, source_col] = df.loc[mask2, target_col]
         return df
-    except:
-        return pd.DataFrame(columns=DEFAULT_COLUMNS)
+    except Exception:
+        raise  # fail hua (khali) result cache me na chipke; load_live_data() isse dikhayega
 
 def save_live_data(df_to_save):
     if df_to_save.empty:
@@ -2083,8 +2089,89 @@ def p1_form_load():
             pass
     return pd.DataFrame(columns=P1_FORM_COLUMNS)
 
-def p1_form_save(df_to_save):
+# 🔗 P1/P2/P3 ki Admission Form entries -> P15 ke Master Database (shared_student_database.csv) me apne aap jodna
+#    Form No. = "Admission Application Number" (Application Number apne aap twin-sync se bhar jata hai)
+def _p1_to_master_record(r):
+    def g(k):
+        v = str(r.get(k, "") or "").strip()
+        return "" if v.lower() == "nan" else v
+    _sess = g("Session")
+    _ym = re.match(r"\s*(\d{4})", _sess)
+    return {
+        "Admission Application Number": g("Form No."),
+        "Admission Session": _sess,
+        "Admission Year": _ym.group(1) if _ym else "",
+        "Admission Date": g("Form Date"),
+        "Student Name": g("Applicant Name (English)") or g("Applicant Name (Hindi)"),
+        "Father Name": g("Father Name"),
+        "Mother Name": g("Mother Name"),
+        "Date of Birth": g("Date of Birth"),
+        "Category": g("Category"),
+        "Subject": g("Applied Certificate Course"),
+        "Duration": g("Duration"),
+        "Mobile Number": g("Mobile No."),
+        "Email ID": g("Email ID"),
+        "Address": g("Permanent Address"),
+        "Target Panel Visibility": "P2",
+    }
+
+def _p1_name_key(v):
+    return " ".join(str(v).upper().split())
+
+def p1_sync_to_master(df_forms):
+    """Form entries ko Master DB me upsert karta hai (Form No. + Student Name se match). Master ka baaki data nahi chhuta.
+    Return: (added, updated)."""
+    master = load_live_data()
+    for c in DEFAULT_COLUMNS:
+        if c not in master.columns:
+            master[c] = ""
+    added = updated = 0
+    for r in df_forms.to_dict(orient="records"):
+        rec = _p1_to_master_record(r)
+        if not rec["Admission Application Number"]:
+            continue
+        hit = master.index[
+            (master["Admission Application Number"].astype(str).str.strip() == rec["Admission Application Number"]) &
+            (master["Student Name"].map(_p1_name_key) == _p1_name_key(rec["Student Name"]))]
+        if len(hit):
+            for k, v in rec.items():
+                if v != "" or k in ("Student Name",):
+                    master.loc[hit[0], k] = v
+            updated += 1
+        else:
+            row = {c: "" for c in master.columns}
+            row.update(rec)
+            master = pd.concat([master, pd.DataFrame([row])], ignore_index=True)
+            added += 1
+    save_live_data(master)
+    return added, updated
+
+def p1_master_renumber(old_df, new_df):
+    """Renumber ke baad Master DB ke Form No. bhi naye number se badal deta hai (pehle sab match, phir ek saath badlav)."""
+    master = load_live_data()
+    olds = p1_sort_entries(old_df).reset_index(drop=True)
+    plan = []
+    for i in range(min(len(olds), len(new_df))):
+        o_no = str(olds.at[i, "Form No."]).strip()
+        nm = _p1_name_key(olds.at[i, "Applicant Name (English)"] or olds.at[i, "Applicant Name (Hindi)"])
+        hit = master.index[(master["Admission Application Number"].astype(str).str.strip() == o_no) &
+                           (master["Student Name"].map(_p1_name_key) == nm)]
+        if len(hit):
+            plan.append((hit[0], str(new_df.at[i, "Form No."]).strip()))
+    for idx, n_no in plan:
+        master.loc[idx, "Admission Application Number"] = n_no
+    save_live_data(master)
+
+def p1_form_save(df_to_save, sync=True):
     df_to_save[P1_FORM_COLUMNS].to_csv(P1_FORM_FILE, index=False, encoding="utf-8-sig")
+    if sync:
+        try:
+            p1_sync_to_master(df_to_save[P1_FORM_COLUMNS].fillna("").astype(str))
+        except Exception as _e:
+            try:
+                st.warning(f"⚠️ Entry P1 में सेव हो गई, पर P15 Master Database में जोड़ने में समस्या: {_e}")
+            except Exception:
+                pass
 
 
 def p1_natural_key(text):
@@ -3071,7 +3158,9 @@ else:
                            "नीचे का बटन इसी क्रम में सभी को LAW001, LAW002, LAW003… Form No. दे देता है। ध्यान दें: इससे सभी पुराने Form No. बदल जाएँगे।")
                 _law_ok = st.checkbox("समझ गया — सभी Form No. नए सिरे से बनेंगे", key="p3_law_ok", disabled=_p3_locked)
                 if st.button("🔢 Form No. बनाएँ", key="p3_law_btn", disabled=_p3_locked or not _law_ok or _p3_df.empty):
-                    p1_form_save(p1_renumber_law(_p3_df))
+                    _p3_new_law = p1_renumber_law(_p3_df)
+                    p1_form_save(_p3_new_law, sync=False)
+                    p1_master_renumber(_p3_df, _p3_new_law)
                     st.session_state["p3_law_ok"] = False
                     st.success("✅ Form No. LAW001 से नए सिरे से बन गए।")
                     st.rerun()
@@ -3714,7 +3803,13 @@ async function mkpdf(){
                         st.error(f"Excel फ़ाइल बनाने में समस्या आई: {p15_xl_err} (requirements.txt में `openpyxl` और `pyzipper` जोड़ें)")
 
                 if live_db.empty:
-                    st.warning("💡 वर्तमान में मास्टर डेटाबेस पूरी तरह खाली है। कृपया पहले Panel 1 से नया डेटा लोड करें।")
+                    _ld_e = st.session_state.get("_live_db_load_error")
+                    if _ld_e:
+                        st.error(f"❌ Master CSV ({DB_FILE}) पढ़ने में error आया, इसलिए list खाली दिख रही है: {_ld_e}")
+                    elif os.path.exists(DB_FILE):
+                        st.warning(f"💡 `{DB_FILE}` फ़ाइल मौजूद है (size: {os.path.getsize(DB_FILE)} bytes) पर उसमें कोई रिकॉर्ड नहीं है। Streamlit Cloud redeploy/restart पर फ़ाइल reset हो जाती है — backup से Master File Overwrite Uploader से वापस डालें।")
+                    else:
+                        st.warning("💡 वर्तमान में मास्टर डेटाबेस पूरी तरह खाली है। कृपया पहले Panel 1 से नया डेटा लोड करें।")
                 else:
                     if st.session_state.admin_lock_state:
                         # लॉक मोड: केवल डेटा व्यू करने के लिए (Read-Only) — हेडर और पहली रो के बीच सर्च बॉक्स के साथ
