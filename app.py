@@ -2050,6 +2050,37 @@ st.markdown(f"""
     </style>
 """, unsafe_allow_html=True)
 
+
+# ==========================================================
+# 📝 P1 / P3: "Application For Admission" (Short Term Vocational / Skill Based Certificate Course)
+# P1 me form ka data entry hota hai, P3 me wahi data Excel ke roop me dikhta/download hota hai.
+# ==========================================================
+P1_FORM_FILE = "p1_admission_form_entries.csv"
+P1_FORM_COLUMNS = [
+    "Form No.", "Session", "Category", "Class Studying",
+    "Last Exam Year", "Last Exam Class", "Last Exam Marks Obtained", "Last Exam Marks Total", "Last Exam Percentage",
+    "Applied Certificate Course", "Duration", "Date of Birth",
+    "Applicant Name (Hindi)", "Applicant Name (English)",
+    "Father Name", "Father Occupation", "Father Occupation Type",
+    "Mother Name", "Mother Occupation", "Mother Occupation Type",
+    "Permanent Address", "Mobile No.", "Email ID", "Form Date", "Place", "Entry Timestamp",
+]
+
+def p1_form_load():
+    if os.path.exists(P1_FORM_FILE):
+        try:
+            _d = pd.read_csv(P1_FORM_FILE, dtype=str, keep_default_na=False)
+            for _c in P1_FORM_COLUMNS:
+                if _c not in _d.columns:
+                    _d[_c] = ""
+            return _d[P1_FORM_COLUMNS]
+        except Exception:
+            pass
+    return pd.DataFrame(columns=P1_FORM_COLUMNS)
+
+def p1_form_save(df_to_save):
+    df_to_save[P1_FORM_COLUMNS].to_csv(P1_FORM_FILE, index=False, encoding="utf-8-sig")
+
 # ==========================================================
 # 🛑स्टेप 5: सुरक्षित लॉगिन ऑथेंटिकेशन गेटवे (Bold Mantra & Shadow Border Added)
 # ==========================================================
@@ -2285,9 +2316,140 @@ else:
         current_panel_id = selected_tab_ui.split(" : ")[0]
 
         # ----------------------------------------------------------------------
-        # P1 – P14: PLACEHOLDER PANELS (har panel ka kaam baad me jodna hai)
+        # P1: ADMISSION FORM DATA ENTRY
         # ----------------------------------------------------------------------
-        if current_panel_id in [f"P{_n}" for _n in range(1, 15)]:
+        if current_panel_id == "P1":
+            st.header(f"📝 {get_panel_title('P1')} (Application For Admission — Data Entry)")
+            st.caption("Short Term Vocational / Skill Based Certificate Course ke form ka data yahan bharein. Save hone par P3 ke Excel me apne aap judta hai.")
+            _p1_df = p1_form_load()
+            _p1_cats = ["S.C.", "S.T.", "O.B.C.", "P.H.", "Mino", "Gen."]
+
+            with st.form("p1_admission_entry_form", clear_on_submit=True):
+                f1, f2, f3 = st.columns(3)
+                p1_form_no = f1.text_input("फॉर्म नं. / Form No. *")
+                p1_session = f2.text_input("सत्र / Session", placeholder="जैसे 2026-27")
+                p1_class_study = f3.text_input("अध्ययनरत कक्षा / Class Studying")
+                p1_category = st.radio("संवर्ग / Category", _p1_cats, horizontal=True, index=None)
+
+                st.markdown("**विगत परीक्षा के प्राप्तांक / Mark of the last exam**")
+                m1, m2, m3, m4, m5 = st.columns(5)
+                p1_ex_year = m1.text_input("वर्ष / Year")
+                p1_ex_class = m2.text_input("कक्षा / Class")
+                p1_ex_obt = m3.text_input("प्राप्तांक / Obtained")
+                p1_ex_tot = m4.text_input("पूर्णांक / Total")
+                p1_ex_pct = m5.text_input("प्रतिशत / Percentage", help="खाली छोड़ेंगे तो Obtained ÷ Total से अपने आप निकल जाएगा।")
+
+                c1, c2 = st.columns([3, 1])
+                p1_course = c1.text_input("आवेदित सर्टिफिकेट कोर्स का नाम / Name of Applied Certificate Course")
+                p1_duration = c2.text_input("अवधि / Duration")
+                p1_dob = st.date_input("जन्मतिथि / Date of Birth", value=None, min_value=pd.Timestamp(1970, 1, 1).date(), max_value=pd.Timestamp.now().date(), format="DD/MM/YYYY")
+
+                p1_name_hi = st.text_input("1. आवेदक का पूरा नाम (हिन्दी में) / Full Name of Applicant (in Hindi)")
+                p1_name_en = st.text_input("2. आवेदक का पूरा नाम (अंग्रेजी में, CAPITAL LETTERS) / Full Name of Applicant (in English)")
+
+                st.markdown("**3. पिता का नाम एवं व्यवसाय / Father's Name & Occupation**")
+                fa1, fa2, fa3 = st.columns([3, 3, 2])
+                p1_father = fa1.text_input("पिता का नाम / Father's Name")
+                p1_father_occ = fa2.text_input("व्यवसाय / Occupation", key="p1_father_occ")
+                p1_father_type = fa3.selectbox("शासकीय / अशासकीय", ["", "Govt", "Non Govt"], key="p1_father_type")
+
+                st.markdown("**4. माता का नाम एवं व्यवसाय / Mother's Name & Occupation**")
+                mo1, mo2, mo3 = st.columns([3, 3, 2])
+                p1_mother = mo1.text_input("माता का नाम / Mother's Name")
+                p1_mother_occ = mo2.text_input("व्यवसाय / Occupation", key="p1_mother_occ")
+                p1_mother_type = mo3.selectbox("शासकीय / अशासकीय", ["", "Govt", "Non Govt"], key="p1_mother_type")
+
+                p1_address = st.text_area("5. स्थायी पता / Permanent Address", height=80)
+                e1, e2 = st.columns(2)
+                p1_mobile = e1.text_input("6. मोबाइल नं. / Mob. No.", max_chars=10)
+                p1_email = e2.text_input("Email ID")
+                d1, d2 = st.columns(2)
+                p1_form_date = d1.date_input("दिनांक / Date", value=pd.Timestamp.now().date(), format="DD/MM/YYYY")
+                p1_place = d2.text_input("स्थान / Place")
+
+                p1_submit = st.form_submit_button("💾 Save Entry", type="primary", use_container_width=True)
+
+            if p1_submit:
+                _errs = []
+                if not p1_form_no.strip():
+                    _errs.append("Form No. ज़रूरी है।")
+                elif p1_form_no.strip() in set(_p1_df["Form No."].astype(str).str.strip()):
+                    _errs.append(f"Form No. {p1_form_no.strip()} पहले से सेव है — नीचे टेबल में उसे सुधार सकते हैं।")
+                if not (p1_name_en.strip() or p1_name_hi.strip()):
+                    _errs.append("आवेदक का नाम (हिन्दी या अंग्रेज़ी) भरें।")
+                if p1_mobile.strip() and not re.fullmatch(r"\d{10}", p1_mobile.strip()):
+                    _errs.append("Mobile No. 10 अंकों का होना चाहिए।")
+                if p1_email.strip() and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", p1_email.strip()):
+                    _errs.append("Email ID सही नहीं लग रहा।")
+                if _errs:
+                    for _e in _errs:
+                        st.error("⚠️ " + _e)
+                else:
+                    _pct = p1_ex_pct.strip()
+                    if not _pct:
+                        try:
+                            _pct = f"{float(p1_ex_obt) / float(p1_ex_tot) * 100:.2f}"
+                        except Exception:
+                            _pct = ""
+                    _new = {
+                        "Form No.": p1_form_no.strip(), "Session": p1_session.strip(), "Category": p1_category or "",
+                        "Class Studying": p1_class_study.strip(),
+                        "Last Exam Year": p1_ex_year.strip(), "Last Exam Class": p1_ex_class.strip(),
+                        "Last Exam Marks Obtained": p1_ex_obt.strip(), "Last Exam Marks Total": p1_ex_tot.strip(),
+                        "Last Exam Percentage": _pct,
+                        "Applied Certificate Course": p1_course.strip(), "Duration": p1_duration.strip(),
+                        "Date of Birth": p1_dob.strftime("%d/%m/%Y") if p1_dob else "",
+                        "Applicant Name (Hindi)": p1_name_hi.strip(), "Applicant Name (English)": p1_name_en.strip().upper(),
+                        "Father Name": p1_father.strip(), "Father Occupation": p1_father_occ.strip(), "Father Occupation Type": p1_father_type,
+                        "Mother Name": p1_mother.strip(), "Mother Occupation": p1_mother_occ.strip(), "Mother Occupation Type": p1_mother_type,
+                        "Permanent Address": p1_address.strip(), "Mobile No.": p1_mobile.strip(), "Email ID": p1_email.strip(),
+                        "Form Date": p1_form_date.strftime("%d/%m/%Y") if p1_form_date else "", "Place": p1_place.strip(),
+                        "Entry Timestamp": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    }
+                    p1_form_save(pd.concat([_p1_df, pd.DataFrame([_new])], ignore_index=True))
+                    st.success(f"✅ Form No. {_new['Form No.']} सेव हो गया। (कुल एंट्रियाँ: {len(_p1_df) + 1})")
+                    st.rerun()
+
+            st.markdown("---")
+            st.subheader(f"📋 अब तक की एंट्रियाँ ({len(_p1_df)})")
+            if _p1_df.empty:
+                st.info("अभी कोई एंट्री नहीं है।")
+            else:
+                st.caption("गलती सुधारने के लिए सेल पर डबल-क्लिक करें; रो हटाने के लिए उसे चुनकर Delete दबाएँ; फिर नीचे 'Save Changes' दबाएँ।")
+                _p1_edit = st.data_editor(_p1_df, num_rows="dynamic", use_container_width=True, hide_index=True, key="p1_entries_editor")
+                if st.button("💾 Save Changes", key="p1_entries_save_changes"):
+                    p1_form_save(_p1_edit.fillna("").astype(str))
+                    st.success("✅ बदलाव सेव हो गए।")
+                    st.rerun()
+
+        # ----------------------------------------------------------------------
+        # P3: ADMISSION FORM ENTRIES — EXCEL
+        # ----------------------------------------------------------------------
+        elif current_panel_id == "P3":
+            st.header(f"📊 {get_panel_title('P3')} (Admission Form — Excel)")
+            _p3_df = p1_form_load()
+            st.caption(f"P1 में भरी गई सभी एंट्रियाँ यहाँ Excel के कॉलम्स में दिखती हैं। कुल: {len(_p3_df)}")
+            _p3_q = st.text_input("🔎 Search (किसी भी कॉलम में)", key="p3_search")
+            _p3_view = _p3_df
+            if _p3_q.strip():
+                _mask = _p3_df.apply(lambda col: col.astype(str).str.contains(_p3_q.strip(), case=False, na=False, regex=False)).any(axis=1)
+                _p3_view = _p3_df[_mask]
+            st.dataframe(_p3_view, use_container_width=True, hide_index=True)
+            if _p3_df.empty:
+                st.info("अभी P1 में कोई एंट्री नहीं हुई है।")
+            else:
+                st.download_button("📥 Excel डाउनलोड करें (.xlsx)",
+                                   data=dataframe_to_excel_bytes(_p3_view, "Admission Forms"),
+                                   file_name=f"admission_form_entries_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
+                                   mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                   key="p3_excel_download", use_container_width=True)
+            with st.expander("📑 Excel के कॉलम्स"):
+                st.write(", ".join(P1_FORM_COLUMNS))
+
+        # ----------------------------------------------------------------------
+        # P2, P4 – P14: PLACEHOLDER PANELS (har panel ka kaam baad me jodna hai)
+        # ----------------------------------------------------------------------
+        elif current_panel_id in [f"P{_n}" for _n in range(2, 15)]:
             st.header(f"📂 {current_panel_id} : {get_panel_title(current_panel_id)}")
             st.info(f"🚧 {current_panel_id} abhi khali hai — iska kaam/feature yahan jodna baaki hai.")
 
