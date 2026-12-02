@@ -2300,16 +2300,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
     if not anchors:
         anchors = cols[:1]
     rest = [c for c in cols if c not in anchors]
-    a_w = sum(_want(c)[0] for c in anchors)
-    avail = TOTAL_W - a_w
-    groups, cur, cur_w = [], [], 0.0
-    for c in rest:
-        w = _want(c)[0]
-        if cur and cur_w + w > avail:
-            groups.append(cur); cur, cur_w = [], 0.0
-        cur.append(c); cur_w += w
-    if cur or not groups:
-        groups.append(cur)
+    groups = [rest]          # columns kabhi alag-alag part me nahi bantte — sab ek hi table me
     n_groups = len(groups)
 
     def _lines(text, w):
@@ -2330,15 +2321,23 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
             total += cnt
         return max(1, total)
 
-    # har hisse ke liye pages banao
+    # har hisse ke liye pages banao — pehle poori list EK page me fit karne ki koshish (font chhota karte hue)
     built = []   # (group_cols, widths, pages(list of row index lists), head_h, row_h)
+    FS_STEPS = [10.5, 10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5]
+    fs = FS_STEPS[0]
     for g in groups:
         gcols = anchors + g
-        want = [_want(c)[0] for c in gcols]
-        scale = TOTAL_W / sum(want)
-        widths = [w * scale for w in want] if scale >= 1 else [_want(c)[1] * (TOTAL_W / sum(_want(x)[1] for x in gcols)) for c in gcols]
-        head_h = max(_lines(c, widths[j]) for j, c in enumerate(gcols)) * LINE_H + CELL_PAD + 2
-        row_h = [max(_lines(rows_all[c][i], widths[j]) for j, c in enumerate(gcols)) * LINE_H + CELL_PAD for i in range(n_rows)]
+        for fs in FS_STEPS:
+            CH = fs * 0.58
+            LINE_H = round(fs * 1.33)
+            CELL_PAD = round(fs * 0.95)
+            want = [_want(c)[0] for c in gcols]
+            scale = TOTAL_W / sum(want)
+            widths = [w * scale for w in want] if scale >= 1 else [_want(c)[1] * (TOTAL_W / sum(_want(x)[1] for x in gcols)) for c in gcols]
+            head_h = max(_lines(c, widths[j]) for j, c in enumerate(gcols)) * LINE_H + CELL_PAD + 2
+            row_h = [max(_lines(rows_all[c][i], widths[j]) for j, c in enumerate(gcols)) * LINE_H + CELL_PAD for i in range(n_rows)]
+            if head_h + sum(row_h) + SIGN_H <= CAP:
+                break                                 # sab ek page me aa gaya
         pages, cp, used = [], [], head_h
         for i, h in enumerate(row_h):
             if cp and used + h > CAP:
@@ -2351,8 +2350,10 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
         built.append((gcols, widths, pages, head_h, row_h))
     # aakhri hisse ke aakhri page par signature ki jagah chahiye
     gcols, widths, pages, head_h, row_h = built[-1]
-    if pages[-1] and head_h + sum(row_h[i] for i in pages[-1]) + SIGN_H > CAP:
-        pages.append([])
+    if len(pages) > 1:
+        # rows kai pages me jaa rahi hon aur aakhri page par signature ki jagah na bache -> pichhle page ki aakhri row(s) aage le aao
+        while len(pages[-2]) > 1 and head_h + sum(row_h[i] for i in pages[-1]) + SIGN_H > CAP:
+            pages[-1].insert(0, pages[-2].pop())
     n_pages = sum(len(bg[2]) for bg in built)
     now = pd.Timestamp.now().strftime("%d/%m/%Y %H:%M")
     logo_html = f'<img class="logo" src="{logo_uri}">' if logo_uri else '<div class="logo ph">🏛️</div>'
@@ -2405,13 +2406,13 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
  .crsbox span{font-size:9.5px;color:#E9C989;letter-spacing:.4px;}
  .crsbox b{font-size:16px;color:#fff;letter-spacing:.3px;}
  .bd{padding-top:10px;}
- table{border-collapse:separate;border-spacing:0;width:100%%;table-layout:fixed;font-size:10.5px;line-height:%dpx;border:1px solid #C9D3E0;border-radius:6px;overflow:hidden;}
+ table{border-collapse:separate;border-spacing:0;width:100%%;table-layout:fixed;font-size:%.1fpx;line-height:%dpx;border:1px solid #C9D3E0;border-radius:6px;overflow:hidden;}
  th{background:#0F2A4A;color:#fff;font-weight:600;text-align:left;padding:5px 6px;border-right:1px solid #2A4A74;border-bottom:2px solid #C9973F;vertical-align:middle;white-space:normal;word-break:normal;overflow-wrap:break-word;}
  td{padding:5px 6px;border-right:1px solid #DDE4EE;border-bottom:1px solid #DDE4EE;vertical-align:top;white-space:normal;word-break:normal;overflow-wrap:break-word;}
  th:last-child,td:last-child{border-right:none;}
- .nm{font-size:11.5px;color:#0F2A4A;}
- .nm .en{font-weight:700;font-size:11.5px;color:#0F2A4A;margin:0;}
- .nm .hi{font-weight:600;font-size:11.5px;color:#333;line-height:inherit;}
+ .nm{font-size:%.1fpx;color:#0F2A4A;}
+ .nm .en{font-weight:700;font-size:%.1fpx;color:#0F2A4A;margin:0;}
+ .nm .hi{font-weight:600;font-size:%.1fpx;color:#333;line-height:inherit;}
  .pr{color:#222;margin-top:1px;}
  .pr .lb{color:#8A6A24;font-weight:600;}
  .pr .tp{color:#0F2A4A;font-weight:600;}
@@ -2420,7 +2421,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
  .sign{position:absolute;left:0;right:0;bottom:%dpx;display:flex;justify-content:space-between;padding:0 30px;font-size:11px;color:#333;}
  .sign div{border-top:1px solid #333;padding-top:4px;width:230px;text-align:center;}
  .ft{position:absolute;left:0;right:0;bottom:0;height:%dpx;border-top:1px solid #C9D3E0;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#666;padding:0 4px;}
-""" % (PAGE_H, LINE_H, FOOT_H + 6, FOOT_H)
+""" % (PAGE_H, fs, LINE_H, fs + 1, fs + 1, fs + 1, FOOT_H + 6, FOOT_H)
     return css, "".join(out)
 
 # ==========================================================
