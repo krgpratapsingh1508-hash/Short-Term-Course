@@ -3257,11 +3257,46 @@ else:
             _p3_del_msg = st.session_state.pop("p3_del_msg", None)
             if _p3_del_msg:
                 st.success(_p3_del_msg)
-            _p3_q = st.text_input("🔎 Search (किसी भी कॉलम में)", key="p3_search")
+            _p3_q = st.text_input("🔎 Search (किसी भी कॉलम में)", key="p3_search", placeholder="नाम, मोबाइल, Form No., कोर्स… कुछ भी टाइप करें")
             _p3_view = _p3_df
             if _p3_q.strip():
                 _mask = _p3_df.apply(lambda col: col.astype(str).str.contains(_p3_q.strip(), case=False, na=False, regex=False)).any(axis=1)
                 _p3_view = _p3_df[_mask]
+
+            # 🔍 P8 (Master Database) जैसा हर कॉलम का अलग सर्च बॉक्स (Unlock/Edit मोड में).
+            #    Lock मोड में नीचे की टेबल में हेडर के ठीक नीचे सर्च बॉक्स अपने-आप आते हैं (P8 की तरह).
+            #    कई कॉलम में एक साथ टेक्स्ट भरें तो सभी शर्तें साथ (AND) लागू होती हैं (Contains, केस-इनसेंसिटिव).
+            _p3_col_active = False
+            if not _p3_df.empty and not _p3_locked:
+                _p3_search_cols = list(_p3_df.columns)
+
+                def _p3_clear_col_search():
+                    for _cc in _p3_search_cols:
+                        st.session_state[f"p3_colsearch_{_cc}"] = ""
+                    st.session_state["p3_search"] = ""
+
+                st.markdown("##### 🔎 कॉलम-वार सर्च")
+                _p3_col_vals = {}
+                for _rs in range(0, len(_p3_search_cols), 4):
+                    _chunk = _p3_search_cols[_rs:_rs + 4]
+                    _slots = st.columns(4)
+                    for _slot, _cn in zip(_slots, _chunk):
+                        with _slot:
+                            _p3_col_vals[_cn] = st.text_input(_cn, key=f"p3_colsearch_{_cn}", placeholder="🔎 खोजें...")
+                _col_mask = pd.Series(True, index=_p3_view.index)
+                for _cn, _txt in _p3_col_vals.items():
+                    _txt = (_txt or "").strip()
+                    if _txt:
+                        _p3_col_active = True
+                        _col_mask &= _p3_view[_cn].astype(str).str.contains(_txt, case=False, na=False, regex=False)
+                _p3_view = _p3_view[_col_mask]
+                if _p3_col_active:
+                    _cap_c, _clr_c = st.columns([4, 1])
+                    with _cap_c:
+                        st.caption(f"🔎 सर्च फ़िल्टर सक्रिय है — कुल `{len(_p3_view)}` रिकॉर्ड मैच हुए (पूरे `{len(_p3_df)}` रिकॉर्ड्स में से)।")
+                    with _clr_c:
+                        st.button("🧹 सर्च साफ़ करें", key="p3_clear_col_search_btn", use_container_width=True, on_click=_p3_clear_col_search)
+            _p3_filtered = bool(_p3_q.strip()) or _p3_col_active
 
             # 🔘 Toolbar: Lock | Edit | Print | PDF | Excel
             _tb1, _tb2, _tb3 = st.columns([1, 1, 2])
@@ -3370,13 +3405,13 @@ async function mkpdf(){
 
             st.markdown("---")
             if _p3_editing:
-                st.info("✏️ सेल पर डबल-क्लिक करके बदलें। रो हटाने के लिए उसे चुनकर Delete दबाएँ (Delete सिर्फ़ तब, जब Search खाली हो)। फिर 'Save Changes' दबाएँ।")
-                _p3_edit = st.data_editor(_p3_view, num_rows="fixed" if _p3_q.strip() else "dynamic",
+                st.info("✏️ सेल पर डबल-क्लिक करके बदलें। रो हटाने के लिए उसे चुनकर Delete दबाएँ (Delete सिर्फ़ तब, जब सभी Search खाली हों)। फिर 'Save Changes' दबाएँ।")
+                _p3_edit = st.data_editor(_p3_view, num_rows="fixed" if _p3_filtered else "dynamic",
                                           use_container_width=True, hide_index=True, key="p3_editor")
                 if st.button("💾 Save Changes", type="primary", key="p3_save_changes"):
                     _full = _p3_df.copy()
                     _ed = _p3_edit.fillna("").astype(str)
-                    if _p3_q.strip():
+                    if _p3_filtered:
                         _full.loc[_ed.index, P1_FORM_COLUMNS] = _ed[P1_FORM_COLUMNS]
                     else:
                         _full = _ed[P1_FORM_COLUMNS].reset_index(drop=True)
@@ -3385,8 +3420,12 @@ async function mkpdf(){
                     st.session_state["p3_locked"] = True
                     st.success("✅ बदलाव सेव हो गए — P3 फिर से Lock हो गया।")
                     st.rerun()
-            elif _p3_locked or _p3_view.empty:
-                st.dataframe(_p3_view, use_container_width=True, hide_index=True)
+            elif _p3_locked and not _p3_view.empty:
+                # 🔒 P8 जैसी टेबल: हेडर और पहली रो के बीच हर कॉलम का सर्च बॉक्स, हेडर पर क्लिक = Sort (▲/▼), S.No. अपने-आप
+                st.caption("🔒 Locked — हर कॉलम के नीचे के बॉक्स में टाइप करके सर्च करें, हेडर पर क्लिक करके Sort करें।")
+                render_inline_filter_table(_p3_view, height=520)
+            elif _p3_view.empty:
+                st.info("🔎 कोई रिकॉर्ड मैच नहीं हुआ।")
             else:
                 # 🔴 P15 ki Master file jaisa Delete: row par click/checkbox se select karo, phir "Delete Selected Rows"
                 st.caption("🔴 जिस एंट्री को Delete करना है, उसे नीचे टेबल में क्लिक करके सिलेक्ट करें (बाईं ओर चेकबॉक्स; ऊपर हेडर के चेकबॉक्स से सभी चुनें), फिर **🗑️ Delete Selected Rows** दबाएँ।")
