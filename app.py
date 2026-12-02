@@ -2087,6 +2087,34 @@ def p1_form_save(df_to_save):
     df_to_save[P1_FORM_COLUMNS].to_csv(P1_FORM_FILE, index=False, encoding="utf-8-sig")
 
 
+def p1_natural_key(text):
+    """'B.A.LL.B 2 Sem' < 'B.A.LL.B 10 Sem' (ank ko sankhya ki tarah), badi-chhoti letter ek jaisi."""
+    return [int(x) if x.isdigit() else x.casefold() for x in re.split(r"(\d+)", str(text).strip())]
+
+def p1_sort_entries(df):
+    """Class Studying (ascending) -> phir Applicant Name (English) (ascending). Index (original labels) wahi rehta hai."""
+    if df.empty:
+        return df
+    _cls = df["Class Studying"].astype(str).str.strip()
+    _nm = df["Applicant Name (English)"].astype(str).str.strip()
+    _order = sorted(df.index, key=lambda i: (_cls[i] == "", p1_natural_key(_cls[i]), _nm[i] == "", p1_natural_key(_nm[i])))
+    return df.loc[_order]
+
+def p1_next_form_no(df):
+    """Agla Form No.: LAW001 se shuru, phir LAW002, LAW003 ..."""
+    _nums = []
+    for x in df["Form No."].astype(str):
+        m = re.fullmatch(r"LAW(\d+)", x.strip(), re.I)
+        if m:
+            _nums.append(int(m.group(1)))
+    return f"LAW{(max(_nums) if _nums else 0) + 1:03d}"
+
+def p1_renumber_law(df):
+    """Class (asc) -> Naam (asc) ke kram me sabko LAW001, LAW002 ... Form No. deta hai."""
+    out = p1_sort_entries(df).copy()
+    out["Form No."] = [f"LAW{n:03d}" for n in range(1, len(out) + 1)]
+    return out.reset_index(drop=True)
+
 P2_OCR_FIELDS = [c for c in P1_FORM_COLUMNS if c != "Entry Timestamp"]
 
 def p2_image_to_data_url(file_bytes, mime):
@@ -2801,7 +2829,7 @@ else:
             _k = lambda name: f"p1_{name}_{_n}"
 
             f1, f2, f3 = st.columns(3)
-            p1_form_no = f1.text_input("फॉर्म नं. / Form No. *", key=_k("form_no"))
+            p1_form_no = f1.text_input("फॉर्म नं. / Form No. *", value=p1_next_form_no(_p1_df), key=_k("form_no"), help="अपने आप अगला नंबर (LAW001, LAW002…) भर जाता है; चाहें तो बदल सकते हैं।")
             p1_session = f2.text_input("सत्र / Session", placeholder="जैसे 2026-27", key=_k("session"))
             p1_class_study = f3.text_input("अध्ययनरत कक्षा / Class Studying", key=_k("class_study"))
             p1_category = st.radio("संवर्ग / Category", _p1_cats, horizontal=True, index=None, key=_k("category"))
@@ -2960,8 +2988,7 @@ else:
                         _rec = {c: str(_r.get(c, "")).strip() for c in P1_FORM_COLUMNS}
                         if not _fn:
                             # Form No. photo se nahi padha gaya / khali hai -> entry ruke nahi, apne aap AUTO number de do
-                            _nums = [int(m.group(1)) for m in (re.fullmatch(r"AUTO-(\d+)", str(x).strip()) for x in _cur["Form No."]) if m]
-                            _fn = f"AUTO-{(max(_nums) if _nums else 0) + 1:03d}"
+                            _fn = p1_next_form_no(_cur)
                             _rec["Form No."] = _fn
                             _autos.append(f"{_r.get('Source File', '?')} → {_fn}")
                         _rec["Entry Timestamp"] = _stamp
@@ -2997,7 +3024,7 @@ else:
         # ----------------------------------------------------------------------
         elif current_panel_id == "P3":
             st.header(f"📊 {get_panel_title('P3')} (Admission Form — Excel)")
-            _p3_df = p1_form_load()
+            _p3_df = p1_sort_entries(p1_form_load())      # Class Studying (A→Z / 1→9), phir English naam
             st.session_state.setdefault("p3_locked", True)
             st.session_state.setdefault("p3_edit_mode", False)
             _p3_locked = st.session_state["p3_locked"]
@@ -3035,6 +3062,18 @@ else:
 
             st.caption(("🔒 Locked — सिर्फ़ देखने के लिए। " if _p3_locked else ("✏️ Edit mode चालू है। " if _p3_editing else "🔓 Unlocked — Edit दबाकर बदलाव करें। "))
                        + f"कुल एंट्रियाँ: {len(_p3_df)} | दिख रही: {len(_p3_view)}")
+
+            with st.expander("🔢 Form No. LAW001 से बनाएँ (Class → नाम के क्रम में)"):
+                st.caption("List पहले Class Studying (छोटे से बड़े) और फिर English नाम (A→Z) के क्रम में जमती है। "
+                           "नीचे का बटन इसी क्रम में सभी को LAW001, LAW002, LAW003… Form No. दे देता है। ध्यान दें: इससे सभी पुराने Form No. बदल जाएँगे।")
+                _law_ok = st.checkbox("समझ गया — सभी Form No. नए सिरे से बनेंगे", key="p3_law_ok", disabled=_p3_locked)
+                if st.button("🔢 Form No. बनाएँ", key="p3_law_btn", disabled=_p3_locked or not _law_ok or _p3_df.empty):
+                    p1_form_save(p1_renumber_law(_p3_df))
+                    st.session_state["p3_law_ok"] = False
+                    st.success("✅ Form No. LAW001 से नए सिरे से बन गए।")
+                    st.rerun()
+                if _p3_locked:
+                    st.info("पहले ऊपर 🔓 Unlock करें।")
 
             # 🖨️ Print / 📄 PDF — कौन से columns print होंगे वो चुनें (26 columns एक A4 में नहीं आते)
             _p3_print_options = [c for c in P1_FORM_COLUMNS if c not in ("Entry Timestamp", "Place", "Form Date")]
