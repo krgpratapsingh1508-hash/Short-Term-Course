@@ -2081,6 +2081,84 @@ def p1_form_load():
 def p1_form_save(df_to_save):
     df_to_save[P1_FORM_COLUMNS].to_csv(P1_FORM_FILE, index=False, encoding="utf-8-sig")
 
+
+P2_OCR_FIELDS = [c for c in P1_FORM_COLUMNS if c != "Entry Timestamp"]
+
+def p2_image_to_data_url(file_bytes, mime):
+    """Upload ki gayi photo ko (zarurat par chhota karke) data-URL me badalta hai."""
+    import base64 as _b64
+    try:
+        from PIL import Image, ImageOps
+        _im = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes))).convert("RGB")
+        _im.thumbnail((2200, 2200))
+        _buf = io.BytesIO()
+        _im.save(_buf, format="JPEG", quality=88)
+        return "data:image/jpeg;base64," + _b64.b64encode(_buf.getvalue()).decode()
+    except Exception:
+        return f"data:{mime};base64," + _b64.b64encode(file_bytes).decode()
+
+def p2_ocr_form_image(data_url):
+    """Admission form ki photo se saare fields padhta hai. Return: (dict, error)."""
+    _keys = ", ".join(f'"{c}"' for c in P2_OCR_FIELDS)
+    _prompt = (
+        "This image is ONE filled-in college form: 'Application For Admission - Short Term Vocational / Skill Based Certificate Course' "
+        "(Govt. Kamla Raja Girls PG Autonomous College, Gwalior). The form is bilingual (Hindi + English) and may be handwritten.\n"
+        "Read the filled values and return them as JSON with EXACTLY these keys: " + _keys + ".\n"
+        "Rules:\n"
+        "- 'Category': the ONE ticked box among S.C., S.T., O.B.C., P.H., Mino, Gen. Return exactly that label, or \"\" if none is clearly ticked.\n"
+        "- 'Last Exam ...' fields come from the 'Mark of the last exam' table row (Year, Class, Obtained, Total, Percentage).\n"
+        "- 'Date of Birth' and 'Form Date' as DD/MM/YYYY.\n"
+        "- 'Applicant Name (Hindi)' in Devanagari; 'Applicant Name (English)' in CAPITAL letters (from the letter boxes).\n"
+        "- 'Father Occupation Type' / 'Mother Occupation Type': 'Govt' or 'Non Govt' (whichever is indicated), else \"\".\n"
+        "- 'Mobile No.': digits only.\n"
+        "- Do NOT copy the printed labels; only the filled values. If a value is empty or you cannot read it with certainty use \"\" - never guess.\n"
+        'Return ONLY valid JSON, no markdown, in the shape {"rows":[{...}]} with exactly one object in rows.'
+    )
+    _rows, _err = None, None
+    if _p7_gemini_key():
+        _rows, _err = _p7_gemini_rows(data_url, _prompt)
+    else:
+        _key = None
+        try:
+            _key = st.secrets.get("ANTHROPIC_API_KEY")
+        except Exception:
+            _key = None
+        _key = _key or os.environ.get("ANTHROPIC_API_KEY")
+        if not _key:
+            return None, "फॉर्म की फोटो पढ़ने के लिए Streamlit Secrets में GEMINI_API_KEY (free, aistudio.google.com) या ANTHROPIC_API_KEY जोड़ें।"
+        try:
+            import anthropic
+        except Exception:
+            return None, "'anthropic' package install नहीं है — requirements.txt में anthropic जोड़ें।"
+        _m = re.match(r"data:(image/[A-Za-z0-9.+-]+);base64,(.*)", str(data_url), re.S)
+        if not _m:
+            return None, "Image पढ़ने लायक format में नहीं मिली।"
+        try:
+            _resp = anthropic.Anthropic(api_key=_key).messages.create(
+                model=F7_OCR_MODEL, max_tokens=4000,
+                messages=[{"role": "user", "content": [
+                    {"type": "image", "source": {"type": "base64", "media_type": _m.group(1), "data": _m.group(2)}},
+                    {"type": "text", "text": _prompt}]}])
+            _txt = "".join(getattr(_b, "text", "") for _b in _resp.content if getattr(_b, "type", "") == "text")
+            _a, _z = _txt.find("{"), _txt.rfind("}")
+            if _a < 0 or _z <= _a:
+                return None, "Image से फॉर्म नहीं पढ़ा जा सका।"
+            _rows = list(json.loads(_txt[_a:_z + 1]).get("rows", []))
+        except Exception as _e:
+            return None, f"Image पढ़ने में समस्या: {_e}"
+    if _err or not _rows:
+        return None, _err or "Image से फॉर्म नहीं पढ़ा जा सका।"
+    _r = _rows[0] if isinstance(_rows[0], dict) else {}
+    _out = {c: str(_r.get(c, "") or "").strip() for c in P2_OCR_FIELDS}
+    _out["Applicant Name (English)"] = _out["Applicant Name (English)"].upper()
+    _out["Mobile No."] = re.sub(r"\D", "", _out["Mobile No."])[-10:] if _out["Mobile No."] else ""
+    if not _out["Last Exam Percentage"]:
+        try:
+            _out["Last Exam Percentage"] = f"{float(_out['Last Exam Marks Obtained']) / float(_out['Last Exam Marks Total']) * 100:.2f}"
+        except Exception:
+            pass
+    return _out, None
+
 # ==========================================================
 # 🛑स्टेप 5: सुरक्षित लॉगिन ऑथेंटिकेशन गेटवे (Bold Mantra & Shadow Border Added)
 # ==========================================================
@@ -2423,6 +2501,76 @@ else:
                     st.rerun()
 
         # ----------------------------------------------------------------------
+        # P2: ADMISSION FORM PHOTO UPLOAD -> AUTO ENTRY (P3 Excel me dikhta hai)
+        # ----------------------------------------------------------------------
+        elif current_panel_id == "P2":
+            st.header(f"📷 {get_panel_title('P2')} (Form Photo Upload → P3 Entry)")
+            st.caption("Admission form ki photo/scan upload karein — data apne aap padh liya jata hai. Check karke Save karte hi entry P3 (Excel) me aa jati hai.")
+            _p2_files = st.file_uploader("📤 Form ki photo (JPG / PNG) — ek ya kai", type=["jpg", "jpeg", "png", "webp"],
+                                         accept_multiple_files=True, key="p2_form_photos")
+            if _p2_files:
+                with st.expander(f"🖼️ Upload ki gayi photos ({len(_p2_files)})", expanded=False):
+                    for _f in _p2_files:
+                        st.image(_f.getvalue(), caption=_f.name, width=320)
+
+            if st.button("🔍 फॉर्म पढ़ें", type="primary", disabled=not _p2_files, key="p2_read_btn", use_container_width=True):
+                _parsed, _errs = [], []
+                _prog = st.progress(0.0)
+                for _i, _f in enumerate(_p2_files):
+                    with st.spinner(f"{_f.name} पढ़ रहे हैं..."):
+                        _rec, _err = p2_ocr_form_image(p2_image_to_data_url(_f.getvalue(), _f.type or "image/jpeg"))
+                    if _err:
+                        _errs.append(f"{_f.name}: {_err}")
+                    else:
+                        _rec = {"Source File": _f.name, **_rec}
+                        _parsed.append(_rec)
+                    _prog.progress((_i + 1) / len(_p2_files))
+                _prog.empty()
+                st.session_state["p2_parsed_df"] = pd.DataFrame(_parsed) if _parsed else None
+                st.session_state["p2_parse_errors"] = _errs
+                st.rerun()
+
+            for _e in st.session_state.get("p2_parse_errors", []):
+                st.error("⚠️ " + _e)
+
+            _p2_df = st.session_state.get("p2_parsed_df")
+            if _p2_df is not None and not _p2_df.empty:
+                st.subheader(f"✅ पढ़ा गया डेटा ({len(_p2_df)}) — ज़रूरत हो तो सुधारें")
+                st.caption("हाथ की लिखावट में गलती हो सकती है, इसलिए Save से पहले एक बार मिलान कर लें। Form No. खाली न रहे।")
+                _p2_edit = st.data_editor(_p2_df, use_container_width=True, hide_index=True, num_rows="dynamic", key="p2_review_editor")
+                _p2_over = st.checkbox("पहले से सेव Form No. हो तो उसे नए डेटा से बदल दें (वरना छोड़ दिया जाएगा)", key="p2_overwrite")
+                if st.button("💾 P3 में Save करें", type="primary", key="p2_save_btn", use_container_width=True):
+                    _cur = p1_form_load()
+                    _ed = _p2_edit.fillna("").astype(str)
+                    _added, _updated, _skipped = 0, 0, []
+                    _stamp = pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S")
+                    for _, _r in _ed.iterrows():
+                        _fn = _r.get("Form No.", "").strip()
+                        if not _fn:
+                            _skipped.append(f"{_r.get('Source File', '?')} (Form No. खाली)")
+                            continue
+                        _rec = {c: str(_r.get(c, "")).strip() for c in P1_FORM_COLUMNS}
+                        _rec["Entry Timestamp"] = _stamp
+                        _hit = _cur.index[_cur["Form No."].astype(str).str.strip() == _fn]
+                        if len(_hit):
+                            if _p2_over:
+                                _cur.loc[_hit[0], P1_FORM_COLUMNS] = pd.Series(_rec)[P1_FORM_COLUMNS]
+                                _updated += 1
+                            else:
+                                _skipped.append(f"Form No. {_fn} (पहले से मौजूद)")
+                        else:
+                            _cur = pd.concat([_cur, pd.DataFrame([_rec])], ignore_index=True)
+                            _added += 1
+                    p1_form_save(_cur)
+                    st.session_state["p2_parsed_df"] = None
+                    st.session_state["p2_parse_errors"] = []
+                    st.session_state["p2_save_msg"] = f"✅ {_added} नई एंट्री जुड़ी, {_updated} अपडेट हुई — P3 में देखें।" + (f" छोड़ी गई: {', '.join(_skipped)}" if _skipped else "")
+                    st.rerun()
+            _p2_msg = st.session_state.pop("p2_save_msg", None)
+            if _p2_msg:
+                st.success(_p2_msg)
+
+        # ----------------------------------------------------------------------
         # P3: ADMISSION FORM ENTRIES — EXCEL (Edit / Lock / Print / PDF / Excel)
         # ----------------------------------------------------------------------
         elif current_panel_id == "P3":
@@ -2547,9 +2695,9 @@ function mkpdf(){
                 st.write(", ".join(P1_FORM_COLUMNS))
 
         # ----------------------------------------------------------------------
-        # P2, P4 – P14: PLACEHOLDER PANELS (har panel ka kaam baad me jodna hai)
+        # P4 – P14: PLACEHOLDER PANELS (har panel ka kaam baad me jodna hai)
         # ----------------------------------------------------------------------
-        elif current_panel_id in [f"P{_n}" for _n in range(2, 15)]:
+        elif current_panel_id in [f"P{_n}" for _n in range(4, 15)]:
             st.header(f"📂 {current_panel_id} : {get_panel_title(current_panel_id)}")
             st.info(f"🚧 {current_panel_id} abhi khali hai — iska kaam/feature yahan jodna baaki hai.")
 
