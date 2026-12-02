@@ -585,7 +585,7 @@ DEFAULT_CREDENTIALS = {
 
 DEFAULT_PANELS = {
     "P1": "Entry Panel", "P2": "Upload Form Panel", "P3": "Data Panel", "P4": "Panel 4", "P5": "Panel 5",
-    "P13": "Marks Panel", "P14": "Result Panel", "P15": "Panel admin"
+    "P6": "Marks Panel", "P7": "Result Panel", "P8": "Panel admin"
 }
 
 DEFAULT_COLUMNS = [
@@ -739,11 +739,15 @@ def _load_panel_names_cached():
     if os.path.exists(PANEL_NAME_FILE):
         try:
             with open(PANEL_NAME_FILE, "r", encoding="utf-8") as f: _pn = json.load(f)
+            # purani numbering -> nayi: P13->P6, P14->P7, P15->P8 (purane P6-P12 ke naam ignore)
+            if any(_k in _pn for _k in ("P13", "P14", "P15")):
+                _pn = {**{k: v for k, v in _pn.items() if k in ("P1", "P2", "P3", "P4", "P5")},
+                       **{_n: _pn[_o] for _o, _n in (("P13", "P6"), ("P14", "P7"), ("P15", "P8")) if _o in _pn}}
             # purane default naam (jo kabhi rename nahi hue) naye default naam se badal do
-            for _pk, _olds in (("P1", ("Panel 1", "Entry panel")), ("P2", ("Admission panel", "Upload form panel", "Upload form Panel")), ("P3", ("Panel 3", "List for data")), ("P13", ("Panel 13",)), ("P14", ("Panel 14",))):
+            for _pk, _olds in (("P1", ("Panel 1", "Entry panel")), ("P2", ("Admission panel", "Upload form panel", "Upload form Panel")), ("P3", ("Panel 3", "List for data")), ("P6", ("Panel 13", "Panel 6")), ("P7", ("Panel 14", "Panel 7"))):
                 if _pn.get(_pk) in _olds:
                     _pn[_pk] = DEFAULT_PANELS[_pk]
-            # sirf P1-P5 aur P13-P15 rakho (purane P6-P12 saved naam hata do)
+            # sirf P1-P8 rakho
             return {_k: _pn.get(_k, _v) for _k, _v in DEFAULT_PANELS.items()}
         except: return DEFAULT_PANELS.copy()
     return DEFAULT_PANELS.copy()
@@ -1938,7 +1942,7 @@ st.markdown(f"""
 
     /* ============================================================
        🎨 UNIFIED INSTITUTIONAL THEME — Navy + Gold
-       Yeh poore app (P1 se P15 tak, login screen samet) par apne aap
+       Yeh poore app (P1 se P8 tak, login screen samet) par apne aap
        lagu hota hai kyunki yeh sabhi Streamlit ke standard widgets
        (headers, buttons, tables, alerts, inputs) ko target karta hai.
        ============================================================ */
@@ -2202,7 +2206,7 @@ def p1_form_save(df_to_save, sync=True):
             p1_sync_to_master(df_to_save[P1_FORM_COLUMNS].fillna("").astype(str))
         except Exception as _e:
             try:
-                st.warning(f"⚠️ Entry P1 में सेव हो गई, पर P15 Master Database में जोड़ने में समस्या: {_e}")
+                st.warning(f"⚠️ Entry P1 में सेव हो गई, पर P8 Master Database में जोड़ने में समस्या: {_e}")
             except Exception:
                 pass
 
@@ -3314,14 +3318,14 @@ async function mkpdf(){
                 st.write(", ".join(P1_FORM_COLUMNS))
 
         # ----------------------------------------------------------------------
-        # P4, P5, P13, P14: PLACEHOLDER PANELS (har panel ka kaam baad me jodna hai)
+        # P4, P5, P6, P7: PLACEHOLDER PANELS (har panel ka kaam baad me jodna hai)
         # ----------------------------------------------------------------------
-        elif current_panel_id in ["P4", "P5", "P13", "P14"]:
+        elif current_panel_id in ["P4", "P5", "P6", "P7"]:
             st.header(f"📂 {current_panel_id} : {get_panel_title(current_panel_id)}")
             st.info(f"🚧 {current_panel_id} abhi khali hai — iska kaam/feature yahan jodna baaki hai.")
 
-        elif current_panel_id == "P15":
-            st.header(f"🛠️ {get_panel_title('P15')} (Full Super-Admin Control Command)")
+        elif current_panel_id == "P8":
+            st.header(f"🛠️ {get_panel_title('P8')} (Full Super-Admin Control Command)")
             
             # 📢 Live Notice Board Manager Panel Area
             hdr_c1_p15_show_notice_board, hdr_c2_p15_show_notice_board = st.columns([6, 1])
