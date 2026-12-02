@@ -585,8 +585,7 @@ DEFAULT_CREDENTIALS = {
 
 DEFAULT_PANELS = {
     "P1": "Entry Panel", "P2": "Upload Form Panel", "P3": "Data Panel", "P4": "Panel 4", "P5": "Panel 5",
-    "P6": "Panel 6", "P7": "CCE panel", "P8": "Panel 8", "P9": "Panel 9", "P10": "Panel 10",
-    "P11": "Panel 11", "P12": "Panel 12", "P13": "Marks Panel", "P14": "Result Panel", "P15": "Panel admin"
+    "P13": "Marks Panel", "P14": "Result Panel", "P15": "Panel admin"
 }
 
 DEFAULT_COLUMNS = [
@@ -744,7 +743,8 @@ def _load_panel_names_cached():
             for _pk, _olds in (("P1", ("Panel 1", "Entry panel")), ("P2", ("Admission panel", "Upload form panel", "Upload form Panel")), ("P3", ("Panel 3", "List for data")), ("P13", ("Panel 13",)), ("P14", ("Panel 14",))):
                 if _pn.get(_pk) in _olds:
                     _pn[_pk] = DEFAULT_PANELS[_pk]
-            return _pn
+            # sirf P1-P5 aur P13-P15 rakho (purane P6-P12 saved naam hata do)
+            return {_k: _pn.get(_k, _v) for _k, _v in DEFAULT_PANELS.items()}
         except: return DEFAULT_PANELS.copy()
     return DEFAULT_PANELS.copy()
 
@@ -1516,7 +1516,7 @@ if "credentials" not in st.session_state or len(st.session_state.credentials) < 
 if "column_mappings" not in st.session_state: 
     st.session_state.column_mappings = load_column_mappings()
 
-if "panel_names" not in st.session_state or len(st.session_state.panel_names) < 15:
+if "panel_names" not in st.session_state or set(st.session_state.panel_names.keys()) != set(DEFAULT_PANELS.keys()):
     st.session_state.panel_names = load_panel_names()
 
 if "notice_text" not in st.session_state:
@@ -3314,9 +3314,9 @@ async function mkpdf(){
                 st.write(", ".join(P1_FORM_COLUMNS))
 
         # ----------------------------------------------------------------------
-        # P4 – P14: PLACEHOLDER PANELS (har panel ka kaam baad me jodna hai)
+        # P4, P5, P13, P14: PLACEHOLDER PANELS (har panel ka kaam baad me jodna hai)
         # ----------------------------------------------------------------------
-        elif current_panel_id in [f"P{_n}" for _n in range(4, 15)]:
+        elif current_panel_id in ["P4", "P5", "P13", "P14"]:
             st.header(f"📂 {current_panel_id} : {get_panel_title(current_panel_id)}")
             st.info(f"🚧 {current_panel_id} abhi khali hai — iska kaam/feature yahan jodna baaki hai.")
 
