@@ -2494,52 +2494,65 @@ else:
             st.header(f"📝 {get_panel_title('P1')} (Application For Admission — Data Entry)")
             st.caption("Short Term Vocational / Skill Based Certificate Course ke form ka data yahan bharein. Save hone par P3 ke Excel me apne aap judta hai.")
             _p1_df = p1_form_load()
+            _p1_msg = st.session_state.pop("p1_saved_msg", None)
+            if _p1_msg:
+                st.success(_p1_msg)
             _p1_cats = ["S.C.", "S.T.", "O.B.C.", "P.H.", "Mino", "Gen."]
 
-            with st.form("p1_admission_entry_form", clear_on_submit=True):
-                f1, f2, f3 = st.columns(3)
-                p1_form_no = f1.text_input("फॉर्म नं. / Form No. *")
-                p1_session = f2.text_input("सत्र / Session", placeholder="जैसे 2026-27")
-                p1_class_study = f3.text_input("अध्ययनरत कक्षा / Class Studying")
-                p1_category = st.radio("संवर्ग / Category", _p1_cats, horizontal=True, index=None)
+            # 🔁 Form save hone ke baad saare fields khali karne ke liye har baar naya "round" number (widget keys me judta hai)
+            _n = st.session_state.get("p1_form_round", 0)
+            _k = lambda name: f"p1_{name}_{_n}"
 
-                st.markdown("**विगत परीक्षा के प्राप्तांक / Mark of the last exam**")
-                m1, m2, m3, m4, m5 = st.columns(5)
-                p1_ex_year = m1.text_input("वर्ष / Year")
-                p1_ex_class = m2.text_input("कक्षा / Class")
-                p1_ex_obt = m3.text_input("प्राप्तांक / Obtained")
-                p1_ex_tot = m4.text_input("पूर्णांक / Total")
-                p1_ex_pct = m5.text_input("प्रतिशत / Percentage", help="खाली छोड़ेंगे तो Obtained ÷ Total से अपने आप निकल जाएगा।")
+            f1, f2, f3 = st.columns(3)
+            p1_form_no = f1.text_input("फॉर्म नं. / Form No. *", key=_k("form_no"))
+            p1_session = f2.text_input("सत्र / Session", placeholder="जैसे 2026-27", key=_k("session"))
+            p1_class_study = f3.text_input("अध्ययनरत कक्षा / Class Studying", key=_k("class_study"))
+            p1_category = st.radio("संवर्ग / Category", _p1_cats, horizontal=True, index=None, key=_k("category"))
 
-                c1, c2 = st.columns([3, 1])
-                p1_course = c1.text_input("आवेदित सर्टिफिकेट कोर्स का नाम / Name of Applied Certificate Course")
-                p1_duration = c2.text_input("अवधि / Duration")
-                p1_dob = st.date_input("जन्मतिथि / Date of Birth", value=None, min_value=pd.Timestamp(1970, 1, 1).date(), max_value=pd.Timestamp.now().date(), format="DD/MM/YYYY")
+            st.markdown("**विगत परीक्षा के प्राप्तांक / Mark of the last exam**")
+            m1, m2, m3, m4, m5 = st.columns(5)
+            p1_ex_year = m1.text_input("वर्ष / Year", key=_k("ex_year"))
+            p1_ex_class = m2.text_input("कक्षा / Class", key=_k("ex_class"))
+            p1_ex_obt = m3.text_input("प्राप्तांक / Obtained", key=_k("ex_obt"))
+            p1_ex_tot = m4.text_input("पूर्णांक / Total", key=_k("ex_tot"))
+            # 🧮 Percentage = Obtained ÷ Total × 100 — Obtained/Total bharte hi khud nikal jata hai
+            try:
+                _o, _t = float(p1_ex_obt.strip()), float(p1_ex_tot.strip())
+                p1_ex_pct = f"{_o / _t * 100:.2f}" if _t > 0 else ""
+            except Exception:
+                p1_ex_pct = ""
+            m5.text_input("प्रतिशत / Percentage (auto)", value=p1_ex_pct, disabled=True,
+                          key=_k("ex_pct_" + (p1_ex_pct or "blank")), help="Obtained ÷ Total × 100 — अपने आप निकलता है।")
 
-                p1_name_hi = st.text_input("1. आवेदक का पूरा नाम (हिन्दी में) / Full Name of Applicant (in Hindi)")
-                p1_name_en = st.text_input("2. आवेदक का पूरा नाम (अंग्रेजी में, CAPITAL LETTERS) / Full Name of Applicant (in English)")
+            c1, c2 = st.columns([3, 1])
+            p1_course = c1.text_input("आवेदित सर्टिफिकेट कोर्स का नाम / Name of Applied Certificate Course", key=_k("course"))
+            p1_duration = c2.text_input("अवधि / Duration", key=_k("duration"))
+            p1_dob = st.date_input("जन्मतिथि / Date of Birth", value=None, min_value=pd.Timestamp(1970, 1, 1).date(), max_value=pd.Timestamp.now().date(), format="DD/MM/YYYY", key=_k("dob"))
 
-                st.markdown("**3. पिता का नाम एवं व्यवसाय / Father's Name & Occupation**")
-                fa1, fa2, fa3 = st.columns([3, 3, 2])
-                p1_father = fa1.text_input("पिता का नाम / Father's Name")
-                p1_father_occ = fa2.text_input("व्यवसाय / Occupation", key="p1_father_occ")
-                p1_father_type = fa3.selectbox("शासकीय / अशासकीय", ["", "Govt", "Non Govt"], key="p1_father_type")
+            p1_name_hi = st.text_input("1. आवेदक का पूरा नाम (हिन्दी में) / Full Name of Applicant (in Hindi)", key=_k("name_hi"))
+            p1_name_en = st.text_input("2. आवेदक का पूरा नाम (अंग्रेजी में, CAPITAL LETTERS) / Full Name of Applicant (in English)", key=_k("name_en"))
 
-                st.markdown("**4. माता का नाम एवं व्यवसाय / Mother's Name & Occupation**")
-                mo1, mo2, mo3 = st.columns([3, 3, 2])
-                p1_mother = mo1.text_input("माता का नाम / Mother's Name")
-                p1_mother_occ = mo2.text_input("व्यवसाय / Occupation", key="p1_mother_occ")
-                p1_mother_type = mo3.selectbox("शासकीय / अशासकीय", ["", "Govt", "Non Govt"], key="p1_mother_type")
+            st.markdown("**3. पिता का नाम एवं व्यवसाय / Father's Name & Occupation**")
+            fa1, fa2, fa3 = st.columns([3, 3, 2])
+            p1_father = fa1.text_input("पिता का नाम / Father's Name", key=_k("father"))
+            p1_father_occ = fa2.text_input("व्यवसाय / Occupation", key=_k("father_occ"))
+            p1_father_type = fa3.selectbox("शासकीय / अशासकीय", ["", "Govt", "Non Govt"], key=_k("father_type"))
 
-                p1_address = st.text_area("5. स्थायी पता / Permanent Address", height=80)
-                e1, e2 = st.columns(2)
-                p1_mobile = e1.text_input("6. मोबाइल नं. / Mob. No.", max_chars=10)
-                p1_email = e2.text_input("Email ID")
-                d1, d2 = st.columns(2)
-                p1_form_date = d1.date_input("दिनांक / Date", value=pd.Timestamp.now().date(), format="DD/MM/YYYY")
-                p1_place = d2.text_input("स्थान / Place")
+            st.markdown("**4. माता का नाम एवं व्यवसाय / Mother's Name & Occupation**")
+            mo1, mo2, mo3 = st.columns([3, 3, 2])
+            p1_mother = mo1.text_input("माता का नाम / Mother's Name", key=_k("mother"))
+            p1_mother_occ = mo2.text_input("व्यवसाय / Occupation", key=_k("mother_occ"))
+            p1_mother_type = mo3.selectbox("शासकीय / अशासकीय", ["", "Govt", "Non Govt"], key=_k("mother_type"))
 
-                p1_submit = st.form_submit_button("💾 Save Entry", type="primary", use_container_width=True)
+            p1_address = st.text_area("5. स्थायी पता / Permanent Address", height=80, key=_k("address"))
+            e1, e2 = st.columns(2)
+            p1_mobile = e1.text_input("6. मोबाइल नं. / Mob. No.", max_chars=10, key=_k("mobile"))
+            p1_email = e2.text_input("Email ID", key=_k("email"))
+            d1, d2 = st.columns(2)
+            p1_form_date = d1.date_input("दिनांक / Date", value=pd.Timestamp.now().date(), format="DD/MM/YYYY", key=_k("form_date"))
+            p1_place = d2.text_input("स्थान / Place", key=_k("place"))
+
+            p1_submit = st.button("💾 Save Entry", type="primary", use_container_width=True, key="p1_save_entry_btn")
 
             if p1_submit:
                 _errs = []
@@ -2557,12 +2570,7 @@ else:
                     for _e in _errs:
                         st.error("⚠️ " + _e)
                 else:
-                    _pct = p1_ex_pct.strip()
-                    if not _pct:
-                        try:
-                            _pct = f"{float(p1_ex_obt) / float(p1_ex_tot) * 100:.2f}"
-                        except Exception:
-                            _pct = ""
+                    _pct = p1_ex_pct
                     _new = {
                         "Form No.": p1_form_no.strip(), "Session": p1_session.strip(), "Category": p1_category or "",
                         "Class Studying": p1_class_study.strip(),
@@ -2579,7 +2587,8 @@ else:
                         "Entry Timestamp": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
                     }
                     p1_form_save(pd.concat([_p1_df, pd.DataFrame([_new])], ignore_index=True))
-                    st.success(f"✅ Form No. {_new['Form No.']} सेव हो गया। (कुल एंट्रियाँ: {len(_p1_df) + 1})")
+                    st.session_state["p1_form_round"] = _n + 1          # सारे fields खाली
+                    st.session_state["p1_saved_msg"] = f"✅ Form No. {_new['Form No.']} सेव हो गया। (कुल एंट्रियाँ: {len(_p1_df) + 1})"
                     st.rerun()
 
             st.markdown("---")
