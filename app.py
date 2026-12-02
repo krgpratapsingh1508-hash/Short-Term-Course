@@ -2102,6 +2102,100 @@ def p2_image_to_data_url(file_bytes, mime):
     except Exception:
         return f"data:{mime};base64," + _b64.b64encode(file_bytes).decode()
 
+def p2_clean_hindi(txt):
+    """Hindi naam se faltu cheezein (box lines, English letters, digits, symbols) hatata hai; sirf Devanagari + space rakhta hai."""
+    import unicodedata as _ud
+    t = _ud.normalize("NFC", str(txt or ""))
+    t = re.sub(r"[​‌‍﻿]", "", t)
+    t = re.sub(r"[^ऀ-ॿ\s]", " ", t)
+    t = re.sub(r"[।॥०-९]", " ", t)       # purna viram aur Devanagari ank
+    t = re.sub(r"\s+", " ", t).strip()
+    return t if re.search(r"[क-हऄ-औ]", t) else ""
+
+def p2_text_json(prompt):
+    """Sirf text prompt (bina image) Gemini/Claude ko bhejta hai. Return: (dict, error)."""
+    _txt = None
+    if _p7_gemini_key():
+        try:
+            import requests as _rq
+        except Exception:
+            return None, "'requests' package नहीं मिला।"
+        _last = "Gemini से जवाब नहीं मिला।"
+        for _model in list(GEMINI_OCR_MODELS):
+            try:
+                _r = _rq.post(f"https://generativelanguage.googleapis.com/v1beta/models/{_model}:generateContent",
+                              headers={"x-goog-api-key": _p7_gemini_key(), "Content-Type": "application/json"},
+                              json={"contents": [{"parts": [{"text": prompt}]}],
+                                    "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}}, timeout=90)
+            except Exception as _e:
+                _last = str(_e); continue
+            if _r.status_code == 200:
+                try:
+                    _txt = "".join(_p.get("text", "") for _p in _r.json()["candidates"][0]["content"]["parts"])
+                    break
+                except Exception as _e:
+                    return None, str(_e)
+            _last = f"Gemini error {_r.status_code}"
+        if _txt is None:
+            return None, _last
+    else:
+        _key = None
+        try:
+            _key = st.secrets.get("ANTHROPIC_API_KEY")
+        except Exception:
+            _key = None
+        _key = _key or os.environ.get("ANTHROPIC_API_KEY")
+        if not _key:
+            return None, "API key नहीं मिली।"
+        try:
+            import anthropic
+            _resp = anthropic.Anthropic(api_key=_key).messages.create(
+                model=F7_OCR_MODEL, max_tokens=2000, messages=[{"role": "user", "content": prompt}])
+            _txt = "".join(getattr(_b, "text", "") for _b in _resp.content if getattr(_b, "type", "") == "text")
+        except Exception as _e:
+            return None, str(_e)
+    _a, _z = _txt.find("{"), _txt.rfind("}")
+    if _a < 0 or _z <= _a:
+        return None, "जवाब समझ नहीं आया।"
+    try:
+        return json.loads(_txt[_a:_z + 1]), None
+    except Exception as _e:
+        return None, str(_e)
+
+def p2_fix_hindi_names(records):
+    """Har record ka Hindi naam English naam ke hisaab se sahi Devanagari spelling me theek karta hai (ek hi call me sab)."""
+    items = []
+    for i, r in enumerate(records):
+        en = str(r.get("Applicant Name (English)", "")).strip()
+        hi = p2_clean_hindi(r.get("Applicant Name (Hindi)", ""))
+        r["Applicant Name (Hindi)"] = hi
+        if en or hi:
+            items.append({"i": i, "english": en, "ocr_hindi": hi})
+    if not items:
+        return records
+    _prompt = (
+        "Below are Indian student names. For each item, return the CORRECT Hindi (Devanagari) spelling of the person's full name. "
+        "'english' is the reliable name (read from capital-letter boxes). 'ocr_hindi' is a possibly wrong handwriting-OCR reading - "
+        "keep it if it is a valid spelling of the same name, otherwise correct it (fix matras, half letters, missing/extra letters). "
+        "If 'english' is empty, only clean up 'ocr_hindi'. Use standard Hindi spellings of common names "
+        "(e.g. PRATAP SINGH -> प्रताप सिंह). Do not add or drop any name part. Output Devanagari only.\n"
+        'Return ONLY JSON: {"rows":[{"i":<same i>,"hindi":"<Devanagari name>"}]}\n'
+        "Items: " + json.dumps(items, ensure_ascii=False)
+    )
+    res, err = p2_text_json(_prompt)
+    if err or not res:
+        return records
+    for row in res.get("rows", []):
+        try:
+            i = int(row.get("i"))
+            hi = p2_clean_hindi(row.get("hindi", ""))
+            if hi and 0 <= i < len(records):
+                records[i]["Applicant Name (Hindi)"] = hi
+        except Exception:
+            continue
+    return records
+
+
 def p2_ocr_form_image(data_url):
     """Admission form ki photo se saare fields padhta hai. Return: (dict, error)."""
     _keys = ", ".join(f'"{c}"' for c in P2_OCR_FIELDS)
@@ -2113,7 +2207,11 @@ def p2_ocr_form_image(data_url):
         "- 'Category': the ONE ticked box among S.C., S.T., O.B.C., P.H., Mino, Gen. Return exactly that label, or \"\" if none is clearly ticked.\n"
         "- 'Last Exam ...' fields come from the 'Mark of the last exam' table row (Year, Class, Obtained, Total, Percentage).\n"
         "- 'Date of Birth' and 'Form Date' as DD/MM/YYYY.\n"
-        "- 'Applicant Name (Hindi)' in Devanagari; 'Applicant Name (English)' in CAPITAL letters (from the letter boxes).\n"
+        "- 'Applicant Name (English)': CAPITAL letters from the letter boxes, one letter per box, spaces between names.\n"
+        "- 'Applicant Name (Hindi)': the handwritten Devanagari name from the Hindi letter boxes. Read it letter by letter WITH every matra "
+        "(ा ि ी ु ू े ै ो ौ ं ँ ्) and conjunct, in correct Unicode. It is normally the SAME person name as the English name, so use the English "
+        "name as a cross-check: the Hindi must be a correct Devanagari spelling of that same name. Output Devanagari ONLY (no English letters, "
+        "no digits, no box lines or punctuation). If the handwriting is unclear, give the standard Devanagari spelling of the English name.\n"
         "- 'Father Occupation Type' / 'Mother Occupation Type': 'Govt' or 'Non Govt' (whichever is indicated), else \"\".\n"
         "- 'Mobile No.': digits only.\n"
         "- Do NOT copy the printed labels; only the filled values. If a value is empty or you cannot read it with certainty use \"\" - never guess.\n"
@@ -2156,6 +2254,7 @@ def p2_ocr_form_image(data_url):
     _r = _rows[0] if isinstance(_rows[0], dict) else {}
     _out = {c: str(_r.get(c, "") or "").strip() for c in P2_OCR_FIELDS}
     _out["Applicant Name (English)"] = _out["Applicant Name (English)"].upper()
+    _out["Applicant Name (Hindi)"] = p2_clean_hindi(_out["Applicant Name (Hindi)"])
     _out["Mobile No."] = re.sub(r"\D", "", _out["Mobile No."])[-10:] if _out["Mobile No."] else ""
     if not _out["Last Exam Percentage"]:
         try:
@@ -2827,6 +2926,9 @@ else:
                         _parsed.append(_rec)
                     _prog.progress((_i + 1) / len(_p2_files))
                 _prog.empty()
+                if _parsed:
+                    with st.spinner("Hindi naam English naam se mila rahe hain..."):
+                        _parsed = p2_fix_hindi_names(_parsed)
                 st.session_state["p2_parsed_df"] = pd.DataFrame(_parsed) if _parsed else None
                 st.session_state["p2_parse_errors"] = _errs
                 st.rerun()
@@ -2839,6 +2941,14 @@ else:
                 st.subheader(f"✅ पढ़ा गया डेटा ({len(_p2_df)}) — ज़रूरत हो तो सुधारें")
                 st.caption("हाथ की लिखावट में गलती हो सकती है, इसलिए Save से पहले एक बार मिलान कर लें। Form No. खाली न रहे।")
                 _p2_edit = st.data_editor(_p2_df, use_container_width=True, hide_index=True, num_rows="dynamic", key="p2_review_editor")
+                if st.button("🔤 Hindi naam English naam se theek karo", key="p2_fix_hindi_btn",
+                             help="English naam badla ho ya Hindi naam galat laga ho to dabayein."):
+                    _recs = _p2_edit.fillna("").astype(str).to_dict("records")
+                    with st.spinner("Hindi naam theek kar rahe hain..."):
+                        _recs = p2_fix_hindi_names(_recs)
+                    st.session_state["p2_parsed_df"] = pd.DataFrame(_recs)
+                    st.session_state.pop("p2_review_editor", None)
+                    st.rerun()
                 _p2_over = st.checkbox("पहले से सेव Form No. हो तो उसे नए डेटा से बदल दें (वरना छोड़ दिया जाएगा)", key="p2_overwrite")
                 if st.button("💾 P3 में Save करें", type="primary", key="p2_save_btn", use_container_width=True):
                     _cur = p1_form_load()
