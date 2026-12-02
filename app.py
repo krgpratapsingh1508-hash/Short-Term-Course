@@ -3247,86 +3247,133 @@ else:
         # P3: ADMISSION FORM ENTRIES — EXCEL (Edit / Lock / Print / PDF / Excel)
         # ----------------------------------------------------------------------
         elif current_panel_id == "P3":
-            st.header(f"📊 {get_panel_title('P3')} (Admission Form — Excel)")
             _p3_df = p1_sort_entries(p1_form_load())      # Class Studying (A→Z / 1→9), phir English naam
             st.session_state.setdefault("p3_locked", True)
             st.session_state.setdefault("p3_edit_mode", False)
             _p3_locked = st.session_state["p3_locked"]
             _p3_editing = st.session_state["p3_edit_mode"] and not _p3_locked
 
+            # ---------- कॉलम-वार सर्च का नतीजा (Unlock मोड में). Lock मोड में टेबल खुद हेडर के नीचे सर्च देती है ----------
+            _p3_view = _p3_df
+            _p3_col_active = False
+            if not _p3_df.empty and not _p3_locked:
+                _m0 = pd.Series(True, index=_p3_df.index)
+                for _cn in _p3_df.columns:
+                    _t0 = str(st.session_state.get(f"p3_colsearch_{_cn}", "") or "").strip()
+                    if _t0:
+                        _p3_col_active = True
+                        _m0 &= _p3_df[_cn].astype(str).str.contains(_t0, case=False, na=False, regex=False)
+                _p3_view = _p3_df[_m0]
+            _p3_filtered = _p3_col_active
+
+            # ---------- 🎨 P3 का डिज़ाइन ----------
+            st.markdown("""
+<style>
+.p3-hero{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:20px 26px;border-radius:16px;
+  background:linear-gradient(135deg,#0F2A4A 0%,#1D4A7A 100%);border-bottom:4px solid #C9973F;box-shadow:0 6px 20px rgba(15,42,74,.25);margin:0 0 16px 0;}
+.p3-hero .t{margin:0;color:#fff;font-size:25px;font-weight:800;line-height:1.25;}
+.p3-hero .s{margin:5px 0 0 0;color:#C9D6E8;font-size:13.5px;}
+.p3-badge{padding:8px 18px;border-radius:999px;font-weight:700;font-size:14px;white-space:nowrap;}
+.p3-badge.lock{background:#FDECEC;color:#B02A2A;border:1.5px solid #F2B8B8;}
+.p3-badge.unlock{background:#E6F6EC;color:#146C3A;border:1.5px solid #A9DDBE;}
+.p3-badge.edit{background:#FFF3D6;color:#8A5A00;border:1.5px solid #F0D48A;}
+.p3-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:0 0 18px 0;}
+.p3-stat{background:#fff;border:1px solid #DCE3EC;border-left:5px solid #C9973F;border-radius:12px;padding:12px 16px;box-shadow:0 2px 10px rgba(15,42,74,.08);}
+.p3-stat .v{font-size:27px;font-weight:800;color:#0F2A4A;line-height:1.1;}
+.p3-stat .l{font-size:12.5px;color:#5b6675;margin-top:4px;}
+.p3-sec{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:800;color:#0F2A4A;margin:6px 0 8px 0;}
+.p3-sec:after{content:"";flex:1;height:2px;background:linear-gradient(90deg,#C9973F,transparent);}
+.p3-hint{font-size:13px;color:#5b6675;margin:2px 0 10px 0;}
+</style>""", unsafe_allow_html=True)
+
+            _p3_title = str(get_panel_title('P3')).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            if _p3_editing:
+                _p3_badge = '<span class="p3-badge edit">✏️ Edit Mode</span>'
+            elif _p3_locked:
+                _p3_badge = '<span class="p3-badge lock">🔒 Locked</span>'
+            else:
+                _p3_badge = '<span class="p3-badge unlock">🔓 Unlocked</span>'
+            st.markdown(f'<div class="p3-hero"><div><div class="t">📊 {_p3_title}</div>'
+                        f'<div class="s">Admission Form की सभी एंट्रियाँ — Excel view, Search, Print और Download</div></div>{_p3_badge}</div>',
+                        unsafe_allow_html=True)
+
+            def _p3_nuniq(_df, _c):
+                if _c not in _df.columns:
+                    return 0
+                return int(_df[_c].astype(str).str.strip().replace("", pd.NA).dropna().nunique())
+
+            st.markdown(
+                '<div class="p3-stats">'
+                f'<div class="p3-stat"><div class="v">{len(_p3_df)}</div><div class="l">📋 कुल एंट्रियाँ</div></div>'
+                f'<div class="p3-stat"><div class="v">{len(_p3_view)}</div><div class="l">👁️ अभी दिख रही एंट्रियाँ</div></div>'
+                f'<div class="p3-stat"><div class="v">{_p3_nuniq(_p3_df, "Applied Certificate Course")}</div><div class="l">🎓 अलग-अलग कोर्स</div></div>'
+                f'<div class="p3-stat"><div class="v">{_p3_nuniq(_p3_df, "Class Studying")}</div><div class="l">🏫 अलग-अलग Class</div></div>'
+                '</div>', unsafe_allow_html=True)
+
             _p3_del_msg = st.session_state.pop("p3_del_msg", None)
             if _p3_del_msg:
                 st.success(_p3_del_msg)
-            _p3_q = ""   # ऊपर वाला "किसी भी कॉलम में" सर्च बॉक्स हटा दिया गया है — अब सिर्फ़ कॉलम-वार सर्च है
-            _p3_view = _p3_df
 
-            # 🔍 P8 (Master Database) जैसा हर कॉलम का अलग सर्च बॉक्स (Unlock/Edit मोड में).
-            #    Lock मोड में नीचे की टेबल में हेडर के ठीक नीचे सर्च बॉक्स अपने-आप आते हैं (P8 की तरह).
-            #    कई कॉलम में एक साथ टेक्स्ट भरें तो सभी शर्तें साथ (AND) लागू होती हैं (Contains, केस-इनसेंसिटिव).
-            _p3_col_active = False
-            if not _p3_df.empty and not _p3_locked:
-                _p3_search_cols = list(_p3_df.columns)
-
-                def _p3_clear_col_search():
-                    for _cc in _p3_search_cols:
-                        st.session_state[f"p3_colsearch_{_cc}"] = ""
-
-                st.markdown("##### 🔎 कॉलम-वार सर्च")
-                _p3_col_vals = {}
-                for _rs in range(0, len(_p3_search_cols), 4):
-                    _chunk = _p3_search_cols[_rs:_rs + 4]
-                    _slots = st.columns(4)
-                    for _slot, _cn in zip(_slots, _chunk):
-                        with _slot:
-                            _p3_col_vals[_cn] = st.text_input(_cn, key=f"p3_colsearch_{_cn}", placeholder="🔎 खोजें...")
-                _col_mask = pd.Series(True, index=_p3_view.index)
-                for _cn, _txt in _p3_col_vals.items():
-                    _txt = (_txt or "").strip()
-                    if _txt:
-                        _p3_col_active = True
-                        _col_mask &= _p3_view[_cn].astype(str).str.contains(_txt, case=False, na=False, regex=False)
-                _p3_view = _p3_view[_col_mask]
-                if _p3_col_active:
-                    _cap_c, _clr_c = st.columns([4, 1])
-                    with _cap_c:
-                        st.caption(f"🔎 सर्च फ़िल्टर सक्रिय है — कुल `{len(_p3_view)}` रिकॉर्ड मैच हुए (पूरे `{len(_p3_df)}` रिकॉर्ड्स में से)।")
-                    with _clr_c:
-                        st.button("🧹 सर्च साफ़ करें", key="p3_clear_col_search_btn", use_container_width=True, on_click=_p3_clear_col_search)
-            _p3_filtered = bool(_p3_q.strip()) or _p3_col_active
-
-            # 🔘 Toolbar: Lock | Edit | Print | PDF | Excel
-            _tb1, _tb2, _tb_sp = st.columns([1, 1, 2])
+            # 🔘 Toolbar: Unlock/Lock (Edit सिर्फ़ Unlock के बाद दिखता है)
+            if _p3_locked:
+                _tb1, _tb_sp = st.columns([1, 3])
+            else:
+                _tb1, _tb2, _tb_sp = st.columns([1, 1, 2])
             with _tb1:
-                if st.button("🔓 Unlock" if _p3_locked else "🔒 Lock", key="p3_lock_btn", use_container_width=True,
-                             help="Lock होने पर Excel सिर्फ़ देखा जा सकता है, edit नहीं।"):
+                if st.button("🔓 Unlock करें" if _p3_locked else "🔒 Lock करें", key="p3_lock_btn", use_container_width=True,
+                             type="primary" if _p3_locked else "secondary",
+                             help="Lock होने पर list सिर्फ़ देखी जा सकती है।"):
                     st.session_state["p3_locked"] = not _p3_locked
                     if not _p3_locked:   # अब Lock हुआ -> edit बंद
                         st.session_state["p3_edit_mode"] = False
                     st.rerun()
-            with _tb2:
-                if st.button("✖️ Edit बंद करें" if _p3_editing else "✏️ Edit", key="p3_edit_btn", use_container_width=True,
-                             disabled=_p3_locked, help="Edit के लिए पहले Unlock करें।"):
-                    st.session_state["p3_edit_mode"] = not _p3_editing
-                    st.rerun()
+            if not _p3_locked:
+                with _tb2:
+                    if st.button("✖️ Edit बंद करें" if _p3_editing else "✏️ Edit करें", key="p3_edit_btn", use_container_width=True):
+                        st.session_state["p3_edit_mode"] = not _p3_editing
+                        st.rerun()
+            if _p3_locked:
+                st.markdown('<div class="p3-hint">🔒 अभी list सिर्फ़ देखने के लिए है। Edit, Delete और Form No. बनाने के टूल्स के लिए <b>🔓 Unlock करें</b> दबाएँ।</div>', unsafe_allow_html=True)
+            else:
+                st.markdown('<div class="p3-hint">🔓 Unlocked — <b>Edit करें</b> से बदलाव करें, या रो सिलेक्ट करके Delete करें। काम होने पर <b>🔒 Lock करें</b>।</div>', unsafe_allow_html=True)
 
-            st.caption(("🔒 Locked — सिर्फ़ देखने के लिए। " if _p3_locked else ("✏️ Edit mode चालू है। " if _p3_editing else "🔓 Unlocked — Edit से बदलाव करें, या रो सिलेक्ट करके Delete करें। "))
-                       + f"कुल एंट्रियाँ: {len(_p3_df)} | दिख रही: {len(_p3_view)}")
+            # 🛠️ सिर्फ़ Unlock होने पर दिखने वाले टूल्स: कॉलम-वार सर्च + Form No. (LAW001…)
+            if not _p3_locked:
+                if not _p3_df.empty:
+                    with st.container(border=True):
+                        st.markdown('<div class="p3-sec">🔎 कॉलम-वार सर्च</div>', unsafe_allow_html=True)
+                        _p3_search_cols = list(_p3_df.columns)
 
-            with st.expander("🔢 Form No. LAW001 से बनाएँ (Class → नाम के क्रम में)"):
-                st.caption("List पहले Class Studying (छोटे से बड़े) और फिर English नाम (A→Z) के क्रम में जमती है। "
-                           "नीचे का बटन इसी क्रम में सभी को LAW001, LAW002, LAW003… Form No. दे देता है। ध्यान दें: इससे सभी पुराने Form No. बदल जाएँगे।")
-                _law_ok = st.checkbox("समझ गया — सभी Form No. नए सिरे से बनेंगे", key="p3_law_ok", disabled=_p3_locked)
-                if st.button("🔢 Form No. बनाएँ", key="p3_law_btn", disabled=_p3_locked or not _law_ok or _p3_df.empty):
-                    _p3_new_law = p1_renumber_law(_p3_df)
-                    p1_form_save(_p3_new_law, sync=False)
-                    p1_master_renumber(_p3_df, _p3_new_law)
-                    st.session_state["p3_law_ok"] = False
-                    st.success("✅ Form No. LAW001 से नए सिरे से बन गए।")
-                    st.rerun()
-                if _p3_locked:
-                    st.info("पहले ऊपर 🔓 Unlock करें।")
+                        def _p3_clear_col_search():
+                            for _cc in _p3_search_cols:
+                                st.session_state[f"p3_colsearch_{_cc}"] = ""
 
-            st.markdown("---")
+                        for _rs in range(0, len(_p3_search_cols), 4):
+                            _chunk = _p3_search_cols[_rs:_rs + 4]
+                            _slots = st.columns(4)
+                            for _slot, _cn in zip(_slots, _chunk):
+                                with _slot:
+                                    st.text_input(_cn, key=f"p3_colsearch_{_cn}", placeholder="🔎 खोजें...")
+                        if _p3_col_active:
+                            _cap_c, _clr_c = st.columns([4, 1])
+                            with _cap_c:
+                                st.caption(f"🔎 सर्च फ़िल्टर सक्रिय है — कुल `{len(_p3_view)}` रिकॉर्ड मैच हुए (पूरे `{len(_p3_df)}` रिकॉर्ड्स में से)।")
+                            with _clr_c:
+                                st.button("🧹 सर्च साफ़ करें", key="p3_clear_col_search_btn", use_container_width=True, on_click=_p3_clear_col_search)
+
+                with st.expander("🔢 Form No. LAW001 से बनाएँ (Class → नाम के क्रम में, A→Z)"):
+                    st.caption("List पहले Class Studying (छोटे से बड़े) और फिर English नाम (A→Z) के क्रम में जमती है। "
+                               "नीचे का बटन इसी क्रम में सभी को LAW001, LAW002, LAW003… Form No. दे देता है। ध्यान दें: इससे सभी पुराने Form No. बदल जाएँगे।")
+                    _law_ok = st.checkbox("समझ गया — सभी Form No. नए सिरे से बनेंगे", key="p3_law_ok")
+                    if st.button("🔢 Form No. बनाएँ", key="p3_law_btn", type="primary", disabled=not _law_ok or _p3_df.empty):
+                        _p3_new_law = p1_renumber_law(_p3_df)
+                        p1_form_save(_p3_new_law, sync=False)
+                        p1_master_renumber(_p3_df, _p3_new_law)
+                        st.session_state["p3_law_ok"] = False
+                        st.success("✅ Form No. LAW001 से नए सिरे से बन गए।")
+                        st.rerun()
+
+            st.markdown(f'<div class="p3-sec">📋 एंट्रियों की सूची</div>', unsafe_allow_html=True)
             if _p3_editing:
                 st.info("✏️ सेल पर डबल-क्लिक करके बदलें। रो हटाने के लिए उसे चुनकर Delete दबाएँ (Delete सिर्फ़ तब, जब सभी Search खाली हों)। फिर 'Save Changes' दबाएँ।")
                 _p3_edit = st.data_editor(_p3_view, num_rows="fixed" if _p3_filtered else "dynamic",
