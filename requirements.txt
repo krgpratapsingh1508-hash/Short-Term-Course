@@ -1,0 +1,12 @@
+streamlit>=1.35
+pandas
+numpy
+openpyxl
+xlrd
+lxml
+html5lib
+beautifulsoup4
+requests
+deep-translator
+pyzipper
+anthropic
