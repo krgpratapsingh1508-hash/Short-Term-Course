@@ -2450,7 +2450,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
     for g in groups:
         gcols = anchors + g
         for fs in FS_STEPS:
-            CH = fs * 0.58
+            CH = fs * 0.60
             LINE_H = round(fs * 1.33)
             CELL_PAD = round(fs * 0.95)
             want = [_want(c)[0] for c in gcols]
@@ -2510,7 +2510,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
     css = """
  *{box-sizing:border-box;}
  .pg{width:1062px;height:%dpx;position:relative;background:#fff;color:#111;overflow:hidden;
-     font-family:'Noto Sans Devanagari','Mangal','Nirmala UI','Segoe UI',Arial,sans-serif;page-break-after:always;break-after:page;}
+     font-family:Arial,'Segoe UI',Roboto,'Noto Sans Devanagari','Nirmala UI','Mangal',sans-serif;page-break-after:always;break-after:page;}
  .pg:last-child{page-break-after:auto;break-after:auto;}
  .hd{height:84px;display:flex;align-items:center;gap:14px;padding:4px 4px 6px 4px;}
  .logo{width:68px;height:68px;object-fit:contain;flex-shrink:0;border-radius:10px;border:1.5px solid #C9973F;background:#fff;}
@@ -2518,30 +2518,30 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
  .ttl{flex:1;text-align:center;}
  .hi{font-size:17px;font-weight:700;color:#0F2A4A;line-height:1.25;}
  .en{font-size:12.5px;font-weight:700;color:#A97A25;margin-top:1px;}
- .sub{font-size:11px;color:#555;margin-top:3px;letter-spacing:.2px;}
+ .sub{font-size:11px;color:#555;margin-top:3px;}
  .strip{height:40px;margin-top:2px;display:flex;align-items:stretch;gap:10px;}
  .chip{width:190px;border:1px solid #E3D2A8;background:#FBF6E9;border-radius:8px;display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.25;}
  .chip.empty{visibility:hidden;}
- .chip span{font-size:9.5px;color:#8A6A24;letter-spacing:.3px;}
+ .chip span{font-size:9.5px;color:#8A6A24;}
  .chip b{font-size:13px;color:#0F2A4A;}
  .crsbox{flex:1;border-radius:8px;background:linear-gradient(90deg,#0F2A4A,#1B4170);display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.25;box-shadow:0 1px 0 #C9973F;}
- .crsbox span{font-size:9.5px;color:#E9C989;letter-spacing:.4px;}
- .crsbox b{font-size:16px;color:#fff;letter-spacing:.3px;}
+ .crsbox span{font-size:9.5px;color:#E9C989;}
+ .crsbox b{font-size:16px;color:#fff;}
  .bd{padding-top:10px;}
  table{border-collapse:separate;border-spacing:0;width:100%%;table-layout:fixed;font-size:%.1fpx;line-height:%dpx;border:1px solid #C9D3E0;border-radius:6px;overflow:hidden;}
- th{background:#0F2A4A;color:#fff;font-weight:600;text-align:left;padding:5px 6px;border-right:1px solid #2A4A74;border-bottom:2px solid #C9973F;vertical-align:middle;white-space:normal;word-break:normal;overflow-wrap:break-word;}
+ th{background:#0F2A4A;color:#fff;font-weight:700;text-align:left;padding:5px 6px;border-right:1px solid #2A4A74;border-bottom:2px solid #C9973F;vertical-align:middle;white-space:normal;word-break:normal;overflow-wrap:break-word;}
  td{padding:5px 6px;border-right:1px solid #DDE4EE;border-bottom:1px solid #DDE4EE;vertical-align:top;white-space:normal;word-break:normal;overflow-wrap:break-word;}
  th:last-child,td:last-child{border-right:none;}
  .nm{font-size:%.1fpx;color:#0F2A4A;}
  .nm .en{font-weight:700;font-size:%.1fpx;color:#0F2A4A;margin:0;}
- .nm .hi{font-weight:600;font-size:%.1fpx;color:#333;line-height:inherit;}
+ .nm .hi{font-weight:700;font-size:%.1fpx;color:#333;line-height:inherit;}
  .pr{color:#222;margin-top:1px;}
  .le1{font-weight:700;color:#0F2A4A;}
  .le2{color:#222;margin-top:1px;}
- .le2 .lb{color:#8A6A24;font-weight:600;}
+ .le2 .lb{color:#8A6A24;font-weight:700;}
  .le3{display:inline-block;margin-top:2px;padding:0 6px;border-radius:9px;background:#E8F0FA;color:#0F2A4A;font-weight:700;border:1px solid #C5D5EA;}
- .pr .lb{color:#8A6A24;font-weight:600;}
- .pr .tp{color:#0F2A4A;font-weight:600;}
+ .pr .lb{color:#8A6A24;font-weight:700;}
+ .pr .tp{color:#0F2A4A;font-weight:700;}
  tbody tr:nth-child(even) td{background:#F6F8FC;}
  th.c,td.c{text-align:center;}
  .sign{position:absolute;left:0;right:0;bottom:%dpx;display:flex;justify-content:space-between;padding:0 30px;font-size:11px;color:#333;}
@@ -3057,6 +3057,8 @@ else:
                     find_college_logo_uri() or get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png")),
                     find_short_term_logo_uri())
                 _p3_html = """
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
 <style>
  body{margin:0;font-family:Arial,sans-serif;}
  .bar{display:flex;gap:8px;}
@@ -3073,10 +3075,16 @@ else:
 <div id="area">__PAGES__</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script>
-function mkpdf(){
+async function mkpdf(){
   var b=document.getElementById('pdfBtn');
   if(!window.html2pdf){alert('PDF library load nahi hui (internet check karein). Tab tak 🖨️ Print -> Save as PDF use karein.');return;}
   b.textContent='⏳ बन रही है...';
+  // Hindi font pehle pura load ho jaye (warna akshar toot jate hain)
+  try{
+    await document.fonts.load('400 14px "Noto Sans Devanagari"','अआइईकखगप्रताप');
+    await document.fonts.load('700 14px "Noto Sans Devanagari"','अआइईकखगप्रताप');
+    await document.fonts.ready;
+  }catch(e){}
   // area ko screen se bahar (left:-12000px) rakha gaya hai -> uska clone seedha visible position me do, warna PDF blank aati hai
   var el=document.getElementById('area').cloneNode(true);
   el.removeAttribute('id');
