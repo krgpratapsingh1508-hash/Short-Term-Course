@@ -2162,6 +2162,10 @@ def p2_ocr_form_image(data_url):
             _out["Last Exam Percentage"] = f"{float(_out['Last Exam Marks Obtained']) / float(_out['Last Exam Marks Total']) * 100:.2f}"
         except Exception:
             pass
+    # Percentage hamesha "xx.xx%" format me (photo se bina % ke aaye to % jod do)
+    _pc = _out["Last Exam Percentage"].replace("%", "").strip()
+    if re.fullmatch(r"\d+(\.\d+)?", _pc):
+        _out["Last Exam Percentage"] = f"{float(_pc):.2f}%"
     return _out, None
 
 
@@ -2518,7 +2522,7 @@ else:
             # 🧮 Percentage = Obtained ÷ Total × 100 — Obtained/Total bharte hi khud nikal jata hai
             try:
                 _o, _t = float(p1_ex_obt.strip()), float(p1_ex_tot.strip())
-                p1_ex_pct = f"{_o / _t * 100:.2f}" if _t > 0 else ""
+                p1_ex_pct = f"{_o / _t * 100:.2f}%" if _t > 0 else ""
             except Exception:
                 p1_ex_pct = ""
             m5.text_input("प्रतिशत / Percentage (auto)", value=p1_ex_pct, disabled=True,
