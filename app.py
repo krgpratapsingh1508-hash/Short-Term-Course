@@ -3097,8 +3097,8 @@ else:
             .pgnav-avatar{width:42px;height:42px;border-radius:12px;flex-shrink:0;display:flex;align-items:center;justify-content:center;
                 font:700 19px 'Poppins',sans-serif;color:#0F2A4A !important;background:linear-gradient(135deg,#E9C989,#C9973F);
                 box-shadow:0 2px 8px rgba(201,151,63,.45);}
-            .pgnav-avatar.has-logo{background:#fff;padding:0;overflow:hidden;border:2px solid #C9973F;}
-            .pgnav-avatar.has-logo img{width:100%;height:100%;object-fit:contain;display:block;}
+            .pgnav-avatar.has-logo{width:54px;height:54px;background:transparent !important;padding:0;overflow:hidden;border:2px solid #C9973F;box-shadow:0 3px 10px rgba(0,0,0,.45);}
+            .pgnav-avatar.has-logo img{width:100%;height:100%;object-fit:cover;display:block;border-radius:0;}
             .pgnav-user-text{flex:1;min-width:0;line-height:1.25;}
             .pgnav-uname{font:700 13.5px 'Poppins',sans-serif;color:#fff !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
             .pgnav-role{display:inline-block;margin-top:3px;padding:1px 8px;border-radius:20px;font:600 9.5px 'Inter',sans-serif;
