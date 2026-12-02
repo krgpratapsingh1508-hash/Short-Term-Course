@@ -3295,7 +3295,7 @@ else:
             _p3_filtered = bool(_p3_q.strip()) or _p3_col_active
 
             # 🔘 Toolbar: Lock | Edit | Print | PDF | Excel
-            _tb1, _tb2, _tb3 = st.columns([1, 1, 2])
+            _tb1, _tb2, _tb_sp = st.columns([1, 1, 2])
             with _tb1:
                 if st.button("🔓 Unlock" if _p3_locked else "🔒 Lock", key="p3_lock_btn", use_container_width=True,
                              help="Lock होने पर Excel सिर्फ़ देखा जा सकता है, edit नहीं।"):
@@ -3308,15 +3308,6 @@ else:
                              disabled=_p3_locked, help="Edit के लिए पहले Unlock करें।"):
                     st.session_state["p3_edit_mode"] = not _p3_editing
                     st.rerun()
-            with _tb3:
-                if _p3_df.empty:
-                    st.button("📥 Excel डाउनलोड", disabled=True, key="p3_excel_dl_off", use_container_width=True)
-                else:
-                    st.download_button("📥 Excel डाउनलोड (.xlsx)",
-                                       data=dataframe_to_excel_bytes(_p3_view, "Admission Forms"),
-                                       file_name=f"admission_form_entries_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
-                                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                       key="p3_excel_download", use_container_width=True)
 
             st.caption(("🔒 Locked — सिर्फ़ देखने के लिए। " if _p3_locked else ("✏️ Edit mode चालू है। " if _p3_editing else "🔓 Unlocked — Edit से बदलाव करें, या रो सिलेक्ट करके Delete करें। "))
                        + f"कुल एंट्रियाँ: {len(_p3_df)} | दिख रही: {len(_p3_view)}")
@@ -3334,70 +3325,6 @@ else:
                     st.rerun()
                 if _p3_locked:
                     st.info("पहले ऊपर 🔓 Unlock करें।")
-
-            # 🖨️ Print / 📄 PDF — कौन से columns print होंगे वो चुनें (26 columns एक A4 में नहीं आते)
-            _p3_print_options = [c for c in P1_FORM_COLUMNS if c not in ("Entry Timestamp", "Place", "Form Date")]
-            _p3_default_print = [c for c in ["Form No.", "Applicant Name (English)", "Applicant Name (Hindi)",
-                                             "Father Name", "Father Occupation", "Father Occupation Type",
-                                             "Mother Name", "Mother Occupation", "Mother Occupation Type",
-                                             "Last Exam Year", "Last Exam Class", "Last Exam Marks Obtained", "Last Exam Marks Total", "Last Exam Percentage",
-                                             "Category", "Date of Birth", "Mobile No."] if c in _p3_print_options]
-            with st.expander("🖨️ Print / PDF के columns"):
-                _p3_print_cols = st.multiselect("Print / PDF में आने वाले columns:", _p3_print_options, default=_p3_default_print, key="p3_print_cols")
-            if not _p3_print_cols:
-                _p3_print_cols = _p3_default_print
-
-            if _p3_df.empty:
-                st.info("अभी P1 में कोई एंट्री नहीं हुई है।")
-            else:
-                _fname = f"admission_form_entries_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}"
-                _p3_css, _p3_pages = p3_build_report_pages(
-                    _p3_view, _p3_print_cols,
-                    find_college_logo_uri() or get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png")),
-                    find_short_term_logo_uri())
-                _p3_html = """
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
-<style>
- body{margin:0;font-family:Arial,sans-serif;}
- .bar{display:flex;gap:8px;}
- .bar button{flex:1;padding:8px 10px;font-size:14px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer;}
- .bar button:hover{background:#f0f2f6;}
- #area{position:absolute;left:-12000px;top:0;width:1062px;background:#fff;}
- __CSS__
- @media print{ .bar{display:none;} #area{position:static;width:auto;} @page{size:A4 landscape;margin:8mm;} }
-</style>
-<div class="bar">
-  <button onclick="window.print()">🖨️ Print</button>
-  <button id="pdfBtn" onclick="mkpdf()">📄 PDF</button>
-</div>
-<div id="area">__PAGES__</div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-<script>
-async function mkpdf(){
-  var b=document.getElementById('pdfBtn');
-  if(!window.html2pdf){alert('PDF library load nahi hui (internet check karein). Tab tak 🖨️ Print -> Save as PDF use karein.');return;}
-  b.textContent='⏳ बन रही है...';
-  // Hindi font pehle pura load ho jaye (warna akshar toot jate hain)
-  try{
-    await document.fonts.load('400 14px "Noto Sans Devanagari"','अआइईकखगप्रताप');
-    await document.fonts.load('700 14px "Noto Sans Devanagari"','अआइईकखगप्रताप');
-    await document.fonts.ready;
-  }catch(e){}
-  // area ko screen se bahar (left:-12000px) rakha gaya hai -> uska clone seedha visible position me do, warna PDF blank aati hai
-  var el=document.getElementById('area').cloneNode(true);
-  el.removeAttribute('id');
-  el.style.position='static'; el.style.left='0'; el.style.top='0'; el.style.width='1062px';
-  el.style.background='#fff'; el.style.color='#000';
-  html2pdf().set({margin:8,filename:'__FNAME__.pdf',image:{type:'jpeg',quality:0.98},
-    html2canvas:{scale:2,scrollX:0,scrollY:0,windowWidth:1062},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},
-    pagebreak:{mode:['css']}})
-   .from(el).save().then(function(){b.textContent='📄 PDF';});
-}
-</script>
-"""
-                _p3_html = _p3_html.replace("__CSS__", _p3_css).replace("__PAGES__", _p3_pages).replace("__FNAME__", _fname)
-                components.html(_p3_html, height=48)
 
             st.markdown("---")
             if _p3_editing:
@@ -3421,7 +3348,7 @@ async function mkpdf(){
                 st.caption("🔒 Locked — हर कॉलम के नीचे के बॉक्स में टाइप करके सर्च करें, हेडर पर क्लिक करके Sort करें।")
                 render_inline_filter_table(_p3_view, height=520)
             elif _p3_view.empty:
-                st.info("🔎 कोई रिकॉर्ड मैच नहीं हुआ।")
+                st.info("अभी P1 में कोई एंट्री नहीं हुई है।" if _p3_df.empty else "🔎 कोई रिकॉर्ड मैच नहीं हुआ।")
             else:
                 # 🔴 P15 ki Master file jaisa Delete: row par click/checkbox se select karo, phir "Delete Selected Rows"
                 st.caption("🔴 जिस एंट्री को Delete करना है, उसे नीचे टेबल में क्लिक करके सिलेक्ट करें (बाईं ओर चेकबॉक्स; ऊपर हेडर के चेकबॉक्स से सभी चुनें), फिर **🗑️ Delete Selected Rows** दबाएँ।")
@@ -3448,6 +3375,98 @@ async function mkpdf(){
                         st.session_state["p3_sel_ver"] = _p3_ver + 1
                         st.session_state["p3_del_msg"] = f"🗑️ {len(_ids)} एंट्री हटा दी गई: " + ", ".join(_names)
                         st.rerun()
+
+            # ======================================================================
+            # 📤 Export / Print — list के ठीक नीचे: 📥 Excel | 📄 PDF | 🖨️ Print
+            # ======================================================================
+            if not _p3_df.empty and not _p3_view.empty:
+                st.markdown("""
+<style>
+.p3-exp-title{font-size:19px;font-weight:800;color:#0F2A4A;margin:0 0 2px 0;}
+.p3-exp-sub{font-size:13px;color:#5b6675;margin:0 0 10px 0;}
+.p3-exp-sub b{color:#0F2A4A;}
+.st-key-p3_excel_download button{height:46px;border-radius:10px;border:0;background:linear-gradient(135deg,#1E9E57,#146C3A);box-shadow:0 3px 8px rgba(20,108,58,.35);transition:all .15s;}
+.st-key-p3_excel_download button:hover{filter:brightness(1.08);transform:translateY(-1px);border:0;}
+.st-key-p3_excel_download button p,.st-key-p3_excel_download button span{color:#fff !important;font-weight:700;font-size:15px;}
+</style>""", unsafe_allow_html=True)
+                _p3_print_options = [c for c in P1_FORM_COLUMNS if c not in ("Entry Timestamp", "Place", "Form Date")]
+                _p3_default_print = [c for c in ["Form No.", "Applicant Name (English)", "Applicant Name (Hindi)",
+                                                 "Father Name", "Father Occupation", "Father Occupation Type",
+                                                 "Mother Name", "Mother Occupation", "Mother Occupation Type",
+                                                 "Last Exam Year", "Last Exam Class", "Last Exam Marks Obtained", "Last Exam Marks Total", "Last Exam Percentage",
+                                                 "Category", "Date of Birth", "Mobile No."] if c in _p3_print_options]
+                with st.container(border=True):
+                    st.markdown(f'<div class="p3-exp-title">📤 Export / Print</div>'
+                                f'<div class="p3-exp-sub">ऊपर की list की <b>{len(_p3_view)}</b> एंट्री (जितनी दिख रही हैं) Excel, PDF या Print में जाएँगी।</div>',
+                                unsafe_allow_html=True)
+                    with st.expander("🖨️ Print / PDF में कौन से columns आएँ (Excel में सभी columns आते हैं)"):
+                        _p3_print_cols = st.multiselect("Print / PDF में आने वाले columns:", _p3_print_options, default=_p3_default_print, key="p3_print_cols")
+                    if not _p3_print_cols:
+                        _p3_print_cols = _p3_default_print
+
+                    _fname = f"admission_form_entries_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}"
+                    _p3_css, _p3_pages = p3_build_report_pages(
+                        _p3_view, _p3_print_cols,
+                        find_college_logo_uri() or get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png")),
+                        find_short_term_logo_uri())
+                    _p3_html = """
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
+<style>
+ body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:transparent;}
+ .bar{display:flex;gap:16px;}
+ .bar button{flex:1;height:46px;border:0;border-radius:10px;color:#fff;font-size:15px;font-weight:700;cursor:pointer;
+   box-shadow:0 3px 8px rgba(0,0,0,.22);transition:all .15s;font-family:inherit;}
+ .bar button:hover{filter:brightness(1.08);transform:translateY(-1px);}
+ .bar button:active{transform:translateY(0);}
+ .bar button:disabled{opacity:.65;cursor:wait;}
+ #pdfBtn{background:linear-gradient(135deg,#E04B4B,#B02A2A);}
+ #prBtn{background:linear-gradient(135deg,#2F6FDB,#1B4A9C);}
+ #area{position:absolute;left:-12000px;top:0;width:1062px;background:#fff;}
+ __CSS__
+ @media print{ .bar{display:none;} #area{position:static;width:auto;} @page{size:A4 landscape;margin:8mm;} }
+</style>
+<div class="bar">
+  <button id="pdfBtn" onclick="mkpdf()">📄 PDF डाउनलोड</button>
+  <button id="prBtn" onclick="window.print()">🖨️ Print</button>
+</div>
+<div id="area">__PAGES__</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script>
+async function mkpdf(){
+  var b=document.getElementById('pdfBtn');
+  if(!window.html2pdf){alert('PDF library load nahi hui (internet check karein). Tab tak 🖨️ Print -> Save as PDF use karein.');return;}
+  b.disabled=true; b.textContent='⏳ बन रही है...';
+  // Hindi font pehle pura load ho jaye (warna akshar toot jate hain)
+  try{
+    await document.fonts.load('400 14px "Noto Sans Devanagari"','अआइईकखगप्रताप');
+    await document.fonts.load('700 14px "Noto Sans Devanagari"','अआइईकखगप्रताप');
+    await document.fonts.ready;
+  }catch(e){}
+  // area ko screen se bahar (left:-12000px) rakha gaya hai -> uska clone seedha visible position me do, warna PDF blank aati hai
+  var el=document.getElementById('area').cloneNode(true);
+  el.removeAttribute('id');
+  el.style.position='static'; el.style.left='0'; el.style.top='0'; el.style.width='1062px';
+  el.style.background='#fff'; el.style.color='#000';
+  html2pdf().set({margin:8,filename:'__FNAME__.pdf',image:{type:'jpeg',quality:0.98},
+    html2canvas:{scale:2,scrollX:0,scrollY:0,windowWidth:1062},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},
+    pagebreak:{mode:['css']}})
+   .from(el).save().then(function(){b.disabled=false;b.textContent='📄 PDF डाउनलोड';});
+}
+</script>
+"""
+                    _p3_html = _p3_html.replace("__CSS__", _p3_css).replace("__PAGES__", _p3_pages).replace("__FNAME__", _fname)
+
+                    _ex_c1, _ex_c2 = st.columns([1, 2])
+                    with _ex_c1:
+                        st.download_button("📥 Excel डाउनलोड (.xlsx)",
+                                           data=dataframe_to_excel_bytes(_p3_view, "Admission Forms"),
+                                           file_name=f"{_fname}.xlsx",
+                                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                           key="p3_excel_download", use_container_width=True)
+                    with _ex_c2:
+                        components.html(_p3_html, height=56)
+                    st.caption("📄 PDF / 🖨️ Print A4 Landscape में बनता है। PDF बनने में कुछ सेकंड लग सकते हैं।")
 
             with st.expander("📑 Excel के कॉलम्स"):
                 st.write(", ".join(P1_FORM_COLUMNS))
