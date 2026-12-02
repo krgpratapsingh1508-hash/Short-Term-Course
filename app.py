@@ -2169,6 +2169,34 @@ def p2_ocr_form_image(data_url):
     return _out, None
 
 
+def find_college_logo_uri():
+    """Repo/app folder me jis file ke naam me 'college' aur 'logo' dono ho (jaise 'college logo.png') use data-URI banakar deta hai.
+    Na mile to "" (tab caller purana configured logo use karta hai)."""
+    import base64 as _b64
+    _dirs = []
+    try:
+        _dirs.append(os.path.dirname(os.path.abspath(__file__)))
+    except Exception:
+        pass
+    _dirs.append(os.getcwd())
+    _seen = set()
+    for _d in _dirs:
+        if _d in _seen or not os.path.isdir(_d):
+            continue
+        _seen.add(_d)
+        for _f in sorted(os.listdir(_d)):
+            _low = _f.lower()
+            _ext = os.path.splitext(_low)[1]
+            if "college" in _low and "logo" in _low and _ext in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
+                try:
+                    with open(os.path.join(_d, _f), "rb") as _fh:
+                        _mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}[_ext]
+                        return f"data:{_mime};base64," + _b64.b64encode(_fh.read()).decode()
+                except Exception:
+                    continue
+    return ""
+
+
 def p3_build_report_pages(df_view, cols, logo_uri=""):
     """P3 ki list ke liye saaf, A4-landscape report ke pages (HTML) banata hai.
     Har page par header + table header + footer (Page x of y); aakhri page par signature line."""
@@ -2746,7 +2774,7 @@ else:
                 _fname = f"admission_form_entries_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}"
                 _p3_css, _p3_pages = p3_build_report_pages(
                     _p3_view, _p3_print_cols,
-                    get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png")))
+                    find_college_logo_uri() or get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png")))
                 _p3_html = """
 <style>
  body{margin:0;font-family:Arial,sans-serif;}
