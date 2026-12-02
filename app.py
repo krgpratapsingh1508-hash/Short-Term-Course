@@ -2414,7 +2414,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
         need_min = longest_word * CH + 14          # sabse lamba shabd na kate
         for v in rows_all[c]:
             for w in v.split():
-                need_min = max(need_min, min(len(w), 22) * CH + 14)
+                need_min = max(need_min, min(len(w), 36) * CH + 14)
         ideal = min(longest, 34) * CH + 14
         return max(need_min, min(ideal, 260)), need_min
 
@@ -2529,8 +2529,8 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
  .crsbox b{font-size:16px;color:#fff;}
  .bd{padding-top:10px;}
  table{border-collapse:separate;border-spacing:0;width:100%%;table-layout:fixed;font-size:%.1fpx;line-height:%dpx;border:1px solid #C9D3E0;border-radius:6px;overflow:hidden;}
- th{background:#0F2A4A;color:#fff;font-weight:700;text-align:left;padding:5px 6px;border-right:1px solid #2A4A74;border-bottom:2px solid #C9973F;vertical-align:middle;white-space:normal;word-break:normal;overflow-wrap:break-word;}
- td{padding:5px 6px;border-right:1px solid #DDE4EE;border-bottom:1px solid #DDE4EE;vertical-align:top;white-space:normal;word-break:normal;overflow-wrap:break-word;}
+ th{background:#0F2A4A;color:#fff;font-weight:700;text-align:left;padding:5px 6px;border-right:1px solid #2A4A74;border-bottom:2px solid #C9973F;vertical-align:middle;white-space:normal;word-break:normal;overflow-wrap:normal;}
+ td{padding:5px 6px;border-right:1px solid #DDE4EE;border-bottom:1px solid #DDE4EE;vertical-align:top;white-space:normal;word-break:normal;overflow-wrap:normal;}
  th:last-child,td:last-child{border-right:none;}
  .nm{font-size:%.1fpx;color:#0F2A4A;}
  .nm .en{font-weight:700;font-size:%.1fpx;color:#0F2A4A;margin:0;}
