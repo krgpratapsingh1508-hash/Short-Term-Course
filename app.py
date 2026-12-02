@@ -588,6 +588,20 @@ DEFAULT_PANELS = {
     "P6": "Marks Panel", "P7": "Result Panel", "P8": "Panel admin"
 }
 
+# 🎨 Panel design metadata (icon + chhota description) — sidebar aur panel banner me dikhta hai
+PANEL_META = {
+    "P1": ("📝", "Admission form ki entry yahan bharein"),
+    "P2": ("📷", "Form ki photo upload karke entry banayein"),
+    "P3": ("📊", "Saari admission entries — Excel view, edit aur download"),
+    "P4": ("🗂️", "Naya module — jaldi hi"),
+    "P5": ("📁", "Naya module — jaldi hi"),
+    "P6": ("🧮", "Marks ki entry aur management"),
+    "P7": ("🏆", "Result aur marksheet"),
+    "P8": ("🛠️", "Super-Admin control — branding, panels, master database"),
+}
+def panel_icon(pid): return PANEL_META.get(pid, ("📂", ""))[0]
+def panel_desc(pid): return PANEL_META.get(pid, ("📂", ""))[1]
+
 DEFAULT_COLUMNS = [
     "Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number",
     "Admission Date", "Unique ID", "Roll No.", "Application Enrollment No.",
@@ -2913,28 +2927,114 @@ else:
     if not active_tabs_names:
         st.warning("⚠️ वर्तमान में आपकी भूमिका के लिए कोई भी पैनल एक्टिव नहीं किया गया है।")
     else:
+        _hidden_n = sum(1 for p in allowed_panels if st.session_state.get(f"hide_panel_{p}", False))
+        _initial = (username[:1] or "U").upper()
         st.sidebar.markdown(
             f"""
-            <div style="display:flex; align-items:center; gap:10px; padding:2px 2px 14px 2px; margin-bottom:10px; border-bottom:1px solid rgba(255,255,255,0.15);">
-                <div style="width:38px; height:38px; border-radius:9px; background:linear-gradient(135deg,#C9973F,#A97A25); display:flex; align-items:center; justify-content:center; font-size:19px; box-shadow:0 2px 6px rgba(0,0,0,0.3); flex-shrink:0;">🏛️</div>
-                <div style="line-height:1.25;">
-                    <div style="font-size:13px; color:#E9C989; font-weight:700;">{username.upper()}</div>
-                    <div style="font-size:11px; color:rgba(242,245,250,0.65);">{role.upper()} · {len(active_tabs_names)} Module{'s' if len(active_tabs_names) != 1 else ''} Active</div>
+            <div class="pgnav-user">
+                <div class="pgnav-avatar">{_initial}</div>
+                <div class="pgnav-user-text">
+                    <div class="pgnav-uname">{username.upper()}</div>
+                    <div class="pgnav-role">{role.replace('_',' ').upper()}</div>
                 </div>
+                <div class="pgnav-count" title="Active modules">{len(active_tabs_names)}</div>
             </div>
+            <div class="pgnav-section">MODULES{f' &nbsp;·&nbsp; {_hidden_n} hidden' if _hidden_n else ''}</div>
             """,
             unsafe_allow_html=True
         )
         _nav_options = list(active_tabs_names)
 
+        def _nav_fmt(opt):
+            _pid, _ttl = opt.split(" : ", 1)
+            _h = " 🙈" if st.session_state.get(f"hide_panel_{_pid}", False) else ""
+            return f"{panel_icon(_pid)}  **{_pid}**  ·  {_ttl}{_h}"
+
         st.sidebar.markdown(
-            "<style>"
-            "section[data-testid='stSidebar'] .st-key-main_nav_choice label p{font-size:0.95rem !important;}"
-            "</style>",
+            """<style>
+            /* ===== 🧭 PREMIUM SIDEBAR NAV ===== */
+            [data-testid="stSidebar"] .st-key-main_nav_choice > label,
+            [data-testid="stSidebar"] .st-key-main_nav_choice [data-testid="stWidgetLabel"]{display:none !important;}
+            .pgnav-user{display:flex;align-items:center;gap:11px;padding:12px;margin-bottom:14px;
+                background:linear-gradient(135deg,rgba(255,255,255,.10),rgba(255,255,255,.04));
+                border:1px solid rgba(233,201,137,.30);border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.25);}
+            .pgnav-avatar{width:42px;height:42px;border-radius:12px;flex-shrink:0;display:flex;align-items:center;justify-content:center;
+                font:700 19px 'Poppins',sans-serif;color:#0F2A4A !important;background:linear-gradient(135deg,#E9C989,#C9973F);
+                box-shadow:0 2px 8px rgba(201,151,63,.45);}
+            .pgnav-user-text{flex:1;min-width:0;line-height:1.25;}
+            .pgnav-uname{font:700 13.5px 'Poppins',sans-serif;color:#fff !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+            .pgnav-role{display:inline-block;margin-top:3px;padding:1px 8px;border-radius:20px;font:600 9.5px 'Inter',sans-serif;
+                letter-spacing:.8px;color:#E9C989 !important;background:rgba(201,151,63,.18);border:1px solid rgba(233,201,137,.35);}
+            .pgnav-count{min-width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+                font:700 12px 'Inter',sans-serif;color:#0F2A4A !important;background:#E9C989;}
+            .pgnav-section{font:700 10.5px 'Inter',sans-serif;letter-spacing:2px;color:rgba(233,201,137,.75) !important;
+                margin:4px 4px 6px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.12);}
+
+            [data-testid="stSidebar"] div[role="radiogroup"]{gap:6px !important;margin-top:2px !important;}
+            [data-testid="stSidebar"] div[role="radiogroup"] label{
+                position:relative;background:transparent !important;border:1px solid transparent !important;
+                border-radius:12px !important;padding:11px 14px 11px 18px !important;overflow:hidden;
+                transition:all .18s ease !important;}
+            [data-testid="stSidebar"] div[role="radiogroup"] label::before{content:"";position:absolute;left:0;top:20%;bottom:20%;width:3px;
+                border-radius:0 3px 3px 0;background:#E9C989;opacity:0;transform:scaleY(.3);transition:all .18s ease;}
+            [data-testid="stSidebar"] div[role="radiogroup"] label:hover{
+                background:rgba(255,255,255,.08) !important;border-color:rgba(233,201,137,.35) !important;transform:translateX(3px);}
+            [data-testid="stSidebar"] div[role="radiogroup"] label:hover::before{opacity:.7;transform:scaleY(1);}
+            [data-testid="stSidebar"] div[role="radiogroup"] label p{font:500 14px 'Inter',sans-serif !important;color:rgba(242,245,250,.88) !important;margin:0 !important;}
+            [data-testid="stSidebar"] div[role="radiogroup"] label p strong{
+                display:inline-block;padding:1px 7px;border-radius:6px;font:700 11px 'Poppins',sans-serif;letter-spacing:.4px;
+                background:rgba(255,255,255,.12);color:#E9C989 !important;margin-right:2px;}
+            [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked){
+                background:linear-gradient(135deg,#E9C989 0%,#C9973F 100%) !important;border-color:#F3DDAA !important;
+                box-shadow:0 6px 18px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.45) !important;transform:translateX(4px);}
+            [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked)::before{opacity:0;}
+            [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p{color:#0F2A4A !important;font-weight:700 !important;}
+            [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p strong{background:#0F2A4A;color:#E9C989 !important;}
+
+            /* ===== 🪧 PANEL HERO BANNER ===== */
+            .pg-hero{position:relative;overflow:hidden;display:flex;align-items:center;gap:18px;padding:20px 24px;margin:4px 0 22px;
+                border-radius:18px;color:#fff;background:linear-gradient(120deg,#0F2A4A 0%,#1D4A7A 60%,#2A63A0 100%);
+                box-shadow:0 10px 30px rgba(15,42,74,.28);}
+            .pg-hero::after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;
+                background:radial-gradient(circle,rgba(233,201,137,.45),rgba(233,201,137,0) 70%);}
+            .pg-hero::before{content:"";position:absolute;left:0;bottom:0;height:4px;width:100%;
+                background:linear-gradient(90deg,#C9973F,#E9C989,rgba(233,201,137,0));}
+            .pg-hero-icon{flex-shrink:0;width:62px;height:62px;border-radius:16px;display:flex;align-items:center;justify-content:center;
+                font-size:30px;background:rgba(255,255,255,.14);border:1px solid rgba(233,201,137,.55);backdrop-filter:blur(4px);
+                box-shadow:inset 0 1px 0 rgba(255,255,255,.3);}
+            .pg-hero-body{position:relative;z-index:1;min-width:0;}
+            .pg-hero-badge{display:inline-block;padding:2px 11px;border-radius:20px;margin-bottom:6px;
+                font:700 11px 'Poppins',sans-serif;letter-spacing:1.5px;color:#0F2A4A;background:linear-gradient(135deg,#E9C989,#C9973F);}
+            .pg-hero-title{font:700 24px 'Poppins',sans-serif;line-height:1.2;color:#fff;margin:0;}
+            .pg-hero-desc{font:400 13.5px 'Inter',sans-serif;color:rgba(255,255,255,.78);margin-top:4px;}
+            @media(max-width:640px){.pg-hero{padding:14px;gap:12px}.pg-hero-icon{width:46px;height:46px;font-size:22px}.pg-hero-title{font-size:18px}}
+
+            /* panel ke andar section headings thode halke, banner ko hi main title rehne do */
+            div[data-testid="stMainBlockContainer"] h2,.main .block-container h2{font-size:1.35rem !important;}
+
+            /* ===== 🚧 EMPTY-STATE CARD ===== */
+            .pg-empty{text-align:center;padding:54px 24px;border:2px dashed #C9D4E3;border-radius:18px;
+                background:linear-gradient(180deg,#fff,#F5F7FA);}
+            .pg-empty-ic{font-size:46px;margin-bottom:8px;}
+            .pg-empty h3{margin:0 0 6px !important;border:none !important;}
+            .pg-empty p{color:#5B6B80;margin:0;}
+            </style>""",
             unsafe_allow_html=True,
         )
-        selected_tab_ui = st.sidebar.radio("🧭 Navigate Active Modules:", options=_nav_options, key="main_nav_choice")
+        selected_tab_ui = st.sidebar.radio("🧭 Navigate Active Modules:", options=_nav_options, key="main_nav_choice", format_func=_nav_fmt, label_visibility="collapsed")
         current_panel_id = selected_tab_ui.split(" : ")[0]
+
+        st.markdown(
+            f"""<div class="pg-hero print-hide">
+                <div class="pg-hero-icon">{panel_icon(current_panel_id)}</div>
+                <div class="pg-hero-body">
+                    <span class="pg-hero-badge">MODULE {current_panel_id}</span>
+                    <div class="pg-hero-title">{get_panel_title(current_panel_id)}</div>
+                    <div class="pg-hero-desc">{panel_desc(current_panel_id)}</div>
+                </div>
+            </div>""",
+            unsafe_allow_html=True,
+        )
 
         # ----------------------------------------------------------------------
         # P1: ADMISSION FORM DATA ENTRY
@@ -3321,8 +3421,12 @@ async function mkpdf(){
         # P4, P5, P6, P7: PLACEHOLDER PANELS (har panel ka kaam baad me jodna hai)
         # ----------------------------------------------------------------------
         elif current_panel_id in ["P4", "P5", "P6", "P7"]:
-            st.header(f"📂 {current_panel_id} : {get_panel_title(current_panel_id)}")
-            st.info(f"🚧 {current_panel_id} abhi khali hai — iska kaam/feature yahan jodna baaki hai.")
+            st.markdown(
+                f"""<div class="pg-empty"><div class="pg-empty-ic">🚧</div>
+                <h3>{current_panel_id} abhi khali hai</h3>
+                <p>Is module ka kaam / feature yahan jodna baaki hai.</p></div>""",
+                unsafe_allow_html=True,
+            )
 
         elif current_panel_id == "P8":
             st.header(f"🛠️ {get_panel_title('P8')} (Full Super-Admin Control Command)")
