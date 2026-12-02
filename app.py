@@ -2253,6 +2253,14 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
         _pos = min(cols.index(c) for c in _hit)
         cols = [c for c in cols if c not in _merge]
         cols.insert(_pos, _STU)
+    # 📝 Last exam ke saare columns (Year, Class, Obtained, Total, Percentage) ek hi column "Last Exam" me
+    _LEX = "Last Exam"
+    _lex_merge = ("Last Exam Year", "Last Exam Class", "Last Exam Marks Obtained", "Last Exam Marks Total", "Last Exam Percentage")
+    _hit2 = [c for c in cols if c in _lex_merge]
+    if _hit2:
+        _pos2 = min(cols.index(c) for c in _hit2)
+        cols = [c for c in cols if c not in _lex_merge]
+        cols.insert(_pos2, _LEX)
     def _g(i, col):
         return str(df_view[col].iloc[i]).strip() if col in df_view.columns and str(df_view[col].iloc[i]).strip().lower() != "nan" else ""
     def _parent(i, label, nm, oc, tp):
@@ -2280,6 +2288,21 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
                 if fa_h: parts.append(f"<div class='pr'>{fa_h}</div>")
                 if mo_h: parts.append(f"<div class='pr'>{mo_h}</div>")
                 html_c.append("".join(parts))
+            rows_all[c], rows_html[c] = plain, html_c
+        elif c == _LEX:
+            plain, html_c = [], []
+            for i in range(len(df_view)):
+                yr, cl = _g(i, "Last Exam Year"), _g(i, "Last Exam Class")
+                ob, tt, pc = _g(i, "Last Exam Marks Obtained"), _g(i, "Last Exam Marks Total"), _g(i, "Last Exam Percentage")
+                l1 = " · ".join([x for x in (cl, yr) if x])
+                l2 = (f"{ob} / {tt}" if (ob and tt) else (ob or tt))
+                pl = [x for x in (l1, (f"अंक {l2}" if l2 else ""), (f"{pc}" if pc else "")) if x]
+                plain.append("\n".join(pl))
+                ph = []
+                if l1: ph.append(f"<div class='le1'>{_esc(l1)}</div>")
+                if l2: ph.append(f"<div class='le2'><span class='lb'>अंक</span> {_esc(l2)}</div>")
+                if pc: ph.append(f"<div class='le3'>{_esc(pc)}</div>")
+                html_c.append("".join(ph))
             rows_all[c], rows_html[c] = plain, html_c
         else:
             rows_all[c] = [str(v) for v in df_view[c].tolist()]
@@ -2361,7 +2384,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
     out, pno = [], 0
     for gi, (gcols, widths, pages, head_h, row_h) in enumerate(built):
         colgroup = f'<col style="width:{SNO_W}px">' + "".join(f'<col style="width:{w:.1f}px">' for w in widths)
-        thead = "<thead><tr><th class='c'>S.No.</th>" + "".join(f"<th>{_esc('विद्यार्थी / Student (नाम · पिता · माता)' if c == _STU else c)}</th>" for c in gcols) + "</tr></thead>"
+        thead = "<thead><tr><th class='c'>S.No.</th>" + "".join(f"<th>{_esc('विद्यार्थी / Student (नाम · पिता · माता)' if c == _STU else ('पिछली परीक्षा / Last Exam' if c == _LEX else c))}</th>" for c in gcols) + "</tr></thead>"
         for pi, idxs in enumerate(pages):
             pno += 1
             body = "".join(
@@ -2414,6 +2437,10 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
  .nm .en{font-weight:700;font-size:%.1fpx;color:#0F2A4A;margin:0;}
  .nm .hi{font-weight:600;font-size:%.1fpx;color:#333;line-height:inherit;}
  .pr{color:#222;margin-top:1px;}
+ .le1{font-weight:700;color:#0F2A4A;}
+ .le2{color:#222;margin-top:1px;}
+ .le2 .lb{color:#8A6A24;font-weight:600;}
+ .le3{display:inline-block;margin-top:2px;padding:0 6px;border-radius:9px;background:#E8F0FA;color:#0F2A4A;font-weight:700;border:1px solid #C5D5EA;}
  .pr .lb{color:#8A6A24;font-weight:600;}
  .pr .tp{color:#0F2A4A;font-weight:600;}
  tbody tr:nth-child(even) td{background:#F6F8FC;}
@@ -2904,6 +2931,7 @@ else:
             _p3_default_print = [c for c in ["Form No.", "Applicant Name (English)", "Applicant Name (Hindi)",
                                              "Father Name", "Father Occupation", "Father Occupation Type",
                                              "Mother Name", "Mother Occupation", "Mother Occupation Type",
+                                             "Last Exam Year", "Last Exam Class", "Last Exam Marks Obtained", "Last Exam Marks Total", "Last Exam Percentage",
                                              "Category", "Date of Birth", "Mobile No."] if c in _p3_print_options]
             with st.expander("🖨️ Print / PDF के columns"):
                 _p3_print_cols = st.multiselect("Print / PDF में आने वाले columns:", _p3_print_options, default=_p3_default_print, key="p3_print_cols")
