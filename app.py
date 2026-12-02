@@ -1647,23 +1647,25 @@ _INLINE_FILTER_TABLE_HTML = """<!DOCTYPE html>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:transparent}
-body{font-family:"Source Sans Pro","Segoe UI","Noto Sans Devanagari","Nirmala UI",Arial,sans-serif;font-size:14px;color:#31333f}
-#bar{display:flex;justify-content:space-between;align-items:center;min-height:28px;padding:0 2px 4px;font-size:13px;color:#555}
-#clr{display:none;border:1px solid #d0d4dc;background:#fff;border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer;color:#31333f}
-#clr:hover{background:#f0f2f6}
-#wrap{border:1px solid #e6e9ef;border-radius:8px;overflow:auto;height:__HEIGHT__px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+body{font-family:"Inter","Source Sans Pro","Segoe UI","Noto Sans Devanagari","Nirmala UI",Arial,sans-serif;font-size:13.5px;color:#1B2430}
+#bar{display:flex;justify-content:space-between;align-items:center;min-height:30px;padding:0 4px 6px;font-size:13px;color:#0F2A4A}
+#clr{display:none;border:1.5px solid #0F2A4A;background:#fff;border-radius:8px;padding:4px 12px;font-size:12px;font-weight:600;cursor:pointer;color:#0F2A4A}
+#clr:hover{background:#0F2A4A;color:#fff}
+#wrap{border:1px solid #DCE3EC;border-radius:12px;overflow:auto;height:__HEIGHT__px;background:#fff;box-shadow:0 4px 18px rgba(15,42,74,.10)}
 table{border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:100%}
-th,td{padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #eceef3;border-right:1px solid #f1f2f6;text-align:left}
+th,td{padding:0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #EEF1F6;border-right:1px solid #F3F5F9;text-align:left}
 td{height:35px;line-height:20px}
-td.n{text-align:right;color:#31333f}
-thead th{position:sticky;background:#f7f8fb;z-index:2}
-thead tr.h th{top:0;height:36px;font-weight:400;color:#6b7080;cursor:pointer;user-select:none}
-thead tr.h th:hover{background:#eef0f6}
-thead tr.f th{top:36px;height:40px;padding:4px 5px;background:#fff;cursor:default}
-thead tr.f input{width:100%;height:30px;border:1px solid transparent;background:#f0f2f6;border-radius:6px;padding:0 8px;font-size:13px;font-family:inherit;color:#31333f;outline:none}
-thead tr.f input:focus{border-color:#ff4b4b;background:#fff}
-.ar{font-style:normal;font-size:10px;color:#ff4b4b}
-tbody tr:hover td{background:#f7f9fc}
+td.n{text-align:center;color:#0F2A4A;font-weight:700;background:#F5F7FA}
+thead th{position:sticky;z-index:2}
+thead tr.h th{top:0;height:36px;font-weight:600;font-size:13px;letter-spacing:.2px;color:#fff;text-align:center;background:linear-gradient(135deg,#0F2A4A 0%,#1D4A7A 100%);border-right:1px solid rgba(255,255,255,.14);border-bottom:2px solid #C9973F;cursor:pointer;user-select:none}
+thead tr.h th:hover{background:linear-gradient(135deg,#1D4A7A 0%,#2A5F9A 100%)}
+thead tr.f th{top:36px;height:40px;padding:4px 6px;background:#EEF2F8;border-bottom:1px solid #DCE3EC;cursor:default}
+thead tr.f input{width:100%;height:30px;border:1px solid #DCE3EC;background:#fff;border-radius:8px;padding:0 9px;font-size:12.5px;font-family:inherit;color:#1B2430;outline:none}
+thead tr.f input:focus{border-color:#C9973F;box-shadow:0 0 0 2px rgba(201,151,63,.25)}
+.ar{font-style:normal;font-size:10px;color:#F2C879}
+tbody tr:nth-child(even) td{background:#FAFBFD}
+tbody tr:nth-child(even) td.n{background:#F5F7FA}
+tbody tr:hover td{background:#FFF6E3}
 </style></head>
 <body>
 <div id="bar"><span id="cnt"></span><button id="clr" type="button">🧹 सर्च साफ़ करें</button></div>
@@ -1826,6 +1828,37 @@ def render_inline_filter_table(df, height=520):
 
     html_doc = _INLINE_FILTER_TABLE_HTML.replace("__HEIGHT__", str(int(height))).replace("__DATA__", payload)
     components.html(html_doc, height=int(height) + 44, scrolling=False)
+
+
+# 📋 P15 Master list ko P3 (Admission Form) jaise columns me dikhane ke liye (sirf dekhne ka view — master CSV nahi badalta)
+_P15_P3_FROM_MASTER = {
+    "Form No.": "Admission Application Number", "Session": "Admission Session", "Category": "Category",
+    "Applied Certificate Course": "Subject", "Duration": "Duration", "Date of Birth": "Date of Birth",
+    "Applicant Name (English)": "Student Name", "Father Name": "Father Name", "Mother Name": "Mother Name",
+    "Permanent Address": "Address", "Mobile No.": "Mobile Number", "Email ID": "Email ID", "Form Date": "Admission Date",
+}
+
+def p15_build_p3_style_view(master_df):
+    """Master ki har row ko P3 ke columns (P1_FORM_COLUMNS) me badalta hai.
+    Value pehle P1 form entry (Form No. se match) se, na mile to Master ke milte-julte column se aati hai."""
+    forms = p1_form_load().fillna("").astype(str)
+    fmap = {}
+    for _r in forms.to_dict(orient="records"):
+        _k = str(_r.get("Form No.", "")).strip()
+        if _k:
+            fmap[_k] = _r
+    out = []
+    for r in master_df.fillna("").astype(str).to_dict(orient="records"):
+        fr = fmap.get(str(r.get("Admission Application Number", "")).strip(), {})
+        row = {}
+        for col in P1_FORM_COLUMNS:
+            v = str(fr.get(col, "")).strip()
+            if not v and col in _P15_P3_FROM_MASTER:
+                v = str(r.get(_P15_P3_FROM_MASTER[col], "")).strip()
+            row[col] = "" if v.lower() == "nan" else v
+        out.append(row)
+    return pd.DataFrame(out, columns=P1_FORM_COLUMNS)
+
 
 
 
@@ -3814,7 +3847,8 @@ async function mkpdf(){
                     if st.session_state.admin_lock_state:
                         # लॉक मोड: केवल डेटा व्यू करने के लिए (Read-Only) — हेडर और पहली रो के बीच सर्च बॉक्स के साथ
                         st.caption("🔒 लिस्ट अभी **Locked** है — रो Delete/Edit करने के लिए ऊपर **🔓 लिस्ट अनलॉक करें (Editable)** बटन दबाएं।")
-                        render_inline_filter_table(ordered_db_view.drop(columns=["S.No."], errors="ignore"), height=520)
+                        # 📋 P3 jaise columns (Form No., Session, Category, Class Studying, ... Mobile No., Email ID ...)
+                        render_inline_filter_table(p15_build_p3_style_view(live_db_for_display), height=520)
                     else:
                         # अनलॉक मोड: ग्रिड एडिटिंग और रो डिलीट करने के लिए एक्टिवेट
                         if st.session_state.admin_unhide_edit:
