@@ -3257,11 +3257,8 @@ else:
             _p3_del_msg = st.session_state.pop("p3_del_msg", None)
             if _p3_del_msg:
                 st.success(_p3_del_msg)
-            _p3_q = st.text_input("🔎 Search (किसी भी कॉलम में)", key="p3_search", placeholder="नाम, मोबाइल, Form No., कोर्स… कुछ भी टाइप करें")
+            _p3_q = ""   # ऊपर वाला "किसी भी कॉलम में" सर्च बॉक्स हटा दिया गया है — अब सिर्फ़ कॉलम-वार सर्च है
             _p3_view = _p3_df
-            if _p3_q.strip():
-                _mask = _p3_df.apply(lambda col: col.astype(str).str.contains(_p3_q.strip(), case=False, na=False, regex=False)).any(axis=1)
-                _p3_view = _p3_df[_mask]
 
             # 🔍 P8 (Master Database) जैसा हर कॉलम का अलग सर्च बॉक्स (Unlock/Edit मोड में).
             #    Lock मोड में नीचे की टेबल में हेडर के ठीक नीचे सर्च बॉक्स अपने-आप आते हैं (P8 की तरह).
@@ -3273,7 +3270,6 @@ else:
                 def _p3_clear_col_search():
                     for _cc in _p3_search_cols:
                         st.session_state[f"p3_colsearch_{_cc}"] = ""
-                    st.session_state["p3_search"] = ""
 
                 st.markdown("##### 🔎 कॉलम-वार सर्च")
                 _p3_col_vals = {}
