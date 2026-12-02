@@ -2169,9 +2169,9 @@ def p2_ocr_form_image(data_url):
     return _out, None
 
 
-def find_college_logo_uri():
-    """Repo/app folder me jis file ke naam me 'college' aur 'logo' dono ho (jaise 'college logo.png') use data-URI banakar deta hai.
-    Na mile to "" (tab caller purana configured logo use karta hai)."""
+def find_logo_uri(*words):
+    """Repo/app folder me jis file ke naam me diye gaye sabhi words (aur 'logo') ho (jaise 'college logo.png') use data-URI banakar deta hai.
+    Na mile to "" (tab caller fallback use karta hai)."""
     import base64 as _b64
     _dirs = []
     try:
@@ -2187,7 +2187,7 @@ def find_college_logo_uri():
         for _f in sorted(os.listdir(_d)):
             _low = _f.lower()
             _ext = os.path.splitext(_low)[1]
-            if "college" in _low and "logo" in _low and _ext in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
+            if "logo" in _low and all(_w in _low for _w in words) and _ext in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
                 try:
                     with open(os.path.join(_d, _f), "rb") as _fh:
                         _mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}[_ext]
@@ -2197,7 +2197,13 @@ def find_college_logo_uri():
     return ""
 
 
-def p3_build_report_pages(df_view, cols, logo_uri=""):
+def find_college_logo_uri():
+    return find_logo_uri("college")
+
+def find_short_term_logo_uri():
+    return find_logo_uri("short") or find_logo_uri("stcc") or find_logo_uri("krgc")
+
+def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
     """P3 ki list ke liye saaf, A4-landscape report ke pages (HTML) banata hai.
     Har page par header + table header + footer (Page x of y); aakhri page par signature line."""
     import math as _math
@@ -2239,6 +2245,7 @@ def p3_build_report_pages(df_view, cols, logo_uri=""):
     colgroup = '<col style="width:46px">' + "".join(f'<col style="width:{w:.1f}px">' for w in widths)
     thead = "<thead><tr><th class='c'>S.No.</th>" + "".join(f"<th>{_esc(c)}</th>" for c in cols) + "</tr></thead>"
     logo_html = f'<img class="logo" src="{logo_uri}">' if logo_uri else '<div class="logo ph">🏛️</div>'
+    right_logo_html = f'<img class="logo" src="{right_logo_uri}">' if right_logo_uri else '<div class="logo" style="border:none"></div>'
     out = []
     for pi, idxs in enumerate(pages):
         body = "".join(
@@ -2254,8 +2261,9 @@ def p3_build_report_pages(df_view, cols, logo_uri=""):
             f'<div class="hd">{logo_html}<div class="ttl">'
             f'<div class="hi">शासकीय कमलाराजा कन्या स्नातकोत्तर स्वशासी महाविद्यालय ग्वालियर (म.प्र.)</div>'
             f'<div class="en">Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)</div>'
-            f'<div class="sub">Short Term Vocational / Skill Based Certificate Course — Admission Form Entries</div></div>'
-            f'<div class="meta"><div>दिनांक / Date: <b>{now}</b></div><div>कुल एंट्रियाँ / Total: <b>{len(rows)}</b></div></div></div>'
+            f'<div class="sub">Short Term Vocational / Skill Based Certificate Course — Admission Form Entries</div>'
+            f'<div class="meta">दिनांक / Date: <b>{now}</b> &nbsp;|&nbsp; कुल एंट्रियाँ / Total: <b>{len(rows)}</b></div></div>'
+            f'{right_logo_html}</div>'
             f'<div class="bd">{table}</div>{sign}'
             f'<div class="ft"><span>Admission Form Entries</span><span>Page {pi + 1} of {n_pages}</span></div>'
             f'</div>'
@@ -2272,7 +2280,7 @@ def p3_build_report_pages(df_view, cols, logo_uri=""):
  .hi{font-size:17px;font-weight:700;color:#0F2A4A;line-height:1.25;}
  .en{font-size:12.5px;font-weight:700;color:#A97A25;margin-top:1px;}
  .sub{font-size:11px;color:#444;margin-top:3px;letter-spacing:.2px;}
- .meta{font-size:10.5px;color:#333;text-align:right;line-height:1.6;min-width:170px;}
+ .meta{font-size:10.5px;color:#333;margin-top:2px;}
  .bd{padding-top:8px;}
  table{border-collapse:collapse;width:100%%;table-layout:fixed;font-size:10.5px;line-height:%dpx;}
  th{background:#0F2A4A;color:#fff;font-weight:600;text-align:left;padding:4px 5px;border:1px solid #0F2A4A;vertical-align:middle;word-wrap:break-word;overflow-wrap:anywhere;}
@@ -2774,7 +2782,8 @@ else:
                 _fname = f"admission_form_entries_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}"
                 _p3_css, _p3_pages = p3_build_report_pages(
                     _p3_view, _p3_print_cols,
-                    find_college_logo_uri() or get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png")))
+                    find_college_logo_uri() or get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png")),
+                    find_short_term_logo_uri())
                 _p3_html = """
 <style>
  body{margin:0;font-family:Arial,sans-serif;}
