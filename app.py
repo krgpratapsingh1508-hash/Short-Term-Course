@@ -2211,15 +2211,79 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
     - Har page par header + table header + footer (Part / Page x of y); aakhri page par signature line."""
     import math as _math
     _esc = _html_escape_lib.escape
-    PAGE_H, HEAD_H, FOOT_H, PAD = 728, 92, 26, 12
+    PAGE_H, HEAD_H, FOOT_H, PAD = 728, 132, 26, 12
     CAP = PAGE_H - HEAD_H - FOOT_H - PAD          # table ke liye bachi hui height (px)
     SIGN_H = 56
     LINE_H, CELL_PAD = 14, 10
     SNO_W = 46
     TOTAL_W = 1062 - SNO_W
     CH = 6.9                                       # ek akshar ka andaza (px) — Hindi/English dono ke liye surakshit
-    cols = list(cols)
-    rows_all = {c: [str(v) for v in df_view[c].tolist()] for c in cols}
+    # PDF/Print me ye columns nahi aate (Excel me rehte hain)
+    cols = [c for c in cols if c not in ("Entry Timestamp", "Place", "Form Date")]
+    # Course / Session / Duration header me likhe jate hain; sirf tab table me rakhte hain jab list me ek se zyada alag-alag value ho
+    def _uniq(col):
+        if col not in df_view.columns:
+            return []
+        seen = []
+        for v in df_view[col].astype(str).str.strip():
+            if v and v.lower() != "nan" and v not in seen:
+                seen.append(v)
+        return seen
+    _course_u, _sess_u, _dur_u = _uniq("Applied Certificate Course"), _uniq("Session"), _uniq("Duration")
+    for _col, _u in (("Applied Certificate Course", _course_u), ("Session", _sess_u), ("Duration", _dur_u)):
+        if _col in cols and len(_u) <= 1:
+            cols.remove(_col)
+    def _join(u):
+        return ", ".join(u[:3]) + (f" +{len(u) - 3} और" if len(u) > 3 else "")
+    _chip_l = f'<div class="chip"><span>सत्र / Session</span><b>{_esc(_join(_sess_u))}</b></div>' if _sess_u else '<div class="chip empty"></div>'
+    _chip_r = f'<div class="chip"><span>अवधि / Duration</span><b>{_esc(_join(_dur_u))}</b></div>' if _dur_u else '<div class="chip empty"></div>'
+    _crs_mid = (f'<div class="crsbox"><span>सर्टिफिकेट कोर्स / Certificate Course</span><b>{_esc(_join(_course_u))}</b></div>'
+                if _course_u else '<div class="crsbox"></div>')
+    strip_html = f'<div class="strip">{_chip_l}{_crs_mid}{_chip_r}</div>'
+    if not cols:
+        cols = ["Form No."]
+    # 👩‍🎓 Naam + Pita + Mata ko ek hi column "Student Details" me jodo:
+    #    PRATAP (English, bold) / प्रताप (Hindi, bold) / पिता: नाम - काम (Govt) / माता: नाम - काम (Govt)
+    _STU = "Student Details"
+    _merge = ("Applicant Name (English)", "Applicant Name (Hindi)", "Father Name", "Father Occupation", "Father Occupation Type",
+              "Mother Name", "Mother Occupation", "Mother Occupation Type")
+    _hit = [c for c in cols if c in _merge]
+    rows_html = {}
+    if _hit:
+        _pos = min(cols.index(c) for c in _hit)
+        cols = [c for c in cols if c not in _merge]
+        cols.insert(_pos, _STU)
+    def _g(i, col):
+        return str(df_view[col].iloc[i]).strip() if col in df_view.columns and str(df_view[col].iloc[i]).strip().lower() != "nan" else ""
+    def _parent(i, label, nm, oc, tp):
+        """(plain, html): 'पिता नाम - Ram - Teacher (Govt)' — Govt/Non Govt bracket me."""
+        n, o, t = _g(i, nm), _g(i, oc), _g(i, tp)
+        if not (n or o or t):
+            return "", ""
+        body = " - ".join([x for x in (n, o) if x])
+        plain = f"{label} - {body}" + (f" ({t})" if t else "")
+        html_ = f"<span class='lb'>{_esc(label)} -</span> {_esc(body)}" + (f" <span class='tp'>({_esc(t)})</span>" if t else "")
+        return plain, html_
+    rows_all = {}
+    for c in cols:
+        if c == _STU:
+            plain, html_c = [], []
+            for i in range(len(df_view)):
+                en, hi = _g(i, "Applicant Name (English)"), _g(i, "Applicant Name (Hindi)")
+                fa_p, fa_h = _parent(i, "पिता नाम", "Father Name", "Father Occupation", "Father Occupation Type")
+                mo_p, mo_h = _parent(i, "माता नाम", "Mother Name", "Mother Occupation", "Mother Occupation Type")
+                name_p = en + (f" ({hi})" if hi and en else hi)
+                name_h = (f"<span class='en'>{_esc(en)}</span>" if en else "") + (f" <span class='hi'>({_esc(hi)})</span>" if hi and en else (f"<span class='hi'>{_esc(hi)}</span>" if hi else ""))
+                plain.append("\n".join([x for x in (name_p, fa_p, mo_p) if x]))
+                parts = []
+                if name_h: parts.append(f"<div class='nm'>{name_h}</div>")
+                if fa_h: parts.append(f"<div class='pr'>{fa_h}</div>")
+                if mo_h: parts.append(f"<div class='pr'>{mo_h}</div>")
+                html_c.append("".join(parts))
+            rows_all[c], rows_html[c] = plain, html_c
+        else:
+            rows_all[c] = [str(v) for v in df_view[c].tolist()]
+            rows_html[c] = [_esc(v) for v in rows_all[c]]
     n_rows = len(df_view)
 
     def _want(c):                                  # column ki pasand ki chaudai (px)
@@ -2232,7 +2296,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
         ideal = min(longest, 34) * CH + 14
         return max(need_min, min(ideal, 260)), need_min
 
-    anchors = [c for c in ("Form No.", "Applicant Name (English)") if c in cols]
+    anchors = [c for c in ("Form No.", "Student Details", "Applicant Name (English)") if c in cols]
     if not anchors:
         anchors = cols[:1]
     rest = [c for c in cols if c not in anchors]
@@ -2296,11 +2360,11 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
     out, pno = [], 0
     for gi, (gcols, widths, pages, head_h, row_h) in enumerate(built):
         colgroup = f'<col style="width:{SNO_W}px">' + "".join(f'<col style="width:{w:.1f}px">' for w in widths)
-        thead = "<thead><tr><th class='c'>S.No.</th>" + "".join(f"<th>{_esc(c)}</th>" for c in gcols) + "</tr></thead>"
+        thead = "<thead><tr><th class='c'>S.No.</th>" + "".join(f"<th>{_esc('विद्यार्थी / Student (नाम · पिता · माता)' if c == _STU else c)}</th>" for c in gcols) + "</tr></thead>"
         for pi, idxs in enumerate(pages):
             pno += 1
             body = "".join(
-                "<tr><td class='c'>" + str(i + 1) + "</td>" + "".join(f"<td>{_esc(rows_all[c][i])}</td>" for c in gcols) + "</tr>" for i in idxs
+                "<tr><td class='c'>" + str(i + 1) + "</td>" + "".join(f"<td>{rows_html[c][i]}</td>" for c in gcols) + "</tr>" for i in idxs
             )
             table = f'<table><colgroup>{colgroup}</colgroup>{thead}<tbody>{body}</tbody></table>' if idxs else ""
             sign = ""
@@ -2313,11 +2377,11 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
                 f'<div class="hd">{logo_html}<div class="ttl">'
                 f'<div class="hi">शासकीय कमलाराजा कन्या स्नातकोत्तर स्वशासी महाविद्यालय ग्वालियर (म.प्र.)</div>'
                 f'<div class="en">Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)</div>'
-                f'<div class="sub">Short Term Vocational / Skill Based Certificate Course — Admission Form Entries</div>'
-                f'<div class="meta">दिनांक / Date: <b>{now}</b> &nbsp;|&nbsp; कुल एंट्रियाँ / Total: <b>{n_rows}</b></div></div>'
+                f'<div class="sub">Short Term Vocational / Skill Based Certificate Course — Admission Form Entries</div></div>'
                 f'{right_logo_html}</div>'
+                f'{strip_html}'
                 f'<div class="bd">{table}</div>{sign}'
-                f'<div class="ft"><span>Admission Form Entries{part}</span><span>Page {pno} of {n_pages}</span></div>'
+                f'<div class="ft"><span>Admission Form Entries{part} &nbsp;•&nbsp; कुल / Total: {n_rows} &nbsp;•&nbsp; {now}</span><span>Page {pno} of {n_pages}</span></div>'
                 f'</div>'
             )
     css = """
@@ -2325,24 +2389,38 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
  .pg{width:1062px;height:%dpx;position:relative;background:#fff;color:#111;overflow:hidden;
      font-family:'Noto Sans Devanagari','Mangal','Nirmala UI','Segoe UI',Arial,sans-serif;page-break-after:always;break-after:page;}
  .pg:last-child{page-break-after:auto;break-after:auto;}
- .hd{height:%dpx;display:flex;align-items:center;gap:14px;border-bottom:3px solid #C9973F;padding:6px 4px 8px 4px;}
- .logo{width:66px;height:66px;object-fit:contain;flex-shrink:0;border-radius:8px;border:1.5px solid #C9973F;}
+ .hd{height:84px;display:flex;align-items:center;gap:14px;padding:4px 4px 6px 4px;}
+ .logo{width:68px;height:68px;object-fit:contain;flex-shrink:0;border-radius:10px;border:1.5px solid #C9973F;background:#fff;}
  .logo.ph{display:flex;align-items:center;justify-content:center;font-size:30px;}
  .ttl{flex:1;text-align:center;}
  .hi{font-size:17px;font-weight:700;color:#0F2A4A;line-height:1.25;}
  .en{font-size:12.5px;font-weight:700;color:#A97A25;margin-top:1px;}
- .sub{font-size:11px;color:#444;margin-top:3px;letter-spacing:.2px;}
- .meta{font-size:10.5px;color:#333;margin-top:2px;}
- .bd{padding-top:8px;}
- table{border-collapse:collapse;width:100%%;table-layout:fixed;font-size:10.5px;line-height:%dpx;}
- th{background:#0F2A4A;color:#fff;font-weight:600;text-align:left;padding:5px 6px;border:1px solid #0F2A4A;vertical-align:middle;white-space:normal;word-break:normal;overflow-wrap:break-word;}
- td{padding:5px 6px;border:1px solid #C9D3E0;vertical-align:top;white-space:normal;word-break:normal;overflow-wrap:break-word;}
- tbody tr:nth-child(even) td{background:#F4F7FB;}
+ .sub{font-size:11px;color:#555;margin-top:3px;letter-spacing:.2px;}
+ .strip{height:40px;margin-top:2px;display:flex;align-items:stretch;gap:10px;}
+ .chip{width:190px;border:1px solid #E3D2A8;background:#FBF6E9;border-radius:8px;display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.25;}
+ .chip.empty{visibility:hidden;}
+ .chip span{font-size:9.5px;color:#8A6A24;letter-spacing:.3px;}
+ .chip b{font-size:13px;color:#0F2A4A;}
+ .crsbox{flex:1;border-radius:8px;background:linear-gradient(90deg,#0F2A4A,#1B4170);display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.25;box-shadow:0 1px 0 #C9973F;}
+ .crsbox span{font-size:9.5px;color:#E9C989;letter-spacing:.4px;}
+ .crsbox b{font-size:16px;color:#fff;letter-spacing:.3px;}
+ .bd{padding-top:10px;}
+ table{border-collapse:separate;border-spacing:0;width:100%%;table-layout:fixed;font-size:10.5px;line-height:%dpx;border:1px solid #C9D3E0;border-radius:6px;overflow:hidden;}
+ th{background:#0F2A4A;color:#fff;font-weight:600;text-align:left;padding:5px 6px;border-right:1px solid #2A4A74;border-bottom:2px solid #C9973F;vertical-align:middle;white-space:normal;word-break:normal;overflow-wrap:break-word;}
+ td{padding:5px 6px;border-right:1px solid #DDE4EE;border-bottom:1px solid #DDE4EE;vertical-align:top;white-space:normal;word-break:normal;overflow-wrap:break-word;}
+ th:last-child,td:last-child{border-right:none;}
+ .nm{font-size:11.5px;color:#0F2A4A;}
+ .nm .en{font-weight:700;font-size:11.5px;color:#0F2A4A;margin:0;}
+ .nm .hi{font-weight:600;font-size:11.5px;color:#333;line-height:inherit;}
+ .pr{color:#222;margin-top:1px;}
+ .pr .lb{color:#8A6A24;font-weight:600;}
+ .pr .tp{color:#0F2A4A;font-weight:600;}
+ tbody tr:nth-child(even) td{background:#F6F8FC;}
  th.c,td.c{text-align:center;}
  .sign{position:absolute;left:0;right:0;bottom:%dpx;display:flex;justify-content:space-between;padding:0 30px;font-size:11px;color:#333;}
  .sign div{border-top:1px solid #333;padding-top:4px;width:230px;text-align:center;}
  .ft{position:absolute;left:0;right:0;bottom:0;height:%dpx;border-top:1px solid #C9D3E0;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#666;padding:0 4px;}
-""" % (PAGE_H, HEAD_H, LINE_H, FOOT_H + 6, FOOT_H)
+""" % (PAGE_H, LINE_H, FOOT_H + 6, FOOT_H)
     return css, "".join(out)
 
 # ==========================================================
@@ -2821,10 +2899,13 @@ else:
                        + f"कुल एंट्रियाँ: {len(_p3_df)} | दिख रही: {len(_p3_view)}")
 
             # 🖨️ Print / 📄 PDF — कौन से columns print होंगे वो चुनें (26 columns एक A4 में नहीं आते)
-            _p3_default_print = [c for c in ["Form No.", "Session", "Category", "Applied Certificate Course", "Applicant Name (English)",
-                                             "Father Name", "Date of Birth", "Mobile No."] if c in P1_FORM_COLUMNS]
+            _p3_print_options = [c for c in P1_FORM_COLUMNS if c not in ("Entry Timestamp", "Place", "Form Date")]
+            _p3_default_print = [c for c in ["Form No.", "Applicant Name (English)", "Applicant Name (Hindi)",
+                                             "Father Name", "Father Occupation", "Father Occupation Type",
+                                             "Mother Name", "Mother Occupation", "Mother Occupation Type",
+                                             "Category", "Date of Birth", "Mobile No."] if c in _p3_print_options]
             with st.expander("🖨️ Print / PDF के columns"):
-                _p3_print_cols = st.multiselect("Print / PDF में आने वाले columns:", P1_FORM_COLUMNS, default=_p3_default_print, key="p3_print_cols")
+                _p3_print_cols = st.multiselect("Print / PDF में आने वाले columns:", _p3_print_options, default=_p3_default_print, key="p3_print_cols")
             if not _p3_print_cols:
                 _p3_print_cols = _p3_default_print
 
