@@ -2423,26 +2423,126 @@ else:
                     st.rerun()
 
         # ----------------------------------------------------------------------
-        # P3: ADMISSION FORM ENTRIES — EXCEL
+        # P3: ADMISSION FORM ENTRIES — EXCEL (Edit / Lock / Print / PDF / Excel)
         # ----------------------------------------------------------------------
         elif current_panel_id == "P3":
             st.header(f"📊 {get_panel_title('P3')} (Admission Form — Excel)")
             _p3_df = p1_form_load()
-            st.caption(f"P1 में भरी गई सभी एंट्रियाँ यहाँ Excel के कॉलम्स में दिखती हैं। कुल: {len(_p3_df)}")
+            st.session_state.setdefault("p3_locked", True)
+            st.session_state.setdefault("p3_edit_mode", False)
+            _p3_locked = st.session_state["p3_locked"]
+            _p3_editing = st.session_state["p3_edit_mode"] and not _p3_locked
+
             _p3_q = st.text_input("🔎 Search (किसी भी कॉलम में)", key="p3_search")
             _p3_view = _p3_df
             if _p3_q.strip():
                 _mask = _p3_df.apply(lambda col: col.astype(str).str.contains(_p3_q.strip(), case=False, na=False, regex=False)).any(axis=1)
                 _p3_view = _p3_df[_mask]
-            st.dataframe(_p3_view, use_container_width=True, hide_index=True)
+
+            # 🔘 Toolbar: Lock | Edit | Print | PDF | Excel
+            _tb1, _tb2, _tb3 = st.columns([1, 1, 2])
+            with _tb1:
+                if st.button("🔓 Unlock" if _p3_locked else "🔒 Lock", key="p3_lock_btn", use_container_width=True,
+                             help="Lock होने पर Excel सिर्फ़ देखा जा सकता है, edit नहीं।"):
+                    st.session_state["p3_locked"] = not _p3_locked
+                    if not _p3_locked:   # अब Lock हुआ -> edit बंद
+                        st.session_state["p3_edit_mode"] = False
+                    st.rerun()
+            with _tb2:
+                if st.button("✖️ Edit बंद करें" if _p3_editing else "✏️ Edit", key="p3_edit_btn", use_container_width=True,
+                             disabled=_p3_locked, help="Edit के लिए पहले Unlock करें।"):
+                    st.session_state["p3_edit_mode"] = not _p3_editing
+                    st.rerun()
+            with _tb3:
+                if _p3_df.empty:
+                    st.button("📥 Excel डाउनलोड", disabled=True, key="p3_excel_dl_off", use_container_width=True)
+                else:
+                    st.download_button("📥 Excel डाउनलोड (.xlsx)",
+                                       data=dataframe_to_excel_bytes(_p3_view, "Admission Forms"),
+                                       file_name=f"admission_form_entries_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
+                                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                       key="p3_excel_download", use_container_width=True)
+
+            st.caption(("🔒 Locked — सिर्फ़ देखने के लिए। " if _p3_locked else ("✏️ Edit mode चालू है। " if _p3_editing else "🔓 Unlocked — Edit दबाकर बदलाव करें। "))
+                       + f"कुल एंट्रियाँ: {len(_p3_df)} | दिख रही: {len(_p3_view)}")
+
+            # 🖨️ Print / 📄 PDF — कौन से columns print होंगे वो चुनें (26 columns एक A4 में नहीं आते)
+            _p3_default_print = [c for c in ["Form No.", "Session", "Category", "Applied Certificate Course", "Applicant Name (English)",
+                                             "Father Name", "Date of Birth", "Mobile No."] if c in P1_FORM_COLUMNS]
+            with st.expander("🖨️ Print / PDF के columns"):
+                _p3_print_cols = st.multiselect("Print / PDF में आने वाले columns:", P1_FORM_COLUMNS, default=_p3_default_print, key="p3_print_cols")
+            if not _p3_print_cols:
+                _p3_print_cols = _p3_default_print
+
             if _p3_df.empty:
                 st.info("अभी P1 में कोई एंट्री नहीं हुई है।")
             else:
-                st.download_button("📥 Excel डाउनलोड करें (.xlsx)",
-                                   data=dataframe_to_excel_bytes(_p3_view, "Admission Forms"),
-                                   file_name=f"admission_form_entries_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
-                                   mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                   key="p3_excel_download", use_container_width=True)
+                _esc = _html_escape_lib.escape
+                _th = "".join(f"<th>{_esc(c)}</th>" for c in ["S.No."] + _p3_print_cols)
+                _trs = "".join(
+                    "<tr><td>" + str(_i + 1) + "</td>" + "".join(f"<td>{_esc(str(_r[c]))}</td>" for c in _p3_print_cols) + "</tr>"
+                    for _i, (_, _r) in enumerate(_p3_view.iterrows())
+                )
+                _fname = f"admission_form_entries_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}"
+                _p3_html = """
+<style>
+ body{margin:0;font-family:Arial,sans-serif;}
+ .bar{display:flex;gap:8px;}
+ .bar button{flex:1;padding:8px 10px;font-size:14px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer;}
+ .bar button:hover{background:#f0f2f6;}
+ #area{position:absolute;left:-12000px;top:0;width:1100px;background:#fff;color:#000;padding:10px;}
+ #area h3{margin:0 0 2px 0;text-align:center;font-size:15px;}
+ #area p{margin:0 0 8px 0;text-align:center;font-size:11px;}
+ #area table{border-collapse:collapse;width:100%;font-size:10px;}
+ #area th,#area td{border:1px solid #000;padding:3px 4px;text-align:left;vertical-align:top;}
+ #area th{background:#eee;}
+ @media print{ .bar{display:none;} #area{position:static;width:auto;} @page{size:A4 landscape;margin:8mm;} }
+</style>
+<div class="bar">
+  <button onclick="window.print()">🖨️ Print</button>
+  <button id="pdfBtn" onclick="mkpdf()">📄 PDF</button>
+</div>
+<div id="area">
+  <h3>Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)</h3>
+  <p>Application For Admission — Short Term Vocational / Skill Based Certificate Course | Total: __COUNT__ | __NOW__</p>
+  <table><thead><tr>__TH__</tr></thead><tbody>__TRS__</tbody></table>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script>
+function mkpdf(){
+  var b=document.getElementById('pdfBtn');
+  if(!window.html2pdf){alert('PDF library load nahi hui (internet check karein). Tab tak 🖨️ Print -> Save as PDF use karein.');return;}
+  b.textContent='⏳ बन रही है...';
+  html2pdf().set({margin:8,filename:'__FNAME__.pdf',image:{type:'jpeg',quality:0.98},
+    html2canvas:{scale:2},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}})
+   .from(document.getElementById('area')).save().then(function(){b.textContent='📄 PDF';});
+}
+</script>
+"""
+                _p3_html = (_p3_html.replace("__TH__", _th).replace("__TRS__", _trs).replace("__COUNT__", str(len(_p3_view)))
+                            .replace("__NOW__", pd.Timestamp.now().strftime("%d/%m/%Y %H:%M")).replace("__FNAME__", _fname))
+                components.html(_p3_html, height=48)
+
+            st.markdown("---")
+            if _p3_editing:
+                st.info("✏️ सेल पर डबल-क्लिक करके बदलें। रो हटाने के लिए उसे चुनकर Delete दबाएँ (Delete सिर्फ़ तब, जब Search खाली हो)। फिर 'Save Changes' दबाएँ।")
+                _p3_edit = st.data_editor(_p3_view, num_rows="fixed" if _p3_q.strip() else "dynamic",
+                                          use_container_width=True, hide_index=True, key="p3_editor")
+                if st.button("💾 Save Changes", type="primary", key="p3_save_changes"):
+                    _full = _p3_df.copy()
+                    _ed = _p3_edit.fillna("").astype(str)
+                    if _p3_q.strip():
+                        _full.loc[_ed.index, P1_FORM_COLUMNS] = _ed[P1_FORM_COLUMNS]
+                    else:
+                        _full = _ed[P1_FORM_COLUMNS].reset_index(drop=True)
+                    p1_form_save(_full)
+                    st.session_state["p3_edit_mode"] = False
+                    st.session_state["p3_locked"] = True
+                    st.success("✅ बदलाव सेव हो गए — P3 फिर से Lock हो गया।")
+                    st.rerun()
+            else:
+                st.dataframe(_p3_view, use_container_width=True, hide_index=True)
+
             with st.expander("📑 Excel के कॉलम्स"):
                 st.write(", ".join(P1_FORM_COLUMNS))
 
