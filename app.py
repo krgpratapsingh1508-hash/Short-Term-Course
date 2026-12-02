@@ -3063,30 +3063,8 @@ else:
                                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                        key="p3_excel_download", use_container_width=True)
 
-            st.caption(("🔒 Locked — सिर्फ़ देखने के लिए। " if _p3_locked else ("✏️ Edit mode चालू है। " if _p3_editing else "🔓 Unlocked — Edit दबाकर बदलाव करें। "))
+            st.caption(("🔒 Locked — सिर्फ़ देखने के लिए। " if _p3_locked else ("✏️ Edit mode चालू है। " if _p3_editing else "🔓 Unlocked — Edit से बदलाव करें, या रो सिलेक्ट करके Delete करें। "))
                        + f"कुल एंट्रियाँ: {len(_p3_df)} | दिख रही: {len(_p3_view)}")
-
-            with st.expander("🗑️ गलत एंट्री Delete करें"):
-                st.caption("जो एंट्री गलत हो गई हो उसे चुनकर हटाएँ। Delete के बाद वापस नहीं आती — इसलिए पहले Excel डाउनलोड करके backup रख सकते हैं।")
-                if _p3_locked:
-                    st.info("पहले ऊपर 🔓 Unlock करें।")
-                _del_opts = list(_p3_view.index)
-                def _del_label(_i):
-                    _r = _p3_df.loc[_i]
-                    return f"{_r['Form No.']} — {_r['Applicant Name (English)'] or _r['Applicant Name (Hindi)'] or '(बिना नाम)'}" + (f" — {_r['Class Studying']}" if str(_r['Class Studying']).strip() else "")
-                _del_sel = st.multiselect("Delete करने वाली एंट्री चुनें (ऊपर Search से सूची छोटी कर सकते हैं):", _del_opts,
-                                          format_func=_del_label, key="p3_del_sel", disabled=_p3_locked)
-                _del_ok = st.checkbox(f"हाँ, ये {len(_del_sel)} एंट्री हमेशा के लिए हटानी हैं", key="p3_del_ok",
-                                      disabled=_p3_locked or not _del_sel)
-                if st.button("🗑️ चुनी हुई एंट्री Delete करें", type="primary", key="p3_del_btn",
-                             disabled=_p3_locked or not _del_sel or not _del_ok):
-                    _full_now = p1_form_load()
-                    _removed = [_del_label(_i) for _i in _del_sel]
-                    p1_form_save(_full_now.drop(index=[_i for _i in _del_sel if _i in _full_now.index]).reset_index(drop=True))
-                    st.session_state["p3_del_sel"] = []
-                    st.session_state["p3_del_ok"] = False
-                    st.session_state["p3_del_msg"] = f"🗑️ {len(_removed)} एंट्री हटा दी गई: " + "; ".join(_removed)
-                    st.rerun()
 
             with st.expander("🔢 Form No. LAW001 से बनाएँ (Class → नाम के क्रम में)"):
                 st.caption("List पहले Class Studying (छोटे से बड़े) और फिर English नाम (A→Z) के क्रम में जमती है। "
@@ -3181,8 +3159,34 @@ async function mkpdf(){
                     st.session_state["p3_locked"] = True
                     st.success("✅ बदलाव सेव हो गए — P3 फिर से Lock हो गया।")
                     st.rerun()
-            else:
+            elif _p3_locked or _p3_view.empty:
                 st.dataframe(_p3_view, use_container_width=True, hide_index=True)
+            else:
+                # 🔴 P15 ki Master file jaisa Delete: row par click/checkbox se select karo, phir "Delete Selected Rows"
+                st.caption("🔴 जिस एंट्री को Delete करना है, उसे नीचे टेबल में क्लिक करके सिलेक्ट करें (बाईं ओर चेकबॉक्स; ऊपर हेडर के चेकबॉक्स से सभी चुनें), फिर **🗑️ Delete Selected Rows** दबाएँ।")
+                _p3_ver = st.session_state.setdefault("p3_sel_ver", 0)
+                _p3_src = _p3_view.copy()
+                _p3_src.insert(0, "_row_id", list(_p3_view.index))
+                _p3_event = st.dataframe(
+                    _p3_src, use_container_width=True, hide_index=True,
+                    column_order=[c for c in _p3_src.columns if c != "_row_id"],
+                    on_select="rerun", selection_mode="multi-row", key=f"p3_delete_selector_{_p3_ver}")
+                _p3_pos = list(_p3_event.selection.rows) if _p3_event and _p3_event.selection else []
+                _p3_marked = _p3_src.iloc[_p3_pos] if _p3_pos else _p3_src.iloc[0:0]
+                _dc1, _dc2 = st.columns([3, 1])
+                with _dc1:
+                    if not _p3_marked.empty:
+                        st.warning(f"⚠️ कुल {len(_p3_marked)} एंट्री सिलेक्ट हैं — Delete दबाने पर ये हमेशा के लिए हट जाएँगी।")
+                with _dc2:
+                    if st.button("🗑️ Delete Selected Rows", type="primary", use_container_width=True,
+                                 disabled=_p3_marked.empty, key="p3_delete_selected_btn"):
+                        _full_now = p1_form_load()
+                        _ids = [i for i in _p3_marked["_row_id"].tolist() if i in _full_now.index]
+                        _names = [f"{_full_now.loc[i, 'Form No.']}" for i in _ids]
+                        p1_form_save(_full_now.drop(index=_ids).reset_index(drop=True))
+                        st.session_state["p3_sel_ver"] = _p3_ver + 1
+                        st.session_state["p3_del_msg"] = f"🗑️ {len(_ids)} एंट्री हटा दी गई: " + ", ".join(_names)
+                        st.rerun()
 
             with st.expander("📑 Excel के कॉलम्स"):
                 st.write(", ".join(P1_FORM_COLUMNS))
