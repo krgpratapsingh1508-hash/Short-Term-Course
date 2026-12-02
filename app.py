@@ -584,7 +584,9 @@ DEFAULT_CREDENTIALS = {
 }
 
 DEFAULT_PANELS = {
-    "P2": "Admission panel", "P7": "CCE panel", "P15": "Panel admin"
+    "P1": "Panel 1", "P2": "Admission panel", "P3": "Panel 3", "P4": "Panel 4", "P5": "Panel 5",
+    "P6": "Panel 6", "P7": "CCE panel", "P8": "Panel 8", "P9": "Panel 9", "P10": "Panel 10",
+    "P11": "Panel 11", "P12": "Panel 12", "P13": "Panel 13", "P14": "Panel 14", "P15": "Panel admin"
 }
 
 DEFAULT_COLUMNS = [
@@ -2252,7 +2254,7 @@ else:
     st.markdown('</div>', unsafe_allow_html=True)
     st.markdown("---")
 
-    allowed_panels = ["P15"] if role == "full_admin" else []
+    allowed_panels = list(DEFAULT_PANELS.keys()) if role == "full_admin" else []
 
     active_tabs_names = [f"{p} : {get_panel_title(p)}" for p in allowed_panels if not st.session_state.get(f"hide_panel_{p}", False) or role == "full_admin"]
     
@@ -2282,7 +2284,14 @@ else:
         selected_tab_ui = st.sidebar.radio("🧭 Navigate Active Modules:", options=_nav_options, key="main_nav_choice")
         current_panel_id = selected_tab_ui.split(" : ")[0]
 
-        if current_panel_id == "P15":
+        # ----------------------------------------------------------------------
+        # P1 – P14: PLACEHOLDER PANELS (har panel ka kaam baad me jodna hai)
+        # ----------------------------------------------------------------------
+        if current_panel_id in [f"P{_n}" for _n in range(1, 15)]:
+            st.header(f"📂 {current_panel_id} : {get_panel_title(current_panel_id)}")
+            st.info(f"🚧 {current_panel_id} abhi khali hai — iska kaam/feature yahan jodna baaki hai.")
+
+        elif current_panel_id == "P15":
             st.header(f"🛠️ {get_panel_title('P15')} (Full Super-Admin Control Command)")
             
             # 📢 Live Notice Board Manager Panel Area
