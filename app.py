@@ -584,7 +584,7 @@ DEFAULT_CREDENTIALS = {
 }
 
 DEFAULT_PANELS = {
-    "P1": "Entry panel", "P2": "Upload form panel", "P3": "List for data", "P4": "Panel 4", "P5": "Panel 5",
+    "P1": "Entry Panel", "P2": "Upload form Panel", "P3": "Data Panel", "P4": "Panel 4", "P5": "Panel 5",
     "P6": "Panel 6", "P7": "CCE panel", "P8": "Panel 8", "P9": "Panel 9", "P10": "Panel 10",
     "P11": "Panel 11", "P12": "Panel 12", "P13": "Panel 13", "P14": "Panel 14", "P15": "Panel admin"
 }
@@ -741,8 +741,8 @@ def _load_panel_names_cached():
         try:
             with open(PANEL_NAME_FILE, "r", encoding="utf-8") as f: _pn = json.load(f)
             # purane default naam (jo kabhi rename nahi hue) naye default naam se badal do
-            for _pk, _old in (("P1", "Panel 1"), ("P2", "Admission panel"), ("P3", "Panel 3")):
-                if _pn.get(_pk) == _old:
+            for _pk, _olds in (("P1", ("Panel 1", "Entry panel")), ("P2", ("Admission panel", "Upload form panel")), ("P3", ("Panel 3", "List for data"))):
+                if _pn.get(_pk) in _olds:
                     _pn[_pk] = DEFAULT_PANELS[_pk]
             return _pn
         except: return DEFAULT_PANELS.copy()
