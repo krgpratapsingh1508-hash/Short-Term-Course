@@ -3030,6 +3030,9 @@ else:
             _p3_locked = st.session_state["p3_locked"]
             _p3_editing = st.session_state["p3_edit_mode"] and not _p3_locked
 
+            _p3_del_msg = st.session_state.pop("p3_del_msg", None)
+            if _p3_del_msg:
+                st.success(_p3_del_msg)
             _p3_q = st.text_input("🔎 Search (किसी भी कॉलम में)", key="p3_search")
             _p3_view = _p3_df
             if _p3_q.strip():
@@ -3062,6 +3065,28 @@ else:
 
             st.caption(("🔒 Locked — सिर्फ़ देखने के लिए। " if _p3_locked else ("✏️ Edit mode चालू है। " if _p3_editing else "🔓 Unlocked — Edit दबाकर बदलाव करें। "))
                        + f"कुल एंट्रियाँ: {len(_p3_df)} | दिख रही: {len(_p3_view)}")
+
+            with st.expander("🗑️ गलत एंट्री Delete करें"):
+                st.caption("जो एंट्री गलत हो गई हो उसे चुनकर हटाएँ। Delete के बाद वापस नहीं आती — इसलिए पहले Excel डाउनलोड करके backup रख सकते हैं।")
+                if _p3_locked:
+                    st.info("पहले ऊपर 🔓 Unlock करें।")
+                _del_opts = list(_p3_view.index)
+                def _del_label(_i):
+                    _r = _p3_df.loc[_i]
+                    return f"{_r['Form No.']} — {_r['Applicant Name (English)'] or _r['Applicant Name (Hindi)'] or '(बिना नाम)'}" + (f" — {_r['Class Studying']}" if str(_r['Class Studying']).strip() else "")
+                _del_sel = st.multiselect("Delete करने वाली एंट्री चुनें (ऊपर Search से सूची छोटी कर सकते हैं):", _del_opts,
+                                          format_func=_del_label, key="p3_del_sel", disabled=_p3_locked)
+                _del_ok = st.checkbox(f"हाँ, ये {len(_del_sel)} एंट्री हमेशा के लिए हटानी हैं", key="p3_del_ok",
+                                      disabled=_p3_locked or not _del_sel)
+                if st.button("🗑️ चुनी हुई एंट्री Delete करें", type="primary", key="p3_del_btn",
+                             disabled=_p3_locked or not _del_sel or not _del_ok):
+                    _full_now = p1_form_load()
+                    _removed = [_del_label(_i) for _i in _del_sel]
+                    p1_form_save(_full_now.drop(index=[_i for _i in _del_sel if _i in _full_now.index]).reset_index(drop=True))
+                    st.session_state["p3_del_sel"] = []
+                    st.session_state["p3_del_ok"] = False
+                    st.session_state["p3_del_msg"] = f"🗑️ {len(_removed)} एंट्री हटा दी गई: " + "; ".join(_removed)
+                    st.rerun()
 
             with st.expander("🔢 Form No. LAW001 से बनाएँ (Class → नाम के क्रम में)"):
                 st.caption("List पहले Class Studying (छोटे से बड़े) और फिर English नाम (A→Z) के क्रम में जमती है। "
