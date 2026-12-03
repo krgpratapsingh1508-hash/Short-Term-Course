@@ -2962,7 +2962,19 @@ _P5_PAPER_HTML = """
  .frm .lb{white-space:nowrap;margin-right:1.5mm;}
  .frm .vl{flex:1;border-bottom:1px dotted #000;min-height:4.2mm;font-weight:700;padding-left:1mm;overflow:hidden;}
  .p1{display:flex;height:100%;}
- .p1 .lp{width:calc(50% - 3mm);padding-right:3mm;box-sizing:border-box;overflow:hidden;}
+ .p1 .lp{width:calc(50% - 3mm);padding-right:3mm;box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;height:100%;}
+ .lp .bt{margin-top:auto;}
+ .frm .fs{background:#e9e9e9;border-bottom:1px solid #000;margin:-2mm -2.5mm 1.2mm -2.5mm;padding:1.1mm 0;letter-spacing:.3px;text-decoration:none;}
+ .ins{border:1px solid #000;padding:1.5mm 2.5mm;margin:0 0 2.5mm 0;font-size:9pt;line-height:1.3;}
+ .ins .it{font-weight:700;text-align:center;font-size:9pt;margin-bottom:.6mm;text-decoration:underline;}
+ .mk{border:1.5px solid #000;margin:0 0 3mm 0;font-size:9pt;}
+ .mk .mt{background:#e9e9e9;border-bottom:1px solid #000;text-align:center;font-weight:700;padding:1mm 0;}
+ .mk table{width:100%;border-collapse:collapse;}
+ .mk td{font-size:9pt;width:50%;padding:1mm 2mm;vertical-align:top;line-height:1.2;} .mk td+td{border-left:1px solid #000;}
+ .mk .bx{height:11mm;}
+ .sg{display:flex;gap:6mm;margin:0 0 .5mm 0;}
+ .sg>div{flex:1;text-align:center;font-size:8.5pt;line-height:1.25;}
+ .sg .ln{display:block;height:15mm;border-bottom:1px solid #000;margin-bottom:1mm;}
  .p1 .qs{width:calc(50% - 3mm);height:100%;overflow:hidden;columns:auto;column-count:auto;column-width:auto;column-rule:0;border-left:1px solid #888;padding-left:3mm;box-sizing:border-box;margin-left:3mm;}
  .cn{text-align:center;font-weight:700;font-size:12pt;line-height:1.25;margin:1mm 0 2mm 0;}
  .p1 .ph{margin-bottom:2mm;} .p1 .ph .code{margin-top:0;font-size:14pt;} .p1 .ph .ex{font-size:11pt;} .p1 .ph .sub{font-size:13pt;}
@@ -2984,7 +2996,7 @@ function build(stu){
   var src=stu.querySelector('.src'), out=stu.querySelector('.pages');
   out.innerHTML='';
   var fs=parseFloat(stu.getAttribute('data-fs'))||9;
-  var left=src.querySelector('.cn').outerHTML+src.querySelector('.ph').outerHTML+src.querySelector('.frm').outerHTML;
+  var left=[].map.call(src.querySelectorAll('.cn,.ph,.frm,.ins,.bt'),function(n){return n.outerHTML;}).join('');
   var qs=[].slice.call(src.querySelectorAll('.q')), pages=[];
   function mk(first){
     var pg=document.createElement('div'); pg.className='page'+(first?' p1pg':'');
@@ -3053,11 +3065,17 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
                + _fl(("Father's Name / पिता का नाम", fa))
                + _fl(("Subject/Paper / विषय", (subject + (" — " + str(meta.get("paper")) if str(meta.get("paper") or "").strip() else "")) if subject else str(meta.get("paper") or "")))
                + _fl(("Date of Exam / दिनांक", date_txt), ("Roll No.", ""))
-               + _fl(("Marks obtained (in figures)", ""), ("(in words)", ""))
-               + _fl(("Signature of Invigilator", ""))
                + '</div>')
+        _ins_lines = [x.strip() for x in str(meta.get("instr") or "").split("\n") if x.strip()]
+        ins = ('<div class="ins"><div class="it">INSTRUCTIONS / निर्देश</div>' + "".join(f"<div>{k + 1}. {E(x)}</div>" for k, x in enumerate(_ins_lines)) + '</div>') if _ins_lines else ""
+        bt = ('<div class="bt"><div class="mk"><div class="mt">FOR EXAMINER USE / जाँचकर्ता हेतु</div><table>'
+              '<tr><td>Marks Obtained (in figures)<br>प्राप्तांक (अंकों में)<div class="bx"></div></td>'
+              '<td>Marks Obtained (in words)<br>प्राप्तांक (शब्दों में)<div class="bx"></div></td></tr></table></div>'
+              '<div class="sg"><div><span class="ln"></span>Signature of Student<br>विद्यार्थी के हस्ताक्षर</div>'
+              '<div><span class="ln"></span>Signature of Invigilator<br>निरीक्षक के हस्ताक्षर</div>'
+              '<div><span class="ln"></span>Signature of Examiner<br>कॉपी जाँचकर्ता के हस्ताक्षर</div></div></div>')
         papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}">'
-                      f'<div class="src"><div class="cn">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR</div>{hdr}{frm}{"".join(qh)}</div><div class="pages"></div></section>')
+                      f'<div class="src"><div class="cn">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR</div>{hdr}{frm}{ins}{bt}{"".join(qh)}</div><div class="pages"></div></section>')
         key_rows.append([fn, nm, code] + [(str(P5_OPT_LETTERS.index(x) + 1) + " (" + x + ")") if x in P5_OPT_LETTERS else "" for x in key])
     html = (_P5_PAPER_HTML.replace("__PAPERS__", "".join(papers)).replace("__N__", str(len(papers)))
             .replace("__PREV__", str(min(preview_n, len(papers)))))
@@ -4632,6 +4650,7 @@ async function mkpdf(){
                     _n1, _n2 = st.columns([3, 1])
                     _p5_note = _n1.text_input("📌 NOTE", value="Attempt All Questions.", key="p5_note")
                     _p5_mline = _n2.text_input("🧮 Marks line", value=f"{len(_p5_qs)}x1={len(_p5_qs)}", key=f"p5_mline_{len(_p5_qs)}")
+                    _p5_instr = st.text_area("📋 निर्देश / Instructions (optional — हर line अलग; खाली छोड़ेंगे तो box नहीं आएगा)", value="", height=80, key="p5_instr")
                     _p5_shopt = st.checkbox("🔀 Options (A/B/C/D) भी हर student के लिए आपस में बदलें", value=False, key="p5_shopt",
                                             help="बंद रखने पर सिर्फ़ questions ऊपर-नीचे होंगे, options वैसे ही रहेंगे।")
                     _p5_all = st.checkbox("सभी students के papers बनाएँ", value=True, key="p5_all")
@@ -4646,7 +4665,7 @@ async function mkpdf(){
                         _html, _key_df = p5_build_html(_p5_qs, _p5_use, _p5_seed.strip() or "SET1", _p5_shopt, _p5_exam.strip(), _p5_sub.strip(),
                                                        _p5_date.strip(), _p5_time.strip(), _p5_max.strip(), _p5_font,
                                                        meta={"code": _p5_code, "paper": _p5_paper, "min_marks": _p5_min, "qtype": _p5_qtype,
-                                                             "note": _p5_note, "marks_line": _p5_mline})
+                                                             "note": _p5_note, "marks_line": _p5_mline, "instr": _p5_instr})
                         st.markdown(f"**👥 Papers: {len(_p5_use)} | ❓ हर paper में questions: {len(_p5_qs)}**")
                         components.html(_html, height=900, scrolling=True)
                         st.caption("🖨️ Print dialog में Paper = A4, Scale = 100%, One-sided रखें। सारे questions अपने आप कई pages में बँटते हैं और हर page के नीचे Page No. आता है।")
