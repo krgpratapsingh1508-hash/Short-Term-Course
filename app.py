@@ -2953,6 +2953,14 @@ _P5_PAPER_HTML = """
  .ph table{width:100%;border-collapse:collapse;font-size:8.5pt;font-family:"Segoe UI","Noto Sans Devanagari",Arial,sans-serif;}
  .ph td{padding:.7mm 1.2mm;border:1px solid #777;}
  .ph hr{border:0;border-top:1.5px solid #000;margin:2mm 0 0 0;}
+ .frm{break-inside:avoid;border:1.5px solid #000;padding:2mm 2.5mm 1.5mm 2.5mm;margin:0 0 2.5mm 0;font-size:9.5pt;line-height:1.2;}
+ .frm .ft{text-align:center;font-weight:700;font-size:9.5pt;line-height:1.2;}
+ .frm .fs{text-align:center;font-weight:700;text-decoration:underline;font-size:9.5pt;margin:.8mm 0 1mm 0;}
+ .frm .fl{display:flex;align-items:flex-end;margin:1.6mm 0 0 0;}
+ .frm .fl>div{display:flex;align-items:flex-end;flex:1;}
+ .frm .fl>div+div{margin-left:4mm;}
+ .frm .lb{white-space:nowrap;margin-right:1.5mm;}
+ .frm .vl{flex:1;border-bottom:1px dotted #000;min-height:4.2mm;font-weight:700;padding-left:1mm;overflow:hidden;}
  .qs{column-count:2;column-gap:6mm;column-rule:1px solid #888;line-height:1.25;}
  .q{break-inside:avoid;margin:0 0 1.6mm 0;}
  .q b{margin-right:.8mm;}
@@ -2968,11 +2976,11 @@ function build(stu){
   var src=stu.querySelector('.src'), out=stu.querySelector('.pages');
   out.innerHTML='';
   var fs=parseFloat(stu.getAttribute('data-fs'))||9;
-  var hd=src.querySelector('.ph').outerHTML;
+  var hd=src.querySelector('.ph').outerHTML, frm=src.querySelector('.frm').outerHTML;
   var qs=[].slice.call(src.querySelectorAll('.q')), pages=[];
   function mk(first){
     var pg=document.createElement('div'); pg.className='page';
-    pg.innerHTML='<div class="body">'+(first?hd:'')+'<div class="qs" style="font-size:'+fs+'pt"></div></div><div class="pn"></div>';
+    pg.innerHTML='<div class="body">'+(first?hd:'')+'<div class="qs" style="font-size:'+fs+'pt">'+(first?frm:'')+'</div></div><div class="pn"></div>';
     out.appendChild(pg); pages.push(pg); return pg;
   }
   var pg=mk(true);
@@ -3026,12 +3034,21 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
                + (f'<div class="qt">{E(meta.get("qtype"))}</div>' if str(meta.get("qtype") or "").strip() else "")
                + (f'<div class="nt"><span>NOTE:-{E(meta.get("note"))}</span><span>{E(meta.get("marks_line"))}</span></div>'
                   if (str(meta.get("note") or "").strip() or str(meta.get("marks_line") or "").strip()) else "")
-               + f'<table><tr><td>Name: <b>{E(nm)}</b></td><td>Father: <b>{E(fa)}</b></td>'
-                 f'<td>Form No.: <b>{E(fn)}</b></td><td>Set: <b>{code}</b></td></tr>'
-                 f'<tr><td>Date: {E(date_txt)}</td><td colspan="2">&nbsp;</td><td>Sign: </td></tr></table>'
                + '<hr></div>')
+        def _fl(*cells):
+            return '<div class="fl">' + "".join(f'<div><span class="lb">{l}</span><span class="vl">{E(v)}</span></div>' for l, v in cells) + '</div>'
+        frm = ('<div class="frm"><div class="ft">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR</div>'
+               '<div class="fs">STUDENT DETAILS / विद्यार्थी विवरण</div>'
+               + _fl(("Form No. / फॉर्म नं.", fn), ("Set", code))
+               + _fl(("Name / नाम", nm))
+               + _fl(("Father's Name / पिता का नाम", fa))
+               + _fl(("Subject/Paper / विषय", (subject + (" — " + str(meta.get("paper")) if str(meta.get("paper") or "").strip() else "")) if subject else str(meta.get("paper") or "")))
+               + _fl(("Date of Exam / दिनांक", date_txt), ("Roll No.", ""))
+               + _fl(("Marks obtained (in figures)", ""), ("(in words)", ""))
+               + _fl(("Signature of Invigilator", ""))
+               + '</div>')
         papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}">'
-                      f'<div class="src">{hdr}{"".join(qh)}</div><div class="pages"></div></section>')
+                      f'<div class="src">{hdr}{frm}{"".join(qh)}</div><div class="pages"></div></section>')
         key_rows.append([fn, nm, code] + [(str(P5_OPT_LETTERS.index(x) + 1) + " (" + x + ")") if x in P5_OPT_LETTERS else "" for x in key])
     html = (_P5_PAPER_HTML.replace("__PAPERS__", "".join(papers)).replace("__N__", str(len(papers)))
             .replace("__PREV__", str(min(preview_n, len(papers)))))
