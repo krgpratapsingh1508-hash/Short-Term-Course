@@ -2708,9 +2708,8 @@ async function mkpdf(){
 P5_QUESTIONS_FILE = "p5_questions.json"
 P5_OPT_LETTERS = ["A", "B", "C", "D", "E"]
 _P5_HI = {"क": "A", "ख": "B", "ग": "C", "घ": "D"}
-_P5_OPT_SPLIT = re.compile(r"(?:(?<=\s)|^)\(?([A-Ea-eकखगघ])[\)\.]\s+")
-
-
+_P5_OPT_SPLIT = re.compile(r"(?:(?<=\s)|^)[\(\[]?([A-Ea-eकखगघ])[\)\]\.:][ \t]*")      # A) (A) A. a) क) (क) A:
+_P5_OPT_SPLIT_NUM = re.compile(r"(?:(?<=\s)|^)[\(\[]?([1-5])[\)\]\.:][ \t]*")           # 1) (1) 1. 1:
 def _p5_letter(x):
     x = str(x).strip()
     _m = re.match(r"^(?:(?:ans(?:wer)?|उत्तर|सही\s*उत्तर)(?:\s*[/|]\s*(?:ans(?:wer)?|उत्तर))?\s*[:\-=\.]?\s*)?\(?([A-Ea-eकखगघ1-4])\)?\.?$", x, re.I)
@@ -2718,7 +2717,7 @@ def _p5_letter(x):
         x = _m.group(1)
     if x in _P5_HI:
         return _P5_HI[x]
-    if x in ("1", "2", "3", "4"):
+    if x in ("1", "2", "3", "4", "5"):
         return P5_OPT_LETTERS[int(x) - 1]
     return x.upper()
 
@@ -2737,10 +2736,9 @@ def p5_questions_save(qs):
         json.dump(qs, f, ensure_ascii=False, indent=1)
 
 
-def _p5_split_options(text):
-    """'question A) x B) y C) z D) w' -> (question, [x, y, z, w]). Letters ek-ek karke A,B,C,D order me hi maane jaate hain."""
+def _p5_split_with(rx, text):
     exp, parts = 0, []
-    for m in _P5_OPT_SPLIT.finditer(text):
+    for m in rx.finditer(text):
         if exp < len(P5_OPT_LETTERS) and _p5_letter(m.group(1)) == P5_OPT_LETTERS[exp]:
             parts.append(m)
             exp += 1
@@ -2754,6 +2752,17 @@ def _p5_split_options(text):
     return q, opts
 
 
+def _p5_split_options(text):
+    """'question A) x B) y C) z D) w' -> (question, [x, y, z, w]). Options A/B/C/D, (A), A., क/ख/ग/घ, ya 1/2/3/4 (1), 1. — sab chalte hain.
+    Pehle letter-wale options dekhta hai, na mile to number-wale (1,2,3,4)."""
+    q, opts = _p5_split_with(_P5_OPT_SPLIT, text)
+    if len(opts) < 2:
+        q2, opts2 = _p5_split_with(_P5_OPT_SPLIT_NUM, text)
+        if len(opts2) >= 2:
+            return q2, opts2
+    return q, opts
+
+
 _P5_NUM_RE = re.compile(r"^\s*(?:Q\.?\s*)?\d{1,3}\s*[\.\)\-:]\s+", re.I)
 _P5_ANS_RE = re.compile(r"^\s*(?:ans(?:wer)?|उत्तर|सही\s*उत्तर)(?:\s*[/|]\s*(?:ans(?:wer)?|उत्तर))?\s*(?:[:\-=\.]\s*\(?([A-Ea-eकखगघ1-4])|\(([A-Ea-eकखगघ1-4])\))(?![A-Za-z0-9\u0900-\u097F]).*$", re.I)
 
@@ -2762,17 +2771,30 @@ _P5_PAGE_RE = re.compile(r"^\s*[-–—\[\(]*\s*(?:page|pg|p|पृष्ठ|प
 
 
 def p5_parse_text(txt):
-    """Paste kiya text -> [{'q','opts','ans'}]. Format: '1. Question' + neeche A) B) C) D) (alag line ya ek hi line me),
-    optional 'Ans: B'. Numbering na ho to blank line se alag questions maane jaate hain."""
+    """Paste kiya text -> [{'q','opts','ans'}]. Format: '1. Question' + neeche options (A) B) C) D) ya 1) 2) 3) 4) — alag line ya ek hi line me),
+    optional 'Ans: B' / 'उत्तर/Answer: B'. Numbering na ho to blank line se alag questions maane jaate hain."""
     lines = [l for l in str(txt or "").replace("\r", "").split("\n") if not _P5_PAGE_RE.match(l)]
     has_num = sum(1 for l in lines if _P5_NUM_RE.match(l)) >= 2
     blocks, cur = [], []
+    qn, k = 0, 0
     for l in lines:
         if has_num:
-            if _P5_NUM_RE.match(l):
-                if cur:
-                    blocks.append(cur)
-                cur = [l]
+            m = _P5_NUM_RE.match(l)
+            if m:
+                n = int(re.search(r"\d+", m.group(0)).group(0))
+                if not cur:
+                    is_q = True
+                else:
+                    has_let = len(_p5_split_with(_P5_OPT_SPLIT, "\n".join(cur))[1]) >= 2
+                    opt_c = (not has_let) and n == k + 1 and k < 4 and (n != qn + 1 or k >= 1)
+                    is_q = not opt_c
+                if is_q:
+                    if cur:
+                        blocks.append(cur)
+                    cur, qn, k = [l], n, 0
+                else:
+                    cur.append(l)
+                    k += 1
             elif l.strip() and cur:
                 cur.append(l)
         else:
@@ -2784,16 +2806,12 @@ def p5_parse_text(txt):
     if cur:
         blocks.append(cur)
     out = []
-    _pg_re = re.compile(r"^\s*[-–—]*\s*(?:(?:page|pg|पृष्ठ|पेज)\.?\s*(?:no\.?)?\s*)?\d{1,3}(?:\s*(?:of|/)\s*\d{1,3})?\s*[-–—]*\s*$", re.I)
     for b in blocks:
-        ans, body, after_ans = "", [], False
+        ans, body = "", []
         for l in b:
             m = _P5_ANS_RE.match(l)
             if m:
                 ans = _p5_letter(m.group(1) or m.group(2))
-                after_ans = True
-            elif _pg_re.match(l) and (after_ans or re.search(r"page|pg|पृष्ठ|पेज|[-–—]", l, re.I)):
-                continue
             else:
                 body.append(l.strip())
         text = "\n".join(body)
@@ -4492,6 +4510,10 @@ async function mkpdf(){
                         st.session_state.pop("p5_pending", None)
                         st.rerun()
                 elif _p5_qs:
+                    _p5_noopt = [i + 1 for i, q in enumerate(_p5_qs) if len(q.get("opts", [])) < 2]
+                    if _p5_noopt:
+                        st.error("⚠️ इन questions में options नहीं मिले, इसलिए paper में options नहीं आएँगे (Question No.): " + ", ".join(map(str, _p5_noopt[:60]))
+                                 + (" ..." if len(_p5_noopt) > 60 else "") + " — इन्हें Delete करके options के साथ दोबारा paste करें।")
                     with st.expander(f"👁️ Save किए हुए {len(_p5_qs)} questions देखें / Delete करें", expanded=True):
                         st.caption("🔴 जिस question को Delete करना है, उसे नीचे टेबल में क्लिक करके सिलेक्ट करें (बाईं ओर चेकबॉक्स; ऊपर हेडर के चेकबॉक्स से सभी चुनें), फिर **🗑️ Delete Selected Rows** दबाएँ।")
                         _sv = st.session_state.setdefault("p5_sel_ver", 0)
