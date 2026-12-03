@@ -4563,8 +4563,11 @@ async function mkpdf(){
         # ----------------------------------------------------------------------
         elif current_panel_id == "P6":
             p3s_css()
-            _p6_badge = ('<span class="p3-badge edit">✏️ Data Entry ON</span>' if st.session_state.get("p6_entry_mode", True)
-                         else '<span class="p3-badge lock">👁️ Data Entry OFF</span>')
+            st.session_state.setdefault("p6_locked", True)
+            _p6_locked = st.session_state["p6_locked"]
+            _p6_badge = ('<span class="p3-badge lock">🔒 Locked</span>' if _p6_locked else
+                         ('<span class="p3-badge edit">✏️ Data Entry ON</span>' if st.session_state.get("p6_entry_mode", True)
+                          else '<span class="p3-badge unlock">🔓 Unlocked</span>'))
             p3s_hero("🧮", get_panel_title('P6'),
                      f"Marks ({P6_TOTAL_MARKS} में से) की entry: ✏️ हाथ से भरें या 📤 photo से अपने आप भरवाएँ → 💾 Save to Database। "
                      "Search करें, सारे column यहीं दिखते रहेंगे; P7 में सिर्फ़ Grade जाएगा।", _p6_badge)
@@ -4592,28 +4595,41 @@ async function mkpdf(){
 
             # ---- buttons (Data Entry Mode | Blank List | Save to Database | Upload Image) ----
             with _p6_top:
-                _b1, _b2, _b3, _b4 = st.columns(4)
-                _mode_on = st.session_state["p6_entry_mode"]
-                if _b1.button("✏️ Data Entry Mode: ON" if _mode_on else "👁️ Data Entry Mode: OFF", key="p6_btn_mode", use_container_width=True):
-                    st.session_state["p6_entry_mode"] = not _mode_on
-                    st.rerun()
-                if _b2.button("📄 Blank List", key="p6_btn_blank", use_container_width=True,
-                              help="सारे marks खाली करके Blank / Sign List बनाता है (Database के Save marks नहीं हटते)।"):
-                    _all = p67_students()["Form No."].tolist()
-                    if not _all:
-                        st.session_state["p6_msg_err"] = (f"P8 Master Database में {st.session_state.get('p67_master_rows', 0)} rows हैं पर कोई student list नहीं बनी "
-                                                          f"(ID / Application Number खाली या दोहराया हुआ: {st.session_state.get('p67_skipped', 0)} rows)।")
-                    else:
-                        p6_draft_save({fn: "" for fn in _all})
-                        st.session_state["p6_ver"] += 1
-                        st.session_state["p6_msg"] = f"📄 {len(_all)} students की Blank List बन गई (Database के Save marks वैसे ही हैं — नए marks भरकर Save करें)।"
-                    st.rerun()
-                _save_clicked = _b3.button("💾 Save to Database", key="p6_btn_save", type="primary", use_container_width=True,
-                                           disabled=not _p6_draft)
-                if _b4.button("📤 Upload Image", key="p6_btn_upload", use_container_width=True, disabled=not _p6_draft,
-                              help="Marks list की photo — नंबर अपने आप भर जाएँगे।"):
-                    st.session_state["p6_show_upload"] = not st.session_state["p6_show_upload"]
-                    st.rerun()
+                _save_clicked = False
+                _lk1, _lk_sp = st.columns([1, 3])
+                with _lk1:
+                    if st.button("🔓 Unlock करें" if _p6_locked else "🔒 Lock करें", key="p6_lock_btn", use_container_width=True,
+                         type="primary" if _p6_locked else "secondary",
+                         help="Lock होने पर list सिर्फ़ देखी जा सकती है — marks बदलना, Blank List, Save और Upload बंद रहते हैं।"):
+                        st.session_state["p6_locked"] = not _p6_locked
+                        st.rerun()
+                if _p6_locked:
+                    st.markdown('<div class="p3-hint">🔒 अभी list सिर्फ़ देखने के लिए है। Marks भरने / बदलने के लिए <b>🔓 Unlock करें</b> दबाएँ।</div>', unsafe_allow_html=True)
+                else:
+                    st.markdown('<div class="p3-hint">🔓 Unlocked — marks भरें / बदलें और <b>💾 Save to Database</b> दबाएँ। काम होने पर <b>🔒 Lock करें</b>।</div>', unsafe_allow_html=True)
+                if not _p6_locked:
+                    _b1, _b2, _b3, _b4 = st.columns(4)
+                    _mode_on = st.session_state["p6_entry_mode"]
+                    if _b1.button("✏️ Data Entry Mode: ON" if _mode_on else "👁️ Data Entry Mode: OFF", key="p6_btn_mode", use_container_width=True):
+                        st.session_state["p6_entry_mode"] = not _mode_on
+                        st.rerun()
+                    if _b2.button("📄 Blank List", key="p6_btn_blank", use_container_width=True,
+                                  help="सारे marks खाली करके Blank / Sign List बनाता है (Database के Save marks नहीं हटते)।"):
+                        _all = p67_students()["Form No."].tolist()
+                        if not _all:
+                            st.session_state["p6_msg_err"] = (f"P8 Master Database में {st.session_state.get('p67_master_rows', 0)} rows हैं पर कोई student list नहीं बनी "
+                                                              f"(ID / Application Number खाली या दोहराया हुआ: {st.session_state.get('p67_skipped', 0)} rows)।")
+                        else:
+                            p6_draft_save({fn: "" for fn in _all})
+                            st.session_state["p6_ver"] += 1
+                            st.session_state["p6_msg"] = f"📄 {len(_all)} students की Blank List बन गई (Database के Save marks वैसे ही हैं — नए marks भरकर Save करें)।"
+                        st.rerun()
+                    _save_clicked = _b3.button("💾 Save to Database", key="p6_btn_save", type="primary", use_container_width=True,
+                                               disabled=not _p6_draft)
+                    if _b4.button("📤 Upload Image", key="p6_btn_upload", use_container_width=True, disabled=not _p6_draft,
+                                  help="Marks list की photo — नंबर अपने आप भर जाएँगे।"):
+                        st.session_state["p6_show_upload"] = not st.session_state["p6_show_upload"]
+                        st.rerun()
                 _p6_sign = st.session_state.get("p6_sign", False)
                 if st.button("❌ Sign Column हटाएँ" if _p6_sign else "✍️ Sign Column जोड़ें", key="p6_btn_sign"):
                     st.session_state["p6_sign"] = not _p6_sign
@@ -4625,7 +4641,7 @@ async function mkpdf(){
                     st.warning(f"⚠️ Master में {st.session_state['p67_skipped']} rows बिना ID / दोहरे ID की हैं — वे list में नहीं आईं।")
 
             # ---- photo se marks ----
-            if st.session_state["p6_show_upload"] and _p6_draft:
+            if st.session_state["p6_show_upload"] and _p6_draft and not _p6_locked:
                 with _p6_body:
                     _imgs = st.file_uploader("📤 Marks list की photo (JPG / PNG) — नंबर अपने आप भर जाएँगे", type=["jpg", "jpeg", "png", "webp"],
                                              accept_multiple_files=True, key=f"p6_img_{st.session_state['p6_ver']}")
@@ -4666,7 +4682,7 @@ async function mkpdf(){
                     if st.session_state.get("p6_sign", False):
                         _p6df["Signature"] = ""
                     p3s_sec("📋 Marks की सूची")
-                    if st.session_state["p6_entry_mode"]:
+                    if st.session_state["p6_entry_mode"] and not _p6_locked:
                         # 🔎 P3 jaisa कॉलम-वार सर्च — filter me sirf match hui rows editor me aati hain, baaki rows ke marks vaise hi rehte hain
                         _p6v, _p6act, _p6sig = p3s_colsearch(_p6df, "p6")
                         if _p6v.empty:
@@ -4702,6 +4718,7 @@ async function mkpdf(){
                 _m.update(_to_save)
                 p6_marks_save(_m)
                 p6_draft_save({})                 # draft saaf -> agli baar P6 Save hue marks ke saath hi dikhega
+                st.session_state["p6_locked"] = True      # Save ke baad list wapas Lock (P3 jaisa)
                 st.session_state["p6_ver"] += 1
                 st.session_state["p6_ocr_done"] = set()
                 st.session_state["p6_show_upload"] = False
@@ -4789,43 +4806,50 @@ async function mkpdf(){
             p3s_css()
             _p5_qs = p5_questions_load()
             _p5_stu = p67_students()
-            _p5_title = str(get_panel_title('P5')).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
             _p5_nans = sum(1 for _q in _p5_qs if _q.get("ans"))
-            st.markdown(
-                f'<div class="p5-hero"><div><div class="t">📝 {_p5_title}</div>'
-                f'<div class="s">Objective questions डालें → हर student को उसके Set (A–H) के हिसाब से अलग क्रम में प्रश्न मिलते हैं, ताकि नकल न हो। '
-                f'साफ़-सुथरा A4 paper, पढ़ने में आसान questions और हर page पर Set व Page No.</div></div>'
-                f'<span class="tag">A4 • Portrait / Landscape</span></div>'
-                f'<div class="p5-stats">'
-                f'<div class="p5-stat"><div class="v">{len(_p5_qs)}</div><div class="l">📚 Saved Questions</div></div>'
-                f'<div class="p5-stat"><div class="v">{len(_p5_stu)}</div><div class="l">👥 Students (P8 Master)</div></div>'
-                f'<div class="p5-stat"><div class="v">{len(P5_SETS)}</div><div class="l">🅰️ Sets (A से H)</div></div>'
-                f'<div class="p5-stat"><div class="v">{_p5_nans}</div><div class="l">🔑 Answers के साथ Questions</div></div>'
-                f'</div>', unsafe_allow_html=True)
+            st.session_state.setdefault("p5_locked", bool(_p5_qs))   # list ho to Lock se shuru (P3 jaisa), khali ho to Unlock
+            _p5_locked = st.session_state["p5_locked"]
+            _p5_badge = '<span class="p3-badge lock">🔒 Locked</span>' if _p5_locked else '<span class="p3-badge unlock">🔓 Unlocked</span>'
+            p3s_hero("📝", get_panel_title('P5'),
+                     "Objective questions डालें → हर student को उसके Set (A–H) के हिसाब से अलग क्रम में प्रश्न मिलते हैं, ताकि नकल न हो। A4 paper, हर page पर Set व Page No.", _p5_badge)
+            p3s_stats([(len(_p5_qs), "📚 Saved Questions"), (len(_p5_stu), "👥 Students (P8 Master)"),
+                     (len(P5_SETS), "🅰️ Sets (A से H)"), (_p5_nans, "🔑 Answers के साथ Questions")])
+            _p5_lk, _p5_lk_sp = st.columns([1, 3])
+            with _p5_lk:
+                if st.button("🔓 Unlock करें" if _p5_locked else "🔒 Lock करें", key="p5_lock_btn", use_container_width=True,
+                     type="primary" if _p5_locked else "secondary",
+                     help="Lock होने पर questions की list सिर्फ़ देखी जा सकती है — Delete और नए questions डालना बंद रहता है।"):
+                    st.session_state["p5_locked"] = not _p5_locked
+                    st.rerun()
+            if _p5_locked:
+                st.markdown('<div class="p3-hint">🔒 अभी list सिर्फ़ देखने के लिए है। Questions जोड़ने या Delete करने के लिए <b>🔓 Unlock करें</b> दबाएँ।</div>', unsafe_allow_html=True)
+            else:
+                st.markdown('<div class="p3-hint">🔓 Unlocked — Questions जोड़ें, या row सिलेक्ट करके Delete करें। काम होने पर <b>🔒 Lock करें</b>।</div>', unsafe_allow_html=True)
             _p5_t1, _p5_t2 = st.tabs(["① Questions डालें", "② Papers बनाएँ / Print"])
 
             with _p5_t1:
                 if st.session_state.get("p5_del_msg"):
                     st.success(st.session_state.pop("p5_del_msg"))
-                st.markdown('<div class="p5-sec"><span>✍️</span> Questions जोड़ें</div>', unsafe_allow_html=True)
-                _p5_mode = st.radio("Questions कैसे डालेंगे?", ["✍️ Text paste करें", "📤 Excel / CSV upload करें"], horizontal=True, key="p5_mode")
                 _p5_new = None
-                if _p5_mode.startswith("✍️"):
-                    st.caption("Format: `1. प्रश्न` फिर नीचे `A) ...  B) ...  C) ...  D) ...` (अलग-अलग line में या एक ही line में)। सही उत्तर देना हो तो `Ans: B` लिखें (Answer Key के लिए, optional)।")
-                    _p5_txt = st.text_area("Questions यहाँ paste करें", height=320, key="p5_text",
-                                           placeholder="1. भारत की राजधानी क्या है?\nWhat is the capital of India?\nA) मुंबई\nB) दिल्ली (Delhi)\nC) कोलकाता\nD) चेन्नई\nAns: B\n\n2. ...")
-                    if st.button("🔍 Questions पढ़ें", key="p5_parse_btn", type="primary"):
-                        _p5_new = p5_parse_text(_p5_txt)
-                else:
-                    st.caption("Excel में: **Column 1 = Question, Column 2 से 5 = Options, Column 6 = Answer (A/B/C/D या 1-4; सिर्फ़ teacher के लिए, paper में नहीं छपेगा)**। Header row हो या न हो, दोनों चलेगा।")
-                    _p5_up = st.file_uploader("Excel / CSV", type=["xlsx", "xls", "csv"], key="p5_upload")
-                    if _p5_up is not None and st.button("🔍 File पढ़ें", key="p5_file_btn", type="primary"):
-                        try:
-                            _p5_df = pd.read_csv(_p5_up, dtype=str, encoding="utf-8-sig", header=None).fillna("") if _p5_up.name.lower().endswith(".csv") \
-                                else pd.read_excel(_p5_up, dtype=str, header=None).fillna("")
-                            _p5_new = p5_parse_table(_p5_df)
-                        except Exception as _e:
-                            st.error(f"File पढ़ी नहीं गई: {_e}")
+                if not _p5_locked:
+                    p3s_sec("✍️ Questions जोड़ें")
+                    _p5_mode = st.radio("Questions कैसे डालेंगे?", ["✍️ Text paste करें", "📤 Excel / CSV upload करें"], horizontal=True, key="p5_mode")
+                    if _p5_mode.startswith("✍️"):
+                        st.caption("Format: `1. प्रश्न` फिर नीचे `A) ...  B) ...  C) ...  D) ...` (अलग-अलग line में या एक ही line में)। सही उत्तर देना हो तो `Ans: B` लिखें (Answer Key के लिए, optional)।")
+                        _p5_txt = st.text_area("Questions यहाँ paste करें", height=320, key="p5_text",
+                                               placeholder="1. भारत की राजधानी क्या है?\nWhat is the capital of India?\nA) मुंबई\nB) दिल्ली (Delhi)\nC) कोलकाता\nD) चेन्नई\nAns: B\n\n2. ...")
+                        if st.button("🔍 Questions पढ़ें", key="p5_parse_btn", type="primary"):
+                            _p5_new = p5_parse_text(_p5_txt)
+                    else:
+                        st.caption("Excel में: **Column 1 = Question, Column 2 से 5 = Options, Column 6 = Answer (A/B/C/D या 1-4; सिर्फ़ teacher के लिए, paper में नहीं छपेगा)**। Header row हो या न हो, दोनों चलेगा।")
+                        _p5_up = st.file_uploader("Excel / CSV", type=["xlsx", "xls", "csv"], key="p5_upload")
+                        if _p5_up is not None and st.button("🔍 File पढ़ें", key="p5_file_btn", type="primary"):
+                            try:
+                                _p5_df = pd.read_csv(_p5_up, dtype=str, encoding="utf-8-sig", header=None).fillna("") if _p5_up.name.lower().endswith(".csv") \
+                                    else pd.read_excel(_p5_up, dtype=str, header=None).fillna("")
+                                _p5_new = p5_parse_table(_p5_df)
+                            except Exception as _e:
+                                st.error(f"File पढ़ी नहीं गई: {_e}")
                 if _p5_new is not None:
                     st.session_state["p5_pending"] = _p5_new
                 _pend = st.session_state.get("p5_pending")
@@ -4837,38 +4861,47 @@ async function mkpdf(){
                         st.warning(f"⚠️ आपने 100 questions बताए थे, यहाँ {len(_pend)} मिले — एक बार नीचे list जाँच लें।")
                     if _no_opt:
                         st.warning("⚠️ इन question numbers में 2 से कम options पहचाने गए: " + ", ".join(map(str, _no_opt[:30])))
-                    st.caption("🔴 जो question हटाना है उसे नीचे टेबल में सिलेक्ट करें (बाईं ओर चेकबॉक्स; हेडर के चेकबॉक्स से सभी), फिर **🗑️ Delete Selected Rows** दबाएँ।")
-                    _pv = st.session_state.setdefault("p5_pend_ver", 0)
-                    _pdf, _pact, _psig = p3s_colsearch(p5_qs_df(_pend), "p5pend")
-                    if _pdf.empty:
-                        st.info("🔎 कोई question मैच नहीं हुआ।")
-                    _pev = st.dataframe(_pdf, hide_index=True, use_container_width=True,
-                                        on_select="rerun", selection_mode="multi-row", key=f"p5_pend_sel_{_pv}_{_psig}")
-                    # सर्च लगा हो तब भी सिलेक्ट की गई row का असली question No. ("No." कॉलम) से सही position मिलती है
-                    _ppos = [int(_pdf.iloc[i]["No."]) - 1 for i in (list(_pev.selection.rows) if _pev and _pev.selection else [])
-                             if i < len(_pdf) and int(_pdf.iloc[i]["No."]) - 1 < len(_pend)]
-                    _pc1, _pc2 = st.columns([3, 1])
-                    if _ppos:
-                        _pc1.warning(f"⚠️ कुल {len(_ppos)} question सिलेक्ट हैं — Delete दबाने पर ये Preview से हट जाएँगे।")
-                    if _pc2.button("🗑️ Delete Selected Rows", type="primary", use_container_width=True, disabled=not _ppos, key="p5_pend_del_btn"):
-                        st.session_state["p5_pending"] = [q for i, q in enumerate(_pend) if i not in set(_ppos)]
-                        st.session_state["p5_pend_ver"] = _pv + 1
-                        st.rerun()
-                    _s1, _s2 = st.columns(2)
-                    if _s1.button("💾 ये Questions Save करें", key="p5_save_btn", type="primary", use_container_width=True):
-                        p5_questions_save(_pend)
-                        st.session_state.pop("p5_pending", None)
-                        st.success(f"🎉 {len(_pend)} questions Save हो गए — अब ② Papers बनाएँ में जाएँ।")
-                        st.rerun()
-                    if _s2.button("🗑️ Preview हटाएँ", key="p5_clear_pending", use_container_width=True):
-                        st.session_state.pop("p5_pending", None)
-                        st.rerun()
+                    if _p5_locked:
+                        st.caption("🔒 Locked — Preview सिर्फ़ देखने के लिए है। Delete / Save के लिए 🔓 Unlock करें।")
+                        render_inline_filter_table(p5_qs_df(_pend), height=420)
+                    else:
+                        st.caption("🔴 जो question हटाना है उसे नीचे टेबल में सिलेक्ट करें (बाईं ओर चेकबॉक्स; हेडर के चेकबॉक्स से सभी), फिर **🗑️ Delete Selected Rows** दबाएँ।")
+                        _pv = st.session_state.setdefault("p5_pend_ver", 0)
+                        _pdf, _pact, _psig = p3s_colsearch(p5_qs_df(_pend), "p5pend")
+                        if _pdf.empty:
+                            st.info("🔎 कोई question मैच नहीं हुआ।")
+                        _pev = st.dataframe(_pdf, hide_index=True, use_container_width=True,
+                                            on_select="rerun", selection_mode="multi-row", key=f"p5_pend_sel_{_pv}_{_psig}")
+                        # सर्च लगा हो तब भी सिलेक्ट की गई row का असली question No. ("No." कॉलम) से सही position मिलती है
+                        _ppos = [int(_pdf.iloc[i]["No."]) - 1 for i in (list(_pev.selection.rows) if _pev and _pev.selection else [])
+                                 if i < len(_pdf) and int(_pdf.iloc[i]["No."]) - 1 < len(_pend)]
+                        _pc1, _pc2 = st.columns([3, 1])
+                        if _ppos:
+                            _pc1.warning(f"⚠️ कुल {len(_ppos)} question सिलेक्ट हैं — Delete दबाने पर ये Preview से हट जाएँगे।")
+                        if _pc2.button("🗑️ Delete Selected Rows", type="primary", use_container_width=True, disabled=not _ppos, key="p5_pend_del_btn"):
+                            st.session_state["p5_pending"] = [q for i, q in enumerate(_pend) if i not in set(_ppos)]
+                            st.session_state["p5_pend_ver"] = _pv + 1
+                            st.rerun()
+                        _s1, _s2 = st.columns(2)
+                        if _s1.button("💾 ये Questions Save करें", key="p5_save_btn", type="primary", use_container_width=True):
+                            p5_questions_save(_pend)
+                            st.session_state.pop("p5_pending", None)
+                            st.session_state["p5_locked"] = True      # Save ke baad list wapas Lock
+                            st.success(f"🎉 {len(_pend)} questions Save हो गए — अब ② Papers बनाएँ में जाएँ।")
+                            st.rerun()
+                        if _s2.button("🗑️ Preview हटाएँ", key="p5_clear_pending", use_container_width=True):
+                            st.session_state.pop("p5_pending", None)
+                            st.rerun()
                 elif _p5_qs:
                     _p5_noopt = [i + 1 for i, q in enumerate(_p5_qs) if len(q.get("opts", [])) < 2]
                     if _p5_noopt:
                         st.error("⚠️ इन questions में options नहीं मिले, इसलिए paper में options नहीं आएँगे (Question No.): " + ", ".join(map(str, _p5_noopt[:60]))
                                  + (" ..." if len(_p5_noopt) > 60 else "") + " — इन्हें Delete करके options के साथ दोबारा paste करें।")
-                    with st.expander(f"👁️ Save किए हुए {len(_p5_qs)} questions देखें / Delete करें", expanded=True):
+                    p3s_sec(f"📋 Save किए हुए {len(_p5_qs)} Questions की सूची")
+                    if _p5_locked:
+                        st.caption("🔒 Locked — हर कॉलम के नीचे के बॉक्स में टाइप करके सर्च करें, हेडर पर क्लिक करके Sort करें। Delete के लिए 🔓 Unlock करें।")
+                        render_inline_filter_table(p5_qs_df(_p5_qs), height=520)
+                    else:
                         st.caption("🔴 जिस question को Delete करना है, उसे नीचे टेबल में क्लिक करके सिलेक्ट करें (बाईं ओर चेकबॉक्स; ऊपर हेडर के चेकबॉक्स से सभी चुनें), फिर **🗑️ Delete Selected Rows** दबाएँ।")
                         _sv = st.session_state.setdefault("p5_sel_ver", 0)
                         _sdf, _sact, _ssig = p3s_colsearch(p5_qs_df(_p5_qs), "p5saved")
