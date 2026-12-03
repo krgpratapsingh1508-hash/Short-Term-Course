@@ -2935,18 +2935,16 @@ def p5_student_paper(qs, set_letter, seed, shuffle_opts=False):
 _P5_PAPER_HTML = """
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
 <style>
- @page{size:A4 landscape;margin:7mm;}
+ @page{size:A4 portrait;margin:7mm;}
  body{margin:0;font-family:"Times New Roman","Noto Sans Devanagari",serif;background:#e8ecf2;}
  .bar{position:sticky;top:0;z-index:5;background:#e8ecf2;padding:6px 8px;display:flex;gap:12px;align-items:center;font-family:"Segoe UI",Arial,sans-serif;}
  .bar button{height:40px;padding:0 22px;border:0;border-radius:10px;color:#fff;font-size:15px;font-weight:700;cursor:pointer;background:linear-gradient(135deg,#2F6FDB,#1B4A9C);font-family:inherit;}
  .bar span{font-size:12.5px;color:#444;}
  .src{display:none;}
  .np{display:none;} .showall .np{display:block;}
- .page{position:relative;width:283mm;height:195mm;margin:8px auto;background:#fff;color:#000;box-sizing:border-box;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.25);page-break-after:always;break-after:page;}
+ .page{position:relative;width:196mm;height:283mm;margin:8px auto;background:#fff;color:#000;box-sizing:border-box;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.25);page-break-after:always;break-after:page;}
  .page .body{height:calc(100% - 10mm);overflow:hidden;}
- .page .pn{position:absolute;left:0;right:0;bottom:2mm;display:flex;font-size:10pt;font-weight:700;}
- .page .pn span{flex:1;text-align:center;}
- .cp.p1pg .pn span:first-child{flex:0 0 38%;}
+ .page .pn{position:absolute;left:0;right:0;bottom:2mm;text-align:center;font-size:10pt;font-weight:700;}
  .ph{margin-bottom:2.5mm;}
  .ph .code{text-align:center;font-size:15pt;font-weight:700;margin-top:3mm;}
  .ph .ex{text-align:center;font-size:12pt;margin:1mm 0 2mm 0;}
@@ -2966,10 +2964,8 @@ _P5_PAPER_HTML = """
  .frm .fl>div+div{margin-left:4mm;}
  .frm .lb{white-space:nowrap;margin-right:1.5mm;}
  .frm .vl{flex:1;border-bottom:1px dotted #000;min-height:4.2mm;font-weight:700;padding-left:1mm;overflow:hidden;}
- .p1{display:flex;height:100%;}
- .p1 .lp{width:calc(50% - 3mm);padding-right:3mm;box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;height:100%;}
- .lp .bt{flex:none;}
- .lp .qsl{flex:1;min-height:0;overflow:hidden;line-height:1.25;margin:1mm 0 0 0;}
+ .p1{display:block;height:100%;}
+ .p1 .top{width:100%;}
  .bt .sg{gap:6mm;margin:0 0 1.5mm 0;} .bt .sg .ln{height:9mm;}
  .mk{margin:0 0 2mm 0;}
  .frm .fs{background:#e9e9e9;border-bottom:1px solid #000;margin:-2mm -2.5mm 1.2mm -2.5mm;padding:1.1mm 0;letter-spacing:.3px;text-decoration:none;}
@@ -2983,9 +2979,7 @@ _P5_PAPER_HTML = """
  .sg{display:flex;gap:6mm;margin:0 0 .5mm 0;}
  .sg>div{flex:1;text-align:center;font-size:8.5pt;line-height:1.25;}
  .sg .ln{display:block;height:15mm;border-bottom:1px solid #000;margin-bottom:1mm;}
- .p1 .qs{width:calc(50% - 3mm);height:100%;overflow:hidden;column-count:1;column-fill:auto;column-rule:0;border-left:1px solid #888;padding-left:3mm;box-sizing:border-box;margin-left:3mm;}
- .cp .p1 .lp{width:38%;}
- .cp .p1 .qs{width:calc(62% - 6mm);column-count:2;column-gap:4mm;column-rule:1px solid #bbb;}
+ .p1 .qs{width:100%;overflow:hidden;column-fill:auto;box-sizing:border-box;}
  .cn{text-align:center;font-weight:700;font-size:12pt;line-height:1.25;margin:1mm 0 2mm 0;}
  .p1 .ph{margin-bottom:1.5mm;} .p1 .cn{font-size:11.5pt;margin:0 0 1.5mm 0;}
  .frm .fl .st{font-size:11pt;}
@@ -2993,7 +2987,7 @@ _P5_PAPER_HTML = """
  .sg2>div{width:44%;text-align:center;font-size:8.5pt;line-height:1.2;}
  .sg2 .ln{display:block;height:9mm;border-bottom:1px solid #000;margin-bottom:.8mm;}
  .qs{column-count:2;column-gap:6mm;column-rule:1px solid #888;line-height:1.25;height:100%;column-fill:auto;}
- .cp .qs{column-count:4;column-gap:4mm;column-rule:1px solid #bbb;line-height:1.12;}
+ .cp .qs{column-count:3;column-gap:4mm;column-rule:1px solid #bbb;line-height:1.12;}
  .cp .q{margin:0 0 .9mm 0;}
  .cp .o{margin-top:.2mm;}
  .page.over{outline:3px solid #d33;outline-offset:-3px;}
@@ -3012,39 +3006,28 @@ function build(stu,fs){
   out.innerHTML='';
   var cp=stu.getAttribute('data-compact')==='1';
   var left=[].map.call(src.querySelectorAll('.cn,.frm,.bt,.ins,.ph'),function(n){return n.outerHTML;}).join('');
-  var qs=[].slice.call(src.querySelectorAll('.q')), pages=[], leftFull=false;
+  var qs=[].slice.call(src.querySelectorAll('.q')), pages=[];
   function mk(first){
     var pg=document.createElement('div'); pg.className='page'+(first?' p1pg':'')+(cp?' cp':'');
     var st=' style="font-size:'+fs+'pt"';
     pg.innerHTML=first
-      ? '<div class="body"><div class="p1"><div class="lp">'+left+'<div class="qsl"'+st+'></div></div><div class="qs"'+st+'></div></div></div><div class="pn"><span></span><span></span></div>'
-      : '<div class="body"><div class="qs"'+st+'></div></div><div class="pn"><span></span><span></span></div>';
+      ? '<div class="body"><div class="p1"><div class="top">'+left+'</div><div class="qs"'+st+'></div></div></div><div class="pn"></div>'
+      : '<div class="body"><div class="qs"'+st+'></div></div><div class="pn"></div>';
     out.appendChild(pg); pages.push(pg);
+    if(first){ var tp=pg.querySelector('.top'), bd=pg.querySelector('.body'), qb=pg.querySelector('.qs');
+      qb.style.height=Math.max(60, bd.clientHeight-tp.offsetHeight-2)+'px'; }
     return pg;
   }
   var pg=mk(true);
   qs.forEach(function(q){
     var c=q.cloneNode(true);
-    if(!leftFull){
-      var lb=pages[0].querySelector('.qsl'); lb.appendChild(c);
-      if(lb.scrollHeight>lb.clientHeight+1){ lb.removeChild(c); leftFull=true; } else { return; }
-    }
     var box=pg.querySelector('.qs');
     box.appendChild(c);
     if(!fits(pg) && box.children.length>1){
       box.removeChild(c); pg=mk(false); pg.querySelector('.qs').appendChild(c);
     }
   });
-  // Har sheet ke dono hisse (beech ki line ke left / right) ka alag Page No.: 1,2 | 3,4 | ...
-  var lastP=pages[pages.length-1], lq=lastP.querySelector('.qs'), kids=lq.children, rightUsed=true;
-  if(lastP.classList.contains('p1pg')){ rightUsed=kids.length>0; }
-  else if(kids.length){ var qr=lq.getBoundingClientRect(), kr=kids[kids.length-1].getBoundingClientRect(); rightUsed=(kr.left-qr.left)>=(qr.width/2-6); }
-  var totalHalves=pages.length*2-(rightUsed?0:1);
-  pages.forEach(function(p,i){
-    var sp=p.querySelectorAll('.pn span');
-    sp[0].textContent='Page '+(2*i+1)+' of '+totalHalves;
-    sp[1].textContent=(2*i+2<=totalHalves)?('Page '+(2*i+2)+' of '+totalHalves):'';
-  });
+  pages.forEach(function(p,i){ p.querySelector('.pn').textContent='Page '+(i+1)+' of '+pages.length; });
   return pages.length;
 }
 var FSH=null, FSMIN=4.5;
@@ -3112,11 +3095,10 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
             return '<div class="fl">' + "".join(f'<div><span class="lb">{l}</span><span class="vl{" st" if l == "Set" else ""}">{E(v)}</span></div>' for l, v in cells) + '</div>'
         # Form No., Name, Father's Name, Date of Exam khali (haath se bharenge); sirf Set bhara hua aata hai
         frm = ('<div class="frm"><div class="fs">STUDENT DETAILS / विद्यार्थी विवरण</div>'
-               + _fl(("Form No. / फॉर्म नं.", ""), ("Set", code))
+               + _fl(("Form No. / फॉर्म नं.", ""), ("Roll No.", ""), ("Set", code))
                + _fl(("Name / नाम", ""))
                + _fl(("Father's Name / पिता का नाम", ""))
-               + _fl(("Subject / विषय", subject))
-               + _fl(("Date of Exam / दिनांक", ""), ("Roll No.", ""))
+               + _fl(("Subject / विषय", subject), ("Date of Exam / दिनांक", ""))
                + '<div class="sg2"><div><span class="ln"></span>Signature of Student<br>विद्यार्थी के हस्ताक्षर</div></div>'
                + '</div>')
         _ins_lines = [x.strip() for x in str(meta.get("instr") or "").split("\n") if x.strip()]
