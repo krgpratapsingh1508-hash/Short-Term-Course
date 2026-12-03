@@ -584,7 +584,7 @@ DEFAULT_CREDENTIALS = {
 }
 
 DEFAULT_PANELS = {
-    "P1": "Entry Panel", "P2": "Upload Form Panel", "P3": "Data Panel", "P4": "Panel 4", "P5": "Panel 5",
+    "P1": "Entry Panel", "P2": "Upload Form Panel", "P3": "Data Panel", "P4": "Paper Panel", "P5": "Panel 5",
     "P6": "Marks Panel", "P7": "Result Panel", "P8": "Panel admin"
 }
 
@@ -593,7 +593,7 @@ PANEL_META = {
     "P1": ("📝", "Admission form ki entry yahan bharein"),
     "P2": ("📷", "Form ki photo upload karke entry banayein"),
     "P3": ("📊", "Saari admission entries — Excel view, edit aur download"),
-    "P4": ("🗂️", "Naya module — jaldi hi"),
+    "P4": ("📄", "Objective paper — har student ka alag order, A4 print"),
     "P5": ("📁", "Naya module — jaldi hi"),
     "P6": ("🧮", "Marks ki entry aur management"),
     "P7": ("🏆", "Result aur marksheet"),
@@ -758,7 +758,7 @@ def _load_panel_names_cached():
                 _pn = {**{k: v for k, v in _pn.items() if k in ("P1", "P2", "P3", "P4", "P5")},
                        **{_n: _pn[_o] for _o, _n in (("P13", "P6"), ("P14", "P7"), ("P15", "P8")) if _o in _pn}}
             # purane default naam (jo kabhi rename nahi hue) naye default naam se badal do
-            for _pk, _olds in (("P1", ("Panel 1", "Entry panel")), ("P2", ("Admission panel", "Upload form panel", "Upload form Panel")), ("P3", ("Panel 3", "List for data")), ("P6", ("Panel 13", "Panel 6")), ("P7", ("Panel 14", "Panel 7"))):
+            for _pk, _olds in (("P1", ("Panel 1", "Entry panel")), ("P2", ("Admission panel", "Upload form panel", "Upload form Panel")), ("P3", ("Panel 3", "List for data")), ("P4", ("Panel 4",)), ("P6", ("Panel 13", "Panel 6")), ("P7", ("Panel 14", "Panel 7"))):
                 if _pn.get(_pk) in _olds:
                     _pn[_pk] = DEFAULT_PANELS[_pk]
             # sirf P1-P8 rakho
@@ -2914,6 +2914,363 @@ def find_college_logo_uri():
 def find_short_term_logo_uri():
     return find_logo_uri("short") or find_logo_uri("stcc") or find_logo_uri("krgc")
 
+# ==========================================================
+# 🗂️ P4: PAPER DESIGN — objective (MCQ) questions, har student ke liye alag order
+#   • Questions paste / Excel se aate hain  → p4_questions.json me save hote hain
+#   • Har student ka paper: questions ka order (aur chaho to options ka order) alag — seed + Form No. se, isliye
+#     wahi seed rakhne par wahi paper dobara banta hai
+#   • A4 portrait, ek hi side, do hisson (left | right) me; saath me har student ka Answer Key (Excel)
+# ==========================================================
+P4_Q_FILE = "p4_questions.json"
+P4_LET = "ABCDE"
+_P4_HI = {"क": "A", "ख": "B", "ग": "C", "घ": "D", "ङ": "E"}
+P4_SAMPLE = """1. भारत की राजधानी क्या है?
+(A) मुंबई
+(B) नई दिल्ली
+(C) कोलकाता
+(D) चेन्नई
+Ans: B
+
+2. 2 + 2 = ?
+A) 3
+B) 4
+C) 5
+D) 6
+Ans: B
+
+3. जल का रासायनिक सूत्र क्या है?
+(क) CO2
+(ख) H2O
+(ग) O2
+(घ) NaCl
+उत्तर: ख"""
+
+_P4_OPT_RE = re.compile(r"^\s*[\(\[]?\s*([A-Ea-eकखगघ])\s*[\)\]\.\:]\s*(.*\S)?\s*$")
+_P4_ANS_RE = re.compile(r"^\s*(?:Ans(?:wer)?|Correct|उत्तर|सही\s*उत्तर)\s*[:\-=\.]*\s*[\(\[]?\s*([A-Ea-e1-5कखगघ])\s*[\)\]]?\s*\.?\s*$", re.I)
+_P4_Q_RE = re.compile(r"^\s*(?:Q(?:ue(?:stion)?)?\s*\.?\s*)?(\d{1,3})\s*[\.\)\:\-]\s*(.*\S)?\s*$", re.I)
+# "All of the above / इनमें से कोई नहीं" jaise options ka order kabhi nahi badalta
+_P4_FIXED_RE = re.compile(r"(?i)(all of the above|none of the above|all the above|both|उपरोक्त|इनमें से कोई|कोई नहीं|दोनों|सभी)")
+
+
+def _p4_letter(s):
+    s = str(s or "").strip().strip("()[].:- ").strip()
+    if not s:
+        return ""
+    c = s[:1]
+    if c in "12345":
+        return P4_LET[int(c) - 1]
+    c = _P4_HI.get(c, c.upper())
+    return c if c in P4_LET else ""
+
+
+def p4_load_questions():
+    try:
+        with open(P4_Q_FILE, "r", encoding="utf-8") as _f:
+            _d = json.load(_f)
+        return [q for q in _d if isinstance(q, dict) and q.get("q") and q.get("opts")]
+    except Exception:
+        return []
+
+
+def p4_save_questions(qs):
+    try:
+        with open(P4_Q_FILE, "w", encoding="utf-8") as _f:
+            json.dump(qs, _f, ensure_ascii=False)
+    except Exception:
+        pass
+
+
+def p4_parse_text(text):
+    """Paste kiye text se questions padhta hai. Return: (questions, warnings)."""
+    qs, warn = [], []
+    state = {"cur": None, "last": None}
+
+    def _close():
+        c = state["cur"]
+        state["cur"] = None
+        if c is None:
+            return
+        c["q"] = " ".join(c["q"].split())
+        c["opts"] = [" ".join(o.split()) for o in c["opts"]]
+        if c["q"] and len(c["opts"]) >= 2:
+            qs.append(c)
+        elif c["q"]:
+            warn.append(f"'{c['q'][:40]}…' में 2 से कम options मिले — छोड़ दिया गया।")
+
+    for raw in str(text or "").replace("\r", "").split("\n"):
+        line = raw.strip()
+        if not line:
+            continue
+        cur = state["cur"]
+        ma = _P4_ANS_RE.match(line)
+        if ma and cur is not None:
+            cur["ans"] = _p4_letter(ma.group(1))
+            state["last"] = None
+            continue
+        mq = _P4_Q_RE.match(line)
+        if mq and (cur is None or len(cur["opts"]) >= 2 or int(mq.group(1)) == len(qs) + 1):
+            _close()
+            state["cur"] = {"q": mq.group(2) or "", "opts": [], "ans": ""}
+            state["last"] = "q"
+            continue
+        mo = _P4_OPT_RE.match(line)
+        if mo and cur is not None:
+            cur["opts"].append(mo.group(2) or "")
+            state["last"] = "o"
+            continue
+        if cur is not None:
+            if state["last"] == "o" and cur["opts"]:
+                cur["opts"][-1] += " " + line
+            else:
+                cur["q"] += " " + line
+    _close()
+    return qs, warn
+
+
+def p4_parse_table(df):
+    """Excel / CSV se questions. Columns: Question, A, B, C, D (E), Answer. Return: (questions, warnings)."""
+    cols = {str(c).strip().lower(): c for c in df.columns}
+
+    def _pick(*names):
+        for n in names:
+            if n in cols:
+                return cols[n]
+        return None
+
+    cq = _pick("question", "questions", "प्रश्न", "q")
+    ca = _pick("answer", "ans", "correct", "key", "उत्तर")
+    ocols = []
+    for L in "abcde":
+        c = _pick(L, f"option {L}", f"option_{L}", f"opt {L}", f"({L})", f"option{L}")
+        if c is not None:
+            ocols.append(c)
+    if cq is None or len(ocols) < 2:
+        return [], ["Excel में 'Question' और कम से कम 2 option columns (A, B, C, D) चाहिए।"]
+    qs, warn = [], []
+    for i, r in df.iterrows():
+        q = str(r[cq]).strip()
+        if not q or q.lower() == "nan":
+            continue
+        opts = [str(r[c]).strip() for c in ocols]
+        opts = [o for o in opts if o and o.lower() != "nan"]
+        if len(opts) < 2:
+            warn.append(f"Row {i + 2}: 2 से कम options — छोड़ दिया गया।")
+            continue
+        ans = _p4_letter(r[ca]) if ca is not None and str(r[ca]).strip().lower() != "nan" else ""
+        qs.append({"q": " ".join(q.split()), "opts": [" ".join(o.split()) for o in opts], "ans": ans})
+    return qs, warn
+
+
+def p4_make_paper(qs, form_no, seed, shuffle_opts=True):
+    """Ek student ka paper: (items, set_code). items = [{q, opts, ans}] — naye order me, ans = naye order ka sahi letter."""
+    import random
+    import hashlib
+    h = int(hashlib.sha256(f"{seed}|{form_no}".encode("utf-8")).hexdigest(), 16)
+    rng = random.Random(h)
+    order = list(range(len(qs)))
+    rng.shuffle(order)
+    items = []
+    for qi in order:
+        q = qs[qi]
+        idx = list(range(len(q["opts"])))
+        if shuffle_opts and not any(_P4_FIXED_RE.search(o) for o in q["opts"]):
+            rng.shuffle(idx)
+        ans = ""
+        if q.get("ans") and P4_LET.find(q["ans"]) in range(len(idx)):
+            ans = P4_LET[idx.index(P4_LET.find(q["ans"]))]
+        items.append({"q": q["q"], "opts": [q["opts"][i] for i in idx], "ans": ans})
+    return items, format(h % (16 ** 5), "05X")
+
+
+_P4_COL_W = 355.0                       # A4 portrait me ek hisse (column) ki chaudai (px)
+_P4_CAP1, _P4_CAPN = 900.0, 990.0       # ek column ki unchai (px): pehla page (header ke saath) / aage ke page
+_P4_LH, _P4_GAP = 1.22, 3.0             # line-height, do questions ke beech ka gap (px)
+
+
+def _p4_layout(q_text, opts, cpl):
+    """(question ki lines, options ki lines, mode) — mode: row (ek line me), two (2-2), stack (ek ke neeche ek)."""
+    import math
+    ql = max(1, math.ceil((len(q_text) + 4) / cpl))
+    ol = [len(o) + 5 for o in opts]
+    if sum(ol) + 2 * len(ol) <= cpl:
+        return ql, 1, "row"
+    if max(ol) <= cpl // 2 - 1:
+        return ql, math.ceil(len(opts) / 2), "two"
+    return ql, sum(max(1, math.ceil(x / cpl)) for x in ol), "stack"
+
+
+def _p4_heights(items, fs):
+    cpl = max(10, int(_P4_COL_W / (fs * 0.58)))
+    out = []
+    for it in items:
+        ql, ol, mode = _p4_layout(it["q"], it["opts"], cpl)
+        out.append(((ql + ol) * _P4_LH * fs + _P4_GAP, mode))
+    return out
+
+
+def p4_pack(hs, margin=1.0):
+    """Questions ko pages / columns me baantta hai. Return: [(left_idx_list, right_idx_list), ...] — aakhri page balanced."""
+    pages, i, n = [], 0, len(hs)
+    while i < n:
+        cap = (_P4_CAP1 if not pages else _P4_CAPN) * margin
+        rest = sum(h for h, _m in hs[i:])
+        if rest <= 2 * cap * 0.95:
+            half, acc, j = rest / 2, 0.0, i
+            while j < n and acc + hs[j][0] / 2 <= half:
+                acc += hs[j][0]
+                j += 1
+            pages.append((list(range(i, j)), list(range(j, n))))
+            break
+        cols, c, used = [[], []], 0, 0.0
+        while i < n:
+            h = hs[i][0]
+            if used + h > cap and used > 0:
+                if c == 1:
+                    break
+                c, used = 1, 0.0
+                continue
+            cols[c].append(i)
+            used += h
+            i += 1
+        pages.append((cols[0], cols[1]))
+    return pages
+
+
+def p4_choose(qs, mode="auto"):
+    """mode: '1' = sirf ek page (font chhota ho sakta hai) | '2' = do page tak (bada font) | 'auto' = ek page agar font >= 8px, warna 2 page.
+    Return: (font px, pages_needed, fits)."""
+    if mode == "1":
+        return p4_fit_font(qs, 1)
+    if mode == "2":
+        return p4_fit_font(qs, 2)
+    fs, n, ok = p4_fit_font(qs, 1)
+    if ok and fs >= 8:
+        return fs, n, ok
+    return p4_fit_font(qs, 2)
+
+
+def p4_fit_font(qs, max_pages=1):
+    """Sabse bada font jisme saare questions max_pages me aa jayein. Return: (font px, pages_needed, fits)."""
+    sizes = (10.5, 10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6) if max_pages == 1 else (10.5, 10, 9.5, 9, 8.5, 8, 7.5, 7)
+    items = [{"q": q["q"], "opts": q["opts"]} for q in qs]
+    for fs in sizes:
+        n = len(p4_pack(_p4_heights(items, fs), margin=0.94))
+        if n <= max_pages:
+            return fs, n, True
+    fs = sizes[-1]
+    return fs, len(p4_pack(_p4_heights(items, fs), margin=0.94)), False
+
+
+_P4_CSS = """
+.sheet{width:733px;box-sizing:border-box;background:#fff;color:#000;page-break-after:always;break-after:page;font-family:"Segoe UI","Noto Sans Devanagari",Arial,sans-serif;}
+.sheet:last-child{page-break-after:auto;break-after:auto;}
+.sheet .hd{display:flex;align-items:center;gap:10px;border-bottom:2px solid #0F2A4A;padding-bottom:4px;}
+.sheet .logo{width:50px;height:50px;object-fit:contain;flex-shrink:0;}
+.sheet .ttl{flex:1;text-align:center;}
+.sheet .hi{font-size:13px;font-weight:700;color:#0F2A4A;line-height:1.2;}
+.sheet .en{font-size:10px;font-weight:700;color:#A97A25;}
+.sheet .ex{font-size:12.5px;font-weight:700;margin-top:2px;}
+.sheet .meta{display:flex;justify-content:space-between;gap:8px;font-size:10.5px;border-bottom:1px solid #777;padding:3px 2px;}
+.sheet .stu{display:flex;justify-content:space-between;gap:8px;font-size:11px;border-bottom:1px solid #777;padding:4px 2px;}
+.sheet .inst{font-size:10px;padding:2px 2px 4px 2px;}
+.sheet .qs{display:flex;align-items:flex-start;font-size:__FS__px;line-height:1.22;}
+.sheet .col{flex:1;min-width:0;padding:0 8px;}
+.sheet .col + .col{border-left:1px solid #666;}
+.sheet .q{margin:0 0 3px 0;break-inside:avoid;page-break-inside:avoid;}
+.sheet .o{padding-left:12px;}
+.sheet .o.row span{display:inline-block;margin-right:9px;}
+.sheet .o.two{display:grid;grid-template-columns:1fr 1fr;column-gap:6px;}
+.sheet .o.stack span{display:block;}
+.sheet .hd2{display:flex;justify-content:space-between;gap:8px;font-size:10.5px;border-bottom:1.5px solid #0F2A4A;padding:2px 2px 4px 2px;margin-bottom:4px;}
+.sheet .ft{display:flex;justify-content:space-between;font-size:10px;border-top:1px solid #777;margin-top:6px;padding-top:6px;}
+"""
+
+
+def p4_sheet_html(items, stu, set_code, cfg, logos, fs):
+    """Ek student ka paper (HTML) — 1 ya zyada A4 page. stu = {name, father, form}; cfg = title/subject/date/time/marks/instr."""
+    _e = _html_escape_lib.escape
+    hs = _p4_heights(items, fs)
+    pages = p4_pack(hs)
+    npg = len(pages)
+
+    def _q(i):
+        it, mode = items[i], hs[i][1]
+        sp = "".join(f"<span><b>({P4_LET[k]})</b> {_e(o)}</span>" for k, o in enumerate(it["opts"]))
+        return f'<div class="q"><b>{i + 1}.</b> {_e(it["q"])}<div class="o {mode}">{sp}</div></div>'
+
+    _b = lambda v: _e(str(v).strip()) if str(v).strip() else "________________"
+    lg_l, lg_r = logos
+    hd = ('<div class="hd">' + (f'<img class="logo" src="{lg_l}">' if lg_l else '<div class="logo"></div>')
+          + f'<div class="ttl"><div class="hi">{P67_COLLEGE_HI}</div><div class="en">{P67_COLLEGE_EN}</div>'
+          + f'<div class="ex">{_b(cfg.get("title"))}</div></div>'
+          + (f'<img class="logo" src="{lg_r}">' if lg_r else '<div class="logo"></div>') + '</div>')
+    meta = (f'<div class="meta"><span>विषय / Subject: <b>{_b(cfg.get("subject"))}</b></span>'
+            f'<span>दिनांक / Date: <b>{_b(cfg.get("date"))}</b></span>'
+            f'<span>समय / Time: <b>{_b(cfg.get("time"))}</b></span>'
+            f'<span>पूर्णांक / Max Marks: <b>{_b(cfg.get("marks"))}</b></span>'
+            f'<span>Set: <b>{_e(set_code)}</b></span></div>')
+    st_ = (f'<div class="stu"><span>नाम / Name: <b>{_b(stu.get("name"))}</b></span>'
+           f'<span>पिता / Father: <b>{_b(stu.get("father"))}</b></span>'
+           f'<span>Form No.: <b>{_b(stu.get("form"))}</b></span></div>')
+    inst = f'<div class="inst">{_e(cfg.get("instr", ""))}</div>' if str(cfg.get("instr", "")).strip() else ""
+    out = []
+    for p, (lft, rgt) in enumerate(pages):
+        top = (hd + meta + st_ + inst) if p == 0 else (
+            f'<div class="hd2"><span>नाम: <b>{_b(stu.get("name"))}</b></span><span>Form No.: <b>{_b(stu.get("form"))}</b></span>'
+            f'<span>Set: <b>{_e(set_code)}</b></span><span>Page {p + 1}/{npg}</span></div>')
+        ft = ('<div class="ft"><span>परीक्षार्थी के हस्ताक्षर: ____________</span>'
+              f'<span>Page {p + 1}/{npg}</span><span>निरीक्षक के हस्ताक्षर: ____________</span></div>') if p == npg - 1 else ""
+        out.append(f'<div class="sheet">{top}<div class="qs"><div class="col">{"".join(_q(i) for i in lft)}</div>'
+                   f'<div class="col">{"".join(_q(i) for i in rgt)}</div></div>{ft}</div>')
+    return "".join(out)
+
+
+def p4_component_html(sheets_html, fs, fname):
+    """📄 PDF + 🖨️ Print buttons (A4 portrait) — sab students ke sheet chhupe area me, har student alag page."""
+    _html = """
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
+<style>
+ body{margin:0;font-family:"Segoe UI","Noto Sans Devanagari",Arial,sans-serif;background:transparent;}
+ .bar{display:flex;gap:16px;}
+ .bar button{flex:1;height:46px;border:0;border-radius:10px;color:#fff;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.22);font-family:inherit;}
+ .bar button:disabled{opacity:.65;cursor:wait;}
+ #pdfBtn{background:linear-gradient(135deg,#E04B4B,#B02A2A);}
+ #prBtn{background:linear-gradient(135deg,#2F6FDB,#1B4A9C);}
+ #area{position:absolute;left:-12000px;top:0;width:733px;background:#fff;}
+ __CSS__
+ @media print{ .bar{display:none;} #area{position:static;width:auto;} @page{size:A4 portrait;margin:8mm;} }
+</style>
+<div class="bar">
+  <button id="pdfBtn" onclick="mkpdf()">📄 PDF डाउनलोड</button>
+  <button id="prBtn" onclick="window.print()">🖨️ Print</button>
+</div>
+<div id="area">__SHEETS__</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script>
+async function mkpdf(){
+  var b=document.getElementById('pdfBtn');
+  if(!window.html2pdf){alert('PDF library load nahi hui (internet check karein). Tab tak 🖨️ Print -> Save as PDF use karein.');return;}
+  b.disabled=true; b.textContent='⏳ बन रही है...';
+  try{ await document.fonts.load('400 14px "Noto Sans Devanagari"','अआइईक'); await document.fonts.load('700 14px "Noto Sans Devanagari"','अआइईक'); await document.fonts.ready; }catch(e){}
+  var el=document.getElementById('area').cloneNode(true);
+  el.removeAttribute('id'); el.style.position='static'; el.style.left='0'; el.style.top='0'; el.style.width='733px'; el.style.background='#fff';
+  html2pdf().set({margin:8,filename:'__FNAME__.pdf',image:{type:'jpeg',quality:0.98},
+    html2canvas:{scale:2,scrollX:0,scrollY:0,windowWidth:733},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
+    pagebreak:{mode:['css']}}).from(el).save().then(function(){b.disabled=false;b.textContent='📄 PDF डाउनलोड';});
+}
+</script>
+"""
+    return (_html.replace("__CSS__", _P4_CSS.replace("__FS__", str(fs))).replace("__SHEETS__", sheets_html)
+            .replace("__FNAME__", fname))
+
+
+def p4_preview_html(sheet_html, fs):
+    """Ek sheet ka screen preview (dikhne ke liye)."""
+    return ('<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">'
+            '<style>body{margin:0;background:#e9edf3;padding:8px;} .sheet{box-shadow:0 2px 10px rgba(0,0,0,.25);padding:8px;} '
+            + _P4_CSS.replace("__FS__", str(fs)) + '</style>' + sheet_html)
+
+
 def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
     """P3 ki list ke liye saaf A4-landscape report (HTML pages).
     - Text wrap hota hai (shabd beech se nahi katte).
@@ -3972,6 +4329,34 @@ async function mkpdf(){
                         components.html(_p3_html, height=56)
                     st.caption("📄 PDF / 🖨️ Print A4 Landscape में बनता है। PDF बनने में कुछ सेकंड लग सकते हैं।")
 
+            # ======================================================================
+            # 📝 Attendance List — ऊपर की list की इन्हीं एंट्रियों से खाली उपस्थिति शीट (Excel / PDF / Print)
+            # ======================================================================
+            if not _p3_df.empty and not _p3_view.empty:
+                with st.container(border=True):
+                    st.markdown('<div class="p3-exp-title">📝 Attendance List (उपस्थिति सूची)</div>'
+                                f'<div class="p3-exp-sub">ऊपर की list की <b>{len(_p3_view)}</b> एंट्री (जितनी दिख रही हैं) से खाली उपस्थिति शीट — हर तारीख़ का अलग खाना।</div>',
+                                unsafe_allow_html=True)
+                    _ac1, _ac2, _ac3 = st.columns([3, 1, 1])
+                    with _ac1:
+                        _att_title = st.text_input("शीट का शीर्षक", value="उपस्थिति सूची / Attendance List", key="p3_att_title")
+                    with _ac2:
+                        _att_days = st.number_input("तारीख़ों के खाने", min_value=1, max_value=31, value=15, step=1, key="p3_att_days")
+                    with _ac3:
+                        _att_sign = st.checkbox("Signature column", value=False, key="p3_att_sign")
+
+                    def _p3a_col(_c):
+                        return (_p3_view[_c].fillna("").astype(str).str.strip() if _c in _p3_view.columns
+                                else pd.Series([""] * len(_p3_view), index=_p3_view.index))
+                    _p3a_en, _p3a_hi = _p3a_col("Applicant Name (English)"), _p3a_col("Applicant Name (Hindi)")
+                    _att_df = pd.DataFrame({"Form No.": _p3a_col("Form No."),
+                                            "Student Name": _p3a_en.where(_p3a_en != "", _p3a_hi),
+                                            "Father Name": _p3a_col("Father Name")}).reset_index(drop=True)
+                    for _dn in range(1, int(_att_days) + 1):
+                        _att_df[str(_dn)] = ""
+                    p67_export_block(_att_df, _att_title, f"attendance_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}",
+                                     "p3_att_excel", sign=_att_sign)
+
             with st.expander("📑 Excel के कॉलम्स"):
                 st.write(", ".join(P1_FORM_COLUMNS))
 
@@ -4137,7 +4522,167 @@ async function mkpdf(){
                 st.subheader("📤 Export / Print")
                 p67_export_block(_p7_out, "Result List", f"result_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p7_excel_download", sign=_p7_sign)
 
-        elif current_panel_id in ["P4", "P5"]:
+        elif current_panel_id == "P4":
+            st.header(f"📄 {get_panel_title('P4')} (Paper Design — Objective Questions)")
+            st.caption("Objective (MCQ) questions डालें → हर student का अपना पेपर बनेगा, जिसमें questions (और options) का क्रम अलग-अलग होगा, ताकि कोई नकल न कर सके। Paper A4 पर, एक ही side, दो हिस्सों (left | right) में print होता है।")
+            if "p4_qs" not in st.session_state:
+                st.session_state["p4_qs"] = p4_load_questions()
+            _p4_qs = st.session_state["p4_qs"]
+            _p4_msg = st.session_state.pop("p4_msg", None)
+            if _p4_msg:
+                st.success(_p4_msg)
+
+            # ---------- ① Questions ----------
+            st.subheader("① Questions")
+            _p4_t1, _p4_t2 = st.tabs(["📋 Paste करें", "📁 Excel / CSV से"])
+            with _p4_t1:
+                with st.expander("📌 Format कैसा होना चाहिए (उदाहरण)"):
+                    st.code(P4_SAMPLE, language=None)
+                    st.caption("हर question का नंबर, फिर options — (A)(B)(C)(D) या (क)(ख)(ग)(घ) — और आख़िर में `Ans: B` (या `उत्तर: ख`)। Answer नहीं दोगे तो paper बन जाएगा, पर Answer Key खाली रहेगी।")
+                _p4_txt = st.text_area("Questions यहाँ paste करें", height=300, key="p4_text")
+                if st.button("✅ Questions पढ़ें और Save करें", type="primary", key="p4_parse_btn", disabled=not str(_p4_txt).strip()):
+                    _nq, _nw = p4_parse_text(_p4_txt)
+                    if not _nq:
+                        st.error("कोई question नहीं मिला — ऊपर दिया format देखें (नंबर, फिर कम से कम 2 options)।")
+                    else:
+                        st.session_state["p4_qs"] = _nq
+                        st.session_state.pop("p4_out", None)
+                        p4_save_questions(_nq)
+                        st.session_state["p4_msg"] = f"✅ {len(_nq)} questions Save हुए (पुराने questions बदल गए)।" + ((" ⚠️ " + " | ".join(_nw[:3])) if _nw else "")
+                        st.rerun()
+            with _p4_t2:
+                st.download_button("📥 खाली Excel template", key="p4_tpl_dl",
+                                   data=dataframe_to_excel_bytes(pd.DataFrame([
+                                       {"Question": "भारत की राजधानी क्या है?", "A": "मुंबई", "B": "नई दिल्ली", "C": "कोलकाता", "D": "चेन्नई", "Answer": "B"},
+                                       {"Question": "2 + 2 = ?", "A": "3", "B": "4", "C": "5", "D": "6", "Answer": "B"}]), "Questions"),
+                                   file_name="paper_questions_template.xlsx",
+                                   mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                _p4_up = st.file_uploader("Excel / CSV चुनें (columns: Question, A, B, C, D, Answer)", type=["xlsx", "xls", "csv"], key="p4_upload")
+                if st.button("✅ पढ़ें और Save करें", type="primary", key="p4_upload_btn", disabled=_p4_up is None):
+                    _p4_df, _p4_err = None, ""
+                    try:
+                        if _p4_up.name.lower().endswith(".csv"):
+                            _p4_df = pd.read_csv(_p4_up, dtype=str, keep_default_na=False)
+                        else:
+                            _p4_df = pd.read_excel(_p4_up, dtype=str).fillna("")
+                    except Exception as _p4_e:
+                        _p4_err = f"फ़ाइल पढ़ने में दिक्कत: {_p4_e}"
+                    if _p4_err:
+                        st.error(_p4_err)
+                    else:
+                        _nq, _nw = p4_parse_table(_p4_df)
+                        if not _nq:
+                            st.error(" ".join(_nw) or "कोई question नहीं मिला।")
+                        else:
+                            st.session_state["p4_qs"] = _nq
+                            st.session_state.pop("p4_out", None)
+                            p4_save_questions(_nq)
+                            st.session_state["p4_msg"] = f"✅ {len(_nq)} questions Save हुए (पुराने questions बदल गए)।" + ((" ⚠️ " + " | ".join(_nw[:3])) if _nw else "")
+                            st.rerun()
+
+            if not _p4_qs:
+                st.info("अभी कोई question नहीं है — ऊपर paste करें या Excel upload करें।")
+            else:
+                _p4_nkey = sum(1 for _q0 in _p4_qs if _q0.get("ans"))
+                _pm1, _pm2, _pm3 = st.columns(3)
+                _pm1.metric("कुल Questions", len(_p4_qs))
+                _pm2.metric("Answer वाले", _p4_nkey)
+                _pm3.metric("Options (ज़्यादा से ज़्यादा)", max(len(_q0["opts"]) for _q0 in _p4_qs))
+                if len(_p4_qs) != 100:
+                    st.caption(f"ℹ️ अभी {len(_p4_qs)} questions हैं (आपने 100 बताए थे) — paper इतने ही questions का बनेगा।")
+                with st.expander("📋 Save हुए questions देखें"):
+                    st.dataframe(pd.DataFrame([{"No.": _i0 + 1, "Question": _q0["q"],
+                                                **{f"({P4_LET[_k0]})": _o0 for _k0, _o0 in enumerate(_q0["opts"])},
+                                                "Ans": _q0.get("ans", "")} for _i0, _q0 in enumerate(_p4_qs)]),
+                                 hide_index=True, use_container_width=True)
+                    _pc1, _pc2 = st.columns([3, 1])
+                    with _pc1:
+                        _p4_clr_ok = st.checkbox("पक्का — सारे Questions हटाने हैं", key="p4_clear_ok")
+                    with _pc2:
+                        if st.button("🗑️ Questions हटाएँ", key="p4_clear_btn", disabled=not _p4_clr_ok, use_container_width=True):
+                            st.session_state["p4_qs"] = []
+                            st.session_state.pop("p4_out", None)
+                            p4_save_questions([])
+                            st.session_state["p4_clear_ok"] = False
+                            st.rerun()
+
+                # ---------- ② Paper ki jaankari ----------
+                st.subheader("② Paper की जानकारी")
+                _ps1, _ps2 = st.columns(2)
+                with _ps1:
+                    _p4_title = st.text_input("परीक्षा का नाम", value="Objective Test (MCQ)", key="p4_title")
+                    _p4_subject = st.text_input("विषय / Subject", key="p4_subject")
+                    _p4_marks = st.text_input("पूर्णांक / Max Marks", value=str(len(_p4_qs)), key=f"p4_marks_{len(_p4_qs)}")
+                with _ps2:
+                    _p4_date = st.text_input("दिनांक", value=pd.Timestamp.now().strftime("%d-%m-%Y"), key="p4_date")
+                    _p4_time = st.text_input("समय", key="p4_time", placeholder="जैसे 1 घंटा 30 मिनट")
+                    _p4_seed = st.text_input("Paper seed (गुप्त कोड)", value="KRGC", key="p4_seed",
+                                             help="इसी से हर student का क्रम बनता है। वही seed रखने पर वही paper दोबारा बनेगा; seed बदलने पर सबका क्रम नया बन जाएगा।")
+                _p4_instr = st.text_input("निर्देश (paper के ऊपर छपेंगे)", value="सभी प्रश्न अनिवार्य हैं। प्रत्येक प्रश्न का सही उत्तर चुनें।", key="p4_instr")
+                _p4_shuf = st.checkbox("Options का क्रम भी हर student के लिए अलग करें (नकल रोकने के लिए बेहतर)", value=True, key="p4_shuf",
+                                       help="'सभी सही हैं' / 'इनमें से कोई नहीं' जैसे options अपनी जगह रहते हैं।")
+                _p4_pg = st.radio("Paper कितने page का", ["Auto (सुझाव)", "सिर्फ़ 1 page (font छोटा हो सकता है)", "2 page तक (आराम से पढ़ने लायक font)"],
+                                  key="p4_pages", horizontal=True)
+
+                # ---------- ③ Students ----------
+                st.subheader("③ Students")
+                _p4_stu = p67_students()
+                if _p4_stu.empty:
+                    st.info("P8 Master Database में अभी कोई student नहीं है।")
+                else:
+                    _p4_all = st.checkbox(f"सभी {len(_p4_stu)} students के लिए", value=True, key="p4_all")
+                    _p4_labels = [f"{_r0['Form No.']} — {_r0['Student Name']}" for _, _r0 in _p4_stu.iterrows()]
+                    if _p4_all:
+                        _p4_sel = list(range(len(_p4_stu)))
+                    else:
+                        _p4_pick = st.multiselect("Students चुनें", _p4_labels, key="p4_pick")
+                        _p4_sel = [_i0 for _i0, _l0 in enumerate(_p4_labels) if _l0 in _p4_pick]
+                    if st.button("📄 Papers तैयार करें", type="primary", key="p4_gen_btn", disabled=not _p4_sel, use_container_width=True):
+                        _p4_mode = "auto" if _p4_pg.startswith("Auto") else ("1" if _p4_pg.startswith("सिर्फ़") else "2")
+                        _p4_fs, _p4_np, _p4_fit = p4_choose(_p4_qs, _p4_mode)
+                        _p4_cfg = {"title": _p4_title, "subject": _p4_subject, "date": _p4_date, "time": _p4_time,
+                                   "marks": _p4_marks, "instr": _p4_instr}
+                        _p4_logos = p67_logos()
+                        _p4_sheets, _p4_rows = [], []
+                        _p4_bar = st.progress(0.0)
+                        for _n0, _i0 in enumerate(_p4_sel):
+                            _r0 = _p4_stu.iloc[_i0]
+                            _its, _code = p4_make_paper(_p4_qs, _r0["Form No."], _p4_seed, _p4_shuf)
+                            _p4_sheets.append(p4_sheet_html(_its, {"name": _r0["Student Name"], "father": _r0["Father Name"], "form": _r0["Form No."]},
+                                                            _code, _p4_cfg, _p4_logos, _p4_fs))
+                            _p4_rows.append({"Form No.": _r0["Form No."], "Student Name": _r0["Student Name"], "Set Code": _code,
+                                             **{f"Q{_k0 + 1}": _it0["ans"] for _k0, _it0 in enumerate(_its)}})
+                            if _n0 % 10 == 0:
+                                _p4_bar.progress((_n0 + 1) / len(_p4_sel))
+                        _p4_bar.empty()
+                        st.session_state["p4_out"] = {"sheets": "".join(_p4_sheets), "first": _p4_sheets[0], "key_df": pd.DataFrame(_p4_rows),
+                                                      "n": len(_p4_sel), "fs": _p4_fs, "pages": _p4_np, "fit": _p4_fit,
+                                                      "fname": f"question_papers_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}"}
+
+                # ---------- ④ Print / PDF + Answer Key ----------
+                _p4_o = st.session_state.get("p4_out")
+                if _p4_o:
+                    st.subheader("④ Print / PDF")
+                    st.success(f"✅ {_p4_o['n']} students के papers तैयार — हर paper {_p4_o['pages']} page का, font ≈ {_p4_o['fs'] * 0.75:.1f} pt।")
+                    if not _p4_o["fit"]:
+                        st.warning("⚠️ इतने questions इस सीमा में नहीं समा रहे थे, इसलिए paper को ज़्यादा page लग रहे हैं। Options छोटे करें या 'Paper कितने page का' बदलें।")
+                    elif _p4_o["fs"] < 8:
+                        st.warning(f"⚠️ एक page में 100 questions के लिए font बहुत छोटा ({_p4_o['fs'] * 0.75:.1f} pt) हो गया है। पढ़ने लायक बड़ा font चाहिए तो 'Paper कितने page का' में **2 page तक** चुनकर दोबारा बनाएँ।")
+                    with st.expander("👁️ पहले student के paper का preview"):
+                        components.html(p4_preview_html(_p4_o["first"], _p4_o["fs"]), height=900, scrolling=True)
+                    components.html(p4_component_html(_p4_o["sheets"], _p4_o["fs"], _p4_o["fname"]), height=56)
+                    st.caption("🖨️ Print में: Paper = A4, Margins = Default, 'Background graphics' चालू, और 'Two-sided / दोनों side' बंद (एक ही side)। जानकारी बदलने पर फिर से '📄 Papers तैयार करें' दबाएँ। बहुत सारे students हों तो 📄 PDF में देर लगती है — तब Print → 'Save as PDF' बेहतर है।")
+                    st.markdown("---")
+                    st.subheader("🔑 Answer Key (हर student के Set के हिसाब से)")
+                    if _p4_nkey < len(_p4_qs):
+                        st.warning(f"⚠️ {len(_p4_qs) - _p4_nkey} questions का Answer नहीं दिया गया — Answer Key में उनके खाने खाली रहेंगे।")
+                    st.download_button("📥 Answer Key (Excel)", data=dataframe_to_excel_bytes(_p4_o["key_df"], "Answer Key"),
+                                       file_name=f"answer_key_{_p4_o['fname']}.xlsx",
+                                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="p4_key_dl")
+                    with st.expander("Answer Key देखें"):
+                        st.dataframe(_p4_o["key_df"], hide_index=True, use_container_width=True)
+
+        elif current_panel_id == "P5":
             st.markdown(
                 f"""<div class="pg-empty"><div class="pg-empty-ic">🚧</div>
                 <h3>{current_panel_id} abhi khali hai</h3>
