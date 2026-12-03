@@ -2331,6 +2331,21 @@ def p67_students():
         _rows.append({"Form No.": _fn, "Student Name": _nm, "Father Name": str(_r.get("Father Name", "")).strip()})
     st.session_state["p67_master_rows"] = len(_m)
     st.session_state["p67_skipped"] = _skip
+    st.session_state["p67_source"] = "P8 Master Database"
+    if not _rows:
+        # 🛟 P8 me ID wali koi student nahi mili -> P1 ki admission entries se list (taaki P6 khali na rahe)
+        try:
+            _f = p1_sort_entries(p1_form_load()).fillna("").astype(str)
+            for _, _r in _f.iterrows():
+                _fn = _r["Form No."].strip()
+                if _fn and _fn not in _seen:
+                    _seen.add(_fn)
+                    _rows.append({"Form No.": _fn, "Student Name": _r["Applicant Name (English)"].strip() or _r["Applicant Name (Hindi)"].strip(),
+                                  "Father Name": _r["Father Name"].strip()})
+            if _rows:
+                st.session_state["p67_source"] = "P1 Admission entries (P8 में ID वाली list नहीं मिली)"
+        except Exception:
+            pass
     return pd.DataFrame(_rows, columns=["Form No.", "Student Name", "Father Name"])
 
 
@@ -3815,6 +3830,15 @@ async function mkpdf(){
             st.session_state.setdefault("p6_show_upload", False)
             st.session_state.setdefault("p6_ver", 0)
             _p6_draft = p6_draft_load()
+            _p6_stu = p67_students()
+            # 🆕 P6 pehli baar kholne par (session me ek baar) list apne aap aa jaye — baad me Save karke khali ho to khali hi rahe
+            if not _p6_draft and not st.session_state.get("p6_autoloaded"):
+                st.session_state["p6_autoloaded"] = True
+                _sv = p6_marks_load()
+                _auto = {fn: "" for fn in _p6_stu["Form No."].tolist() if fn not in _sv}
+                if _auto:
+                    p6_draft_save(_auto)
+                    _p6_draft = _auto
             _p6_top = st.container()
             _p6_pr = st.container()
             _p6_body = st.container()
@@ -3848,6 +3872,9 @@ async function mkpdf(){
                               help="Marks list की photo — नंबर अपने आप भर जाएँगे।"):
                     st.session_state["p6_show_upload"] = not st.session_state["p6_show_upload"]
                     st.rerun()
+                _p6_stu = p67_students()
+                st.caption(f"📚 सूची का स्रोत: {st.session_state.get('p67_source')} — Master में {st.session_state.get('p67_master_rows', 0)} rows | "
+                           f"list में आने लायक students: {len(_p6_stu)} | पहले से Save marks: {len(p6_marks_load())}")
                 if st.session_state.get("p67_skipped"):
                     st.warning(f"⚠️ Master में {st.session_state['p67_skipped']} rows बिना ID / दोहरे ID की हैं — वे list में नहीं आईं।")
                 st.checkbox("Blank List में वे students भी लाएँ जिनके marks पहले Save हो चुके हैं (marks के साथ)", key="p6_incl_saved")
@@ -3881,6 +3908,8 @@ async function mkpdf(){
             with _p6_body:
                 if not _p6_draft:
                     st.info("📋 P6 अभी खाली है। **📄 Blank List** दबाएँ — student list यहाँ आ जाएगी। (जिनके marks Save हो चुके हैं वे P7 में देखें।)")
+                    st.caption(f"🔎 P8 Master Database: {st.session_state.get('p67_master_rows', 0)} rows | list में आने लायक students: {len(_p6_stu)} | "
+                               f"marks पहले Save: {sum(1 for f in _p6_stu['Form No.'] if f in p6_marks_load())} | बिना ID/दोहरे ID वाली rows: {st.session_state.get('p67_skipped', 0)}")
                 else:
                     _p6df = p6_draft_df(_p6_draft)
                     _done_n = int(_p6df["Marks Obtained"].notna().sum())
