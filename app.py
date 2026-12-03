@@ -2560,7 +2560,7 @@ def p67_logos():
     return _l, find_short_term_logo_uri()
 
 
-def p67_excel_bytes(df_out, title, sign=False, show_date=True):
+def p67_excel_bytes(df_out, title, sign=False, show_date=True, landscape=True):
     """Logo + college naam + title ke saath formatted .xlsx (P3 ke print jaisa header)."""
     import base64 as _b64
     from openpyxl import Workbook
@@ -2604,7 +2604,7 @@ def p67_excel_bytes(df_out, title, sign=False, show_date=True):
         _long = max([len(str(c))] + [len(str(v)) for v in ([*range(1, len(_df) + 1)] if i == 1 else _df.iloc[:, i - 2].head(500))])
         ws.column_dimensions[get_column_letter(i)].width = 28 if (sign and c == "Signature") else min(max(_long + 3, 8), 40)
     ws.freeze_panes = f"A{_hdr + 1}"
-    ws.page_setup.orientation = "landscape"
+    ws.page_setup.orientation = "landscape" if landscape else "portrait"
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
@@ -2625,7 +2625,7 @@ def p67_excel_bytes(df_out, title, sign=False, show_date=True):
     return buf.getvalue()
 
 
-def p67_export_block(df_out, title, fname, key, sign=False, excel=True, show_date=True):
+def p67_export_block(df_out, title, fname, key, sign=False, excel=True, show_date=True, landscape=True):
     """List ke niche: 📥 Excel + 📄 PDF + 🖨️ Print (A4 Landscape). sign=True: aakhir me khali 'Signature' column."""
     import html as _h
     _df = df_out.fillna("").astype(str).reset_index(drop=True)
@@ -2643,7 +2643,7 @@ def p67_export_block(df_out, title, fname, key, sign=False, excel=True, show_dat
  .bar button:disabled{opacity:.65;cursor:wait;}
  #pdfBtn{background:linear-gradient(135deg,#E04B4B,#B02A2A);}
  #prBtn{background:linear-gradient(135deg,#2F6FDB,#1B4A9C);}
- #area{position:absolute;left:-12000px;top:0;width:1062px;background:#fff;color:#000;padding:6px;}
+ #area{position:absolute;left:-12000px;top:0;width:__W__px;background:#fff;color:#000;padding:6px;}
  #area .hd{display:flex;align-items:center;gap:14px;padding:4px 4px 8px 4px;}
  #area .logo{width:68px;height:68px;object-fit:contain;flex-shrink:0;border-radius:10px;border:1.5px solid #C9973F;background:#fff;}
  #area .ttl{flex:1;text-align:center;}
@@ -2656,7 +2656,7 @@ def p67_export_block(df_out, title, fname, key, sign=False, excel=True, show_dat
  #area td{padding:6px 8px;border:1px solid #9aa5b5;}
  #area tr{page-break-inside:avoid;} #area thead{display:table-header-group;}
  #area tr:nth-child(even) td{background:#F3F6FA;}
- @media print{ .bar{display:none;} #area{position:static;width:auto;} @page{size:A4 landscape;margin:8mm;} }
+ @media print{ .bar{display:none;} #area{position:static;width:auto;} @page{size:A4 __ORIENT__;margin:8mm;} }
 </style>
 <div class="bar">
   <button id="pdfBtn" onclick="mkpdf()">📄 PDF डाउनलोड</button>
@@ -2671,9 +2671,9 @@ async function mkpdf(){
   b.disabled=true; b.textContent='⏳ बन रही है...';
   try{ await document.fonts.load('400 14px "Noto Sans Devanagari"','अआइईक'); await document.fonts.ready; }catch(e){}
   var el=document.getElementById('area').cloneNode(true);
-  el.removeAttribute('id'); el.style.position='static'; el.style.left='0'; el.style.top='0'; el.style.width='1062px'; el.style.background='#fff';
+  el.removeAttribute('id'); el.style.position='static'; el.style.left='0'; el.style.top='0'; el.style.width='__W__px'; el.style.background='#fff';
   html2pdf().set({margin:8,filename:'__FNAME__.pdf',image:{type:'jpeg',quality:0.98},
-    html2canvas:{scale:2,scrollX:0,scrollY:0,windowWidth:1062},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},
+    html2canvas:{scale:2,scrollX:0,scrollY:0,windowWidth:__W__},jsPDF:{unit:'mm',format:'a4',orientation:'__ORIENT__'},
     pagebreak:{mode:['css']}}).from(el).save().then(function(){b.disabled=false;b.textContent='📄 PDF डाउनलोड';});
 }
 </script>
@@ -2683,18 +2683,18 @@ async function mkpdf(){
                  + f'<div class="ttl"><div class="hi">{P67_COLLEGE_HI}</div><div class="en">{P67_COLLEGE_EN}</div>'
                  + f'<div class="sub">{_h.escape(title)}</div></div>'
                  + (f'<img class="logo" src="{_lg_r}">' if _lg_r else '<div class="logo" style="border:none"></div>') + '</div>')
-    _html = (_html.replace("__HEADER__", _hdr_html).replace("__TITLE__", _h.escape(title)).replace("__DATELINE__", f"Date: {_stamp}" if show_date else "")
+    _html = (_html.replace("__HEADER__", _hdr_html).replace("__TITLE__", _h.escape(title)).replace("__ORIENT__", "landscape" if landscape else "portrait").replace("__W__", "1062" if landscape else "740").replace("__DATELINE__", f"Date: {_stamp}" if show_date else "")
                   .replace("__HEAD__", _head).replace("__BODY__", _body).replace("__FNAME__", fname))
     if excel:
         _c1, _c2 = st.columns([1, 2])
         with _c1:
-            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p67_excel_bytes(_df, title, sign=sign, show_date=show_date),
+            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p67_excel_bytes(_df, title, sign=sign, show_date=show_date, landscape=landscape),
                                file_name=f"{fname}.xlsx",
                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                key=key, use_container_width=True)
         with _c2:
             components.html(_html, height=56)
-        st.caption("📄 PDF / 🖨️ Print A4 Landscape में बनता है। PDF बनने में कुछ सेकंड लग सकते हैं।")
+        st.caption("📄 PDF / 🖨️ Print A4 " + ("Landscape" if landscape else "Portrait") + " में बनता है। PDF बनने में कुछ सेकंड लग सकते हैं।")
     else:
         components.html(_html, height=56)
 
@@ -4352,7 +4352,7 @@ async function mkpdf(){
 
         elif current_panel_id == "P4":
             st.header(f"📋 {get_panel_title('P4')}")
-            st.caption("P8 Master Database के सभी students की Attendance List — S.No., Form No., Name, Father Name और Signature column। A4 Landscape में Excel / PDF / Print।")
+            st.caption("P8 Master Database के सभी students की Attendance List — S.No., Form No., Name, Father Name और Signature column। A4 Portrait में Excel / PDF / Print।")
             _p4 = p67_students()
             if _p4.empty:
                 st.info("📋 P8 Master Database में अभी कोई student नहीं है — इसलिए Attendance List खाली है।")
@@ -4370,7 +4370,7 @@ async function mkpdf(){
                 st.markdown("---")
                 st.subheader("📤 Export / Print")
                 _p4_title = "Attendance List" + (f" — {_p4_exam.strip()}" if _p4_exam.strip() else "") + (f" | Date: {_p4_date.strip()}" if _p4_date.strip() else "")
-                p67_export_block(_p4, _p4_title, f"attendance_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p4_excel_download", sign=True, show_date=False)
+                p67_export_block(_p4, _p4_title, f"attendance_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p4_excel_download", sign=True, show_date=False, landscape=False)
 
         elif current_panel_id == "P5":
             st.header(f"📝 {get_panel_title('P5')}")
