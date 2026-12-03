@@ -2687,7 +2687,7 @@ def p67_logos():
     return _l, find_short_term_logo_uri()
 
 
-def p67_excel_bytes(df_out, title, sign=False, show_date=True, landscape=True):
+def p67_excel_bytes(df_out, title, sign=False, show_date=True, landscape=True, subtitle=""):
     """Logo + college naam + title ke saath formatted .xlsx (P3 ke print jaisa header)."""
     import base64 as _b64
     from openpyxl import Workbook
@@ -2712,6 +2712,12 @@ def p67_excel_bytes(df_out, title, sign=False, show_date=True, landscape=True):
         ws[f"A{_r}"].font = _font
         ws[f"A{_r}"].alignment = Alignment(horizontal="center", vertical="center")
         ws.row_dimensions[_r].height = 24
+    if subtitle:   # 🟢 Course | Duration ki line (title ke neeche, bina label ke)
+        ws.merge_cells(f"A4:{_last}4")
+        ws["A4"] = str(subtitle)
+        ws["A4"].font = Font(bold=True, size=11, color="0F2A4A")
+        ws["A4"].alignment = Alignment(horizontal="center", vertical="center")
+        ws.row_dimensions[4].height = 24
     _hdr = 5
     _thin = Side(style="thin", color="9AA5B5")
     for i, c in enumerate(_cols, start=1):
@@ -2752,7 +2758,7 @@ def p67_excel_bytes(df_out, title, sign=False, show_date=True, landscape=True):
     return buf.getvalue()
 
 
-def p67_export_block(df_out, title, fname, key, sign=False, excel=True, show_date=True, landscape=True):
+def p67_export_block(df_out, title, fname, key, sign=False, excel=True, show_date=True, landscape=True, subtitle=""):
     """List ke niche: 📥 Excel + 📄 PDF + 🖨️ Print (A4 Landscape). sign=True: aakhir me khali 'Signature' column."""
     import html as _h
     _df = df_out.fillna("").astype(str).reset_index(drop=True)
@@ -2808,14 +2814,15 @@ async function mkpdf(){
     _lg_l, _lg_r = p67_logos()
     _hdr_html = ('<div class="hd">' + (f'<img class="logo" src="{_lg_l}">' if _lg_l else '<div class="logo" style="border:none"></div>')
                  + f'<div class="ttl"><div class="hi">{P67_COLLEGE_HI}</div><div class="en">{P67_COLLEGE_EN}</div>'
-                 + f'<div class="sub">{_h.escape(title)}</div></div>'
+                 + f'<div class="sub">{_h.escape(title)}</div>'
+                 + (f'<div class="sub">{_h.escape(subtitle)}</div>' if subtitle else "") + '</div>'
                  + (f'<img class="logo" src="{_lg_r}">' if _lg_r else '<div class="logo" style="border:none"></div>') + '</div>')
     _html = (_html.replace("__HEADER__", _hdr_html).replace("__TITLE__", _h.escape(title)).replace("__ORIENT__", "landscape" if landscape else "portrait").replace("__W__", "1062" if landscape else "740").replace("__DATELINE__", f"Date: {_stamp}" if show_date else "")
                   .replace("__HEAD__", _head).replace("__BODY__", _body).replace("__FNAME__", fname))
     if excel:
         _c1, _c2 = st.columns([1, 2])
         with _c1:
-            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p67_excel_bytes(_df, title, sign=sign, show_date=show_date, landscape=landscape),
+            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p67_excel_bytes(_df, title, sign=sign, show_date=show_date, landscape=landscape, subtitle=subtitle),
                                file_name=f"{fname}.xlsx",
                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                key=key, use_container_width=True)
@@ -2855,7 +2862,7 @@ def p4_att_month_line(month_dates, session):
             + f"Month: {P4_MONTHS[_d.month - 1]}")
 
 
-def p4_att_excel_bytes(df_out, title, dates, session=""):
+def p4_att_excel_bytes(df_out, title, dates, session="", subtitle=""):
     """S4.2 ki Excel: har mahine ki ek sheet, S4.1 jaisa header; date wale box me sirf P / A."""
     import base64 as _b64
     from openpyxl import Workbook
@@ -2874,19 +2881,23 @@ def p4_att_excel_bytes(df_out, title, dates, session=""):
         _cols = ["S.No."] + list(_df.columns) + [f"{d:%d}\n{d:%a}" for d in _chunk]
         _n_info = 1 + len(_df.columns)
         _last = get_column_letter(len(_cols))
-        for _r, (_txt, _font) in enumerate([
+        _hrows = [
             (P67_COLLEGE_HI, Font(bold=True, size=14, color="0F2A4A")),
             (P67_COLLEGE_EN, Font(bold=True, size=11, color="A97A25")),
-            (str(title), Font(size=10, color="555555")),
+            (str(title), Font(size=10, color="555555"))]
+        if subtitle:   # 🟢 Course | Duration ki line (bina label ke)
+            _hrows.append((str(subtitle), Font(bold=True, size=11, color="0F2A4A")))
+        _hrows += [
             (p4_att_month_line(_chunk, session), Font(bold=True, size=12, color="0F2A4A")),
-            ("P = Present (उपस्थित)     A = Absent (अनुपस्थित)", Font(size=10, color="0F2A4A"))], start=1):
+            ("P = Present (उपस्थित)     A = Absent (अनुपस्थित)", Font(size=10, color="0F2A4A"))]
+        for _r, (_txt, _font) in enumerate(_hrows, start=1):
             ws.merge_cells(f"A{_r}:{_last}{_r}")
             ws[f"A{_r}"] = _txt
             ws[f"A{_r}"].font = _font
             ws[f"A{_r}"].alignment = Alignment(horizontal="center", vertical="center")
             ws.row_dimensions[_r].height = 24
         ws.row_dimensions[1].height = 30
-        _hdr = 7
+        _hdr = len(_hrows) + 2
         for i, c in enumerate(_cols, start=1):
             _c = ws.cell(row=_hdr, column=i, value=c)
             _c.font = Font(bold=True, color="FFFFFF")
@@ -2935,7 +2946,7 @@ def p4_att_excel_bytes(df_out, title, dates, session=""):
     return buf.getvalue()
 
 
-def p4_att_print_html(df_out, title, dates, fname, session=""):
+def p4_att_print_html(df_out, title, dates, fname, session="", subtitle=""):
     """S4.2 ka PDF / Print (A4 Landscape). Har page alag banta hai, isliye badi list bhi sahi aati hai."""
     import html as _h
     _df = df_out.fillna("").astype(str).reset_index(drop=True)
@@ -2957,7 +2968,8 @@ def p4_att_print_html(df_out, title, dates, fname, session=""):
                 '<div class="pg"><div class="hd">'
                 + ('<img class="logo l">' if _lg_l else '<div class="logo none"></div>')
                 + f'<div class="ttl"><div class="hi">{P67_COLLEGE_HI}</div><div class="en">{P67_COLLEGE_EN}</div>'
-                + f'<div class="sub">{_h.escape(title)}</div></div>'
+                + f'<div class="sub">{_h.escape(title)}</div>'
+                + (f'<div class="sub">{_h.escape(subtitle)}</div>' if subtitle else "") + '</div>'
                 + ('<img class="logo r">' if _lg_r else '<div class="logo none"></div>') + '</div>'
                 + f'<div class="mon">{_h.escape(p4_att_month_line(_chunk, session))}</div>'
                 + f'<div class="d"><span>Date: {_chunk[0]:%d-%m-%Y} से {_chunk[-1]:%d-%m-%Y} तक</span>'
@@ -5001,8 +5013,9 @@ async function mkpdf(){
                     st.caption("🔎 हर कॉलम के नीचे के बॉक्स में टाइप करके सर्च करें, हेडर पर क्लिक करके Sort (▲/▼) करें।")
                     render_inline_filter_table(_p4.assign(Signature=""), height=520)
                     p3s_sec("📤 Export / Print")
-                    _p4_title = f"Attendance List — Name of Applied Certificate Course: {_p4_course} | Duration: {_p4_dur}" + (f" | Date: {_p4_date.strip()}" if _p4_date.strip() else "")
-                    p67_export_block(_p4, _p4_title, f"attendance_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p4_excel_download", sign=True, show_date=False, landscape=False)
+                    _p4_title = "Attendance List" + (f" | Date: {_p4_date.strip()}" if _p4_date.strip() else "")
+                    _p4_sub = f"{_p4_course} | {_p4_dur}"   # 🟢 label के बिना, सिर्फ़ Course | Duration
+                    p67_export_block(_p4, _p4_title, f"attendance_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p4_excel_download", sign=True, show_date=False, landscape=False, subtitle=_p4_sub)
                 with _t42:
                     _today = pd.Timestamp.now().date()
                     _b1, _b1d = st.columns([3, 1])
@@ -5036,16 +5049,17 @@ async function mkpdf(){
                         st.caption("✍️ Date वाले खाली box में teacher **P** (Present / उपस्थित) या **A** (Absent / अनुपस्थित) लिखें।")
                         render_inline_filter_table(_p4r.assign(**{f"{d:%d-%m}": "" for d in _r_dates}), height=520)
                         p3s_sec("📤 Export / Print")
-                        _r_title = f"Attendance Register — Name of Applied Certificate Course: {_r_course} | Duration: {_r_dur}"
+                        _r_title = "Attendance Register"
+                        _r_sub = f"{_r_course} | {_r_dur}"   # 🟢 label के बिना, सिर्फ़ Course | Duration
                         _r_fname = f"attendance_register_{_r_from:%d%m%Y}_{_r_to:%d%m%Y}"
                         _x1, _x2 = st.columns([1, 2])
                         with _x1:
-                            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p4_att_excel_bytes(_p4r, _r_title, _r_dates, _r_session),
+                            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p4_att_excel_bytes(_p4r, _r_title, _r_dates, _r_session, subtitle=_r_sub),
                                                file_name=f"{_r_fname}.xlsx",
                                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                                key="p4r_excel_download", use_container_width=True)
                         with _x2:
-                            components.html(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session), height=56)
+                            components.html(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub), height=56)
                         st.caption(f"📄 PDF / 🖨️ Print A4 Landscape में बनता है — हर महीने का अलग page (एक page पर {P4_ROWS_PER_PAGE} students)।")
 
         elif current_panel_id == "P5":
