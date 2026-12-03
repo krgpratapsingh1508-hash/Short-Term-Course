@@ -2300,8 +2300,8 @@ def _p1_to_master_record(r):
         "Mother Name": g("Mother Name"),
         "Date of Birth": g("Date of Birth"),
         "Category": g("Category"),
-        "Subject": p1_default_course_duration(g("Applied Certificate Course"), g("Duration"))[0],
-        "Duration": p1_default_course_duration(g("Applied Certificate Course"), g("Duration"))[1],
+        "Subject": g("Applied Certificate Course") or P1_DEFAULT_COURSE,
+        "Duration": g("Duration") or P1_DEFAULT_DURATION,
         "Mobile Number": g("Mobile No."),
         "Email ID": g("Email ID"),
         "Address": g("Permanent Address"),
@@ -2356,19 +2356,13 @@ def p1_master_renumber(old_df, new_df):
     save_live_data(master)
 
 
-def p1_is_blank(v):
-    """Khali maana jayega: kuch nahi, nan/None, ya sirf form ki dotted line (… ..... ____ ---), chahe saath me sirf "Hours" ho."""
-    t = str(v if v is not None else "").strip().lower()
-    t = re.sub(r"[.…·•_\-–—:|]+", " ", t).strip()
-    return t in ("", "nan", "none", "null", "n/a", "hour", "hours", "hrs")
-
 def p1_default_course_duration(course, duration):
     """Course ka naam / Duration khali ho (type nahi kiya, ya phone se form ki photo me nahi mila) to ye default lagta hai."""
     c = str(course or "").strip()
     d = str(duration or "").strip()
-    if p1_is_blank(c):
+    if not c or c.lower() == "nan":
         c = P1_DEFAULT_COURSE
-    if p1_is_blank(d):
+    if not d or d.lower() == "nan":
         d = P1_DEFAULT_DURATION
     return c, d
 
@@ -2380,7 +2374,7 @@ def p1_fill_course_duration_df(df):
     for _col, _dv in (("Applied Certificate Course", P1_DEFAULT_COURSE), ("Duration", P1_DEFAULT_DURATION)):
         if _col in df.columns:
             _v = df[_col].fillna("").astype(str).str.strip()
-            df[_col] = _v.where(~_v.map(p1_is_blank).astype(bool), _dv)
+            df[_col] = _v.where(~(_v.eq("") | _v.str.lower().eq("nan")), _dv)
     return df
 
 def p1_form_save(df_to_save, sync=True):
@@ -3735,6 +3729,11 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
                 seen.append(v)
         return seen
     _course_u, _sess_u, _dur_u = _uniq("Applied Certificate Course"), _uniq("Session"), _uniq("Duration")
+    # 🟢 Course / Duration khali ho to header me default dikhao (blank box nahi)
+    if not _course_u:
+        _course_u = [P1_DEFAULT_COURSE]
+    if not _dur_u:
+        _dur_u = [P1_DEFAULT_DURATION]
     for _col, _u in (("Applied Certificate Course", _course_u), ("Session", _sess_u), ("Duration", _dur_u)):
         if _col in cols and len(_u) <= 1:
             cols.remove(_col)
@@ -4323,9 +4322,9 @@ else:
 
             c1, c2 = st.columns([3, 1])
             p1_course = c1.text_input("आवेदित सर्टिफिकेट कोर्स का नाम / Name of Applied Certificate Course", key=_k("course"),
-                                       value=P1_DEFAULT_COURSE, help="पहले से भरा है; दूसरा कोर्स हो तो बदल दें। खाली छोड़ेंगे तो Save पर यही नाम लगेगा।")
+                                       placeholder=P1_DEFAULT_COURSE, help="खाली छोड़ेंगे तो Save पर यही नाम अपने आप लग जाएगा।")
             p1_duration = c2.text_input("अवधि / Duration", key=_k("duration"),
-                                        value=P1_DEFAULT_DURATION, help="पहले से भरी है; ज़रूरत हो तो बदल दें। खाली छोड़ेंगे तो Save पर यही अवधि लगेगी।")
+                                        placeholder=P1_DEFAULT_DURATION, help="खाली छोड़ेंगे तो Save पर यही अवधि अपने आप लग जाएगी।")
             p1_dob = st.date_input("जन्मतिथि / Date of Birth", value=None, min_value=pd.Timestamp(1970, 1, 1).date(), max_value=pd.Timestamp.now().date(), format="DD/MM/YYYY", key=_k("dob"))
 
             p1_name_hi = st.text_input("1. आवेदक का पूरा नाम (हिन्दी में) / Full Name of Applicant (in Hindi)", key=_k("name_hi"))
