@@ -2306,20 +2306,26 @@ def p67_grade(marks):
     return P7_FAIL_GRADE
 
 
-def p67_base_df():
-    """P1 ki admission entries + P6 ke saved marks. Columns: Form No., Student Name, Father Name, Marks Obtained."""
-    _forms = p1_sort_entries(p1_form_load()).fillna("").astype(str)
-    _marks = p6_marks_load()
+def p67_students():
+    """Sari student list P8 ke Master Database se. Columns: Form No., Student Name, Father Name (Form No. = Admission Application Number)."""
+    _m = load_live_data().fillna("").astype(str)
     _rows = []
-    for _, _r in _forms.iterrows():
-        _fn = _r["Form No."].strip()
-        _rows.append({
-            "Form No.": _fn,
-            "Student Name": _r["Applicant Name (English)"].strip() or _r["Applicant Name (Hindi)"].strip(),
-            "Father Name": _r["Father Name"].strip(),
-            "Marks Obtained": p67_num(_marks.get(_fn)),
-        })
-    return pd.DataFrame(_rows, columns=["Form No.", "Student Name", "Father Name", "Marks Obtained"])
+    _seen = set()
+    for _, _r in _m.iterrows():
+        _fn = _r.get("Admission Application Number", "").strip()
+        if not _fn or _fn in _seen:
+            continue
+        _seen.add(_fn)
+        _rows.append({"Form No.": _fn, "Student Name": _r.get("Student Name", "").strip(), "Father Name": _r.get("Father Name", "").strip()})
+    return pd.DataFrame(_rows, columns=["Form No.", "Student Name", "Father Name"])
+
+
+def p67_base_df():
+    """P8 Master Database ki list + P6 ke saved marks. Columns: Form No., Student Name, Father Name, Marks Obtained."""
+    _d = p67_students()
+    _marks = p6_marks_load()
+    _d["Marks Obtained"] = [p67_num(_marks.get(_fn)) for _fn in _d["Form No."]]
+    return _d
 
 
 # ==========================================================
@@ -2346,19 +2352,11 @@ def p6_draft_save(d):
 
 
 def p6_draft_df(draft):
-    """Draft ke Form No. + P1 se Student Name / Father Name. Order: P1 ka (Class -> Naam) order."""
-    _forms = p1_sort_entries(p1_form_load()).fillna("").astype(str)
-    _rows = []
-    for _, _r in _forms.iterrows():
-        _fn = _r["Form No."].strip()
-        if _fn in draft:
-            _rows.append({
-                "Form No.": _fn,
-                "Student Name": _r["Applicant Name (English)"].strip() or _r["Applicant Name (Hindi)"].strip(),
-                "Father Name": _r["Father Name"].strip(),
-                "Marks Obtained": p67_num(draft.get(_fn)),
-            })
-    return pd.DataFrame(_rows, columns=["Form No.", "Student Name", "Father Name", "Marks Obtained"])
+    """Draft ke Form No. + P8 Master Database se Student Name / Father Name (master wala order)."""
+    _d = p67_students()
+    _d = _d[_d["Form No."].isin(draft.keys())].copy().reset_index(drop=True)
+    _d["Marks Obtained"] = [p67_num(draft.get(_fn)) for _fn in _d["Form No."]]
+    return _d
 
 
 def p6_vision_rows(data_url, prompt):
@@ -3813,9 +3811,9 @@ async function mkpdf(){
                     st.rerun()
                 _p6_incl = st.session_state.get("p6_incl_saved", False)
                 if _b2.button("📄 Blank List", key="p6_btn_blank", use_container_width=True,
-                              help="P7 वाली student list यहाँ लाता है (marks खाली)।"):
+                              help="P8 Master Database की सारी student list यहाँ लाता है (marks खाली)।"):
                     _saved = p6_marks_load()
-                    _all = p1_sort_entries(p1_form_load()).fillna("").astype(str)["Form No."].str.strip().tolist()
+                    _all = p67_students()["Form No."].tolist()
                     _new = {fn: (_saved.get(fn, "") if _p6_incl else "") for fn in _all if _p6_incl or fn not in _saved}
                     if _new:
                         p6_draft_save(_new)
@@ -3910,7 +3908,7 @@ async function mkpdf(){
             st.caption("Form No., Student Name, Father Name और Grade — P6 में 💾 Save to Database दबाने पर marks यहाँ आते हैं और Grade अपने आप बनता है।")
             _p7 = p67_base_df()
             if _p7.empty:
-                st.info("अभी कोई Admission Form entry नहीं है। पहले P1 / P2 में entry करें।")
+                st.info("P8 Master Database में अभी कोई student नहीं है (Admission Application Number वाली entry चाहिए)।")
             else:
                 _p7["Grade"] = [p67_grade(_x) for _x in _p7["Marks Obtained"]]
                 _p7_out = _p7[["Form No.", "Student Name", "Father Name", "Grade"]]
