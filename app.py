@@ -2830,9 +2830,9 @@ async function mkpdf(){
 # ==========================================================
 # 🗓️ P4 -> S4.2 : Date-wise Attendance Register (teacher khali box me P / A likhe)
 # ==========================================================
-P4_DATES_PER_PAGE = 15     # ek A4 Landscape page par kitni dates
-P4_ROWS_PER_PAGE = 20      # ek page par kitne students
-P4_MAX_DAYS = 92           # ek baar me max ~3 mahine
+P4_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+P4_ROWS_PER_PAGE = 19      # ek page par kitne students
+P4_MAX_DAYS = 365          # ek baar me max 1 saal
 
 
 def p4_att_dates(d_from, d_to, skip_sunday=True):
@@ -2841,8 +2841,22 @@ def p4_att_dates(d_from, d_to, skip_sunday=True):
     return [d for d in _all if not (skip_sunday and d.weekday() == 6)]
 
 
-def p4_att_excel_bytes(df_out, title, dates):
-    """S4.2 ki Excel: har 15 dates ki ek sheet, S4.1 jaisa header; date wale box me sirf P / A."""
+def p4_att_months(dates):
+    """Dates ko mahine ke hisab se alag karo: har mahine ka apna page / sheet."""
+    _g = {}
+    for d in dates:
+        _g.setdefault((d.year, d.month), []).append(d)
+    return list(_g.values())
+
+
+def p4_att_month_line(month_dates, session):
+    _d = month_dates[0]
+    return (f"Year: {_d.year}     |     " + (f"Session: {session}     |     " if session else "")
+            + f"Month: {P4_MONTHS[_d.month - 1]}")
+
+
+def p4_att_excel_bytes(df_out, title, dates, session=""):
+    """S4.2 ki Excel: har mahine ki ek sheet, S4.1 jaisa header; date wale box me sirf P / A."""
     import base64 as _b64
     from openpyxl import Workbook
     from openpyxl.drawing.image import Image as XLImage
@@ -2855,24 +2869,24 @@ def p4_att_excel_bytes(df_out, title, dates):
     _logos = p67_logos()
     wb = Workbook()
     wb.remove(wb.active)
-    for _k in range(0, len(dates), P4_DATES_PER_PAGE):
-        _chunk = dates[_k:_k + P4_DATES_PER_PAGE]
-        ws = wb.create_sheet(f"{_chunk[0]:%d-%m} se {_chunk[-1]:%d-%m}")
-        _cols = ["S.No."] + list(_df.columns) + [f"{d:%d-%m}\n{d:%a}" for d in _chunk]
+    for _chunk in p4_att_months(dates):
+        ws = wb.create_sheet(f"{P4_MONTHS[_chunk[0].month - 1]} {_chunk[0].year}")
+        _cols = ["S.No."] + list(_df.columns) + [f"{d:%d}\n{d:%a}" for d in _chunk]
         _n_info = 1 + len(_df.columns)
         _last = get_column_letter(len(_cols))
         for _r, (_txt, _font) in enumerate([
             (P67_COLLEGE_HI, Font(bold=True, size=14, color="0F2A4A")),
             (P67_COLLEGE_EN, Font(bold=True, size=11, color="A97A25")),
             (str(title), Font(size=10, color="555555")),
-            ("P = Present (उपस्थित)     A = Absent (अनुपस्थित)", Font(bold=True, size=10, color="0F2A4A"))], start=1):
+            (p4_att_month_line(_chunk, session), Font(bold=True, size=12, color="0F2A4A")),
+            ("P = Present (उपस्थित)     A = Absent (अनुपस्थित)", Font(size=10, color="0F2A4A"))], start=1):
             ws.merge_cells(f"A{_r}:{_last}{_r}")
             ws[f"A{_r}"] = _txt
             ws[f"A{_r}"].font = _font
             ws[f"A{_r}"].alignment = Alignment(horizontal="center", vertical="center")
             ws.row_dimensions[_r].height = 24
         ws.row_dimensions[1].height = 30
-        _hdr = 6
+        _hdr = 7
         for i, c in enumerate(_cols, start=1):
             _c = ws.cell(row=_hdr, column=i, value=c)
             _c.font = Font(bold=True, color="FFFFFF")
@@ -2893,7 +2907,7 @@ def p4_att_excel_bytes(df_out, title, dates):
             _dv.add(f"{get_column_letter(_n_info + 1)}{_hdr + 1}:{_last}{_hdr + len(_df)}")
         for i, c in enumerate(_cols, start=1):
             if i > _n_info:
-                _w = 6.5
+                _w = 4.5
             else:
                 _vals = [len(str(len(_df)))] if i == 1 else [len(v) for v in _df.iloc[:, i - 2]]
                 _w = min(max([len(c)] + _vals) + 2, 32)
@@ -2921,19 +2935,19 @@ def p4_att_excel_bytes(df_out, title, dates):
     return buf.getvalue()
 
 
-def p4_att_print_html(df_out, title, dates, fname):
+def p4_att_print_html(df_out, title, dates, fname, session=""):
     """S4.2 ka PDF / Print (A4 Landscape). Har page alag banta hai, isliye badi list bhi sahi aati hai."""
     import html as _h
     _df = df_out.fillna("").astype(str).reset_index(drop=True)
     _rows = _df.values.tolist()
     _lg_l, _lg_r = p67_logos()
-    _chunks = [dates[k:k + P4_DATES_PER_PAGE] for k in range(0, len(dates), P4_DATES_PER_PAGE)]
+    _chunks = p4_att_months(dates)
     _starts = list(range(0, len(_rows), P4_ROWS_PER_PAGE))
     _total = len(_chunks) * len(_starts)
     _info_head = "<th class='sn'>S.No.</th>" + "".join(f"<th>{_h.escape(str(c))}</th>" for c in _df.columns)
     _pages = []
     for _chunk in _chunks:
-        _date_head = "".join(f"<th class='dt'>{d:%d-%m}<br><small>{d:%a}</small></th>" for d in _chunk)
+        _date_head = "".join(f"<th class='dt'>{d:%d}<br><small>{d:%a}</small></th>" for d in _chunk)
         for _s in _starts:
             _body = "".join(
                 f"<tr><td class='sn'>{_s + i + 1}</td>" + "".join(f"<td>{_h.escape(v)}</td>" for v in row)
@@ -2945,6 +2959,7 @@ def p4_att_print_html(df_out, title, dates, fname):
                 + f'<div class="ttl"><div class="hi">{P67_COLLEGE_HI}</div><div class="en">{P67_COLLEGE_EN}</div>'
                 + f'<div class="sub">{_h.escape(title)}</div></div>'
                 + ('<img class="logo r">' if _lg_r else '<div class="logo none"></div>') + '</div>'
+                + f'<div class="mon">{_h.escape(p4_att_month_line(_chunk, session))}</div>'
                 + f'<div class="d"><span>Date: {_chunk[0]:%d-%m-%Y} से {_chunk[-1]:%d-%m-%Y} तक</span>'
                 + '<span><b>P</b> = Present &nbsp; <b>A</b> = Absent</span>'
                 + f'<span>Page {len(_pages) + 1} / {_total}</span></div>'
@@ -2968,13 +2983,14 @@ def p4_att_print_html(df_out, title, dates, fname):
  .en{font-size:12.5px;font-weight:700;color:#A97A25;}
  .sub{font-size:13px;font-weight:700;color:#0F2A4A;margin-top:3px;}
  .d{display:flex;justify-content:space-between;font-size:12px;color:#333;margin:0 2px 6px 2px;}
- table{width:100%;border-collapse:collapse;font-size:11.5px;}
+ .mon{text-align:center;font-size:14px;font-weight:700;color:#0F2A4A;white-space:pre;margin:0 0 5px 0;}
+ table{width:100%;border-collapse:collapse;font-size:10.5px;}
  th{background:#0F2A4A;color:#fff;padding:5px 4px;border:1px solid #0F2A4A;text-align:left;}
  td{height:27px;padding:1px 4px;border:1px solid #6f7b8c;line-height:1.15;}
  tr:nth-child(even) td{background:#F3F6FA;}
- .sn{width:34px;text-align:center;}
- th.dt,td.dt{width:34px;min-width:34px;padding:2px 0;text-align:center;}
- th.dt{border-color:#fff;font-size:10.5px;} th small{font-weight:400;font-size:9.5px;}
+ .sn{width:28px;text-align:center;}
+ th.dt,td.dt{width:20px;min-width:20px;padding:2px 0;text-align:center;}
+ th.dt{border-color:#fff;font-size:10.5px;} th small{font-weight:400;font-size:8px;}
  @media print{
   .bar{display:none;} #area{position:static;} .pg{break-after:page;} .pg:last-child{break-after:auto;}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
@@ -4981,17 +4997,20 @@ async function mkpdf(){
                     p67_export_block(_p4, _p4_title, f"attendance_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p4_excel_download", sign=True, show_date=False, landscape=False)
                 with _t42:
                     _today = pd.Timestamp.now().date()
-                    _b1, _b2, _b3, _b4 = st.columns(4)
+                    _b1, _b5, _b4 = st.columns(3)
+                    _b2, _b3 = st.columns(2)
                     _r_exam = _b1.text_input("📝 Exam / Subject (heading में)", key="p4r_exam")
                     _r_from = _b2.date_input("📅 किस Date से", value=_today, format="DD-MM-YYYY", key="p4r_from")
                     _r_to = _b3.date_input("📅 किस Date तक", value=_today + pd.Timedelta(days=14), format="DD-MM-YYYY", key="p4r_to")
                     _r_sort = _b4.selectbox("↕️ Order", ["Master के क्रम में", "Name A → Z", "Form No. के क्रम में"], key="p4r_sort")
+                    _r_sy = _r_from.year if _r_from.month >= 7 else _r_from.year - 1
+                    _r_session = _b5.text_input("🎓 Session", value=f"{_r_sy}-{(_r_sy + 1) % 100:02d}", key="p4r_session").strip()
                     _r_skip = st.checkbox("🚫 रविवार (Sunday) की date हटाएँ", value=True, key="p4r_skip_sunday")
                     _r_dates = p4_att_dates(_r_from, _r_to, _r_skip) if _r_from <= _r_to else []
                     if _r_from > _r_to:
                         st.error("⚠️ 'किस Date तक' वाली date, 'किस Date से' के बाद की होनी चाहिए।")
                     elif (_r_to - _r_from).days + 1 > P4_MAX_DAYS:
-                        st.error(f"⚠️ एक बार में ज़्यादा से ज़्यादा {P4_MAX_DAYS} दिन (लगभग 3 महीने) चुनें।")
+                        st.error(f"⚠️ एक बार में ज़्यादा से ज़्यादा {P4_MAX_DAYS} दिन (1 साल) चुनें।")
                     elif not _r_dates:
                         st.warning("⚠️ चुनी हुई range में सिर्फ़ रविवार है — दूसरी date चुनें।")
                     else:
@@ -5000,24 +5019,24 @@ async function mkpdf(){
                             _p4r = _p4r.sort_values("Student Name", key=lambda c: c.str.lower()).reset_index(drop=True)
                         elif _r_sort == "Form No. के क्रम में":
                             _p4r = _p4r.sort_values("Form No.", key=lambda c: c.map(_cce_nat_key)).reset_index(drop=True)
-                        _r_pages = -(-len(_r_dates) // P4_DATES_PER_PAGE) * -(-len(_p4r) // P4_ROWS_PER_PAGE)
+                        _r_pages = len(p4_att_months(_r_dates)) * -(-len(_p4r) // P4_ROWS_PER_PAGE)
                         p3s_stats([(len(_p4r), "👥 कुल students"), (len(_r_dates), "📅 कुल Dates"), (_r_pages, "📄 PDF के pages")])
                         p3s_sec("📋 P / A Register")
                         st.caption("✍️ Date वाले खाली box में teacher **P** (Present / उपस्थित) या **A** (Absent / अनुपस्थित) लिखें।")
                         render_inline_filter_table(_p4r.assign(**{f"{d:%d-%m}": "" for d in _r_dates}), height=520)
                         p3s_sec("📤 Export / Print")
                         _r_title = ("Attendance Register" + (f" — {_r_exam.strip()}" if _r_exam.strip() else "")
-                                    + f" | {_r_from:%d-%m-%Y} से {_r_to:%d-%m-%Y}")
+                                    )
                         _r_fname = f"attendance_register_{_r_from:%d%m%Y}_{_r_to:%d%m%Y}"
                         _x1, _x2 = st.columns([1, 2])
                         with _x1:
-                            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p4_att_excel_bytes(_p4r, _r_title, _r_dates),
+                            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p4_att_excel_bytes(_p4r, _r_title, _r_dates, _r_session),
                                                file_name=f"{_r_fname}.xlsx",
                                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                                key="p4r_excel_download", use_container_width=True)
                         with _x2:
-                            components.html(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname), height=56)
-                        st.caption(f"📄 PDF / 🖨️ Print A4 Landscape में बनता है — एक page पर {P4_DATES_PER_PAGE} dates; ज़्यादा dates अगले pages पर।")
+                            components.html(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session), height=56)
+                        st.caption(f"📄 PDF / 🖨️ Print A4 Landscape में बनता है — हर महीने का अलग page (एक page पर {P4_ROWS_PER_PAGE} students)।")
 
         elif current_panel_id == "P5":
             st.markdown("""
