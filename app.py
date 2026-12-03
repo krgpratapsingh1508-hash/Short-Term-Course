@@ -10,6 +10,8 @@ import re as _re_notice_link  # 🟢 Notice Board me URL detect karke clickable 
 import html as _html_escape_lib  # 🟢 Notice text ko safely HTML-escape karne ke liye
 import requests  # 🟢 P10 naam-transliteration (Google Input Tools) ke liye
 import streamlit.components.v1 as components
+P1_DEFAULT_COURSE = "Intellectual Property Rights in the age of AI"
+P1_DEFAULT_DURATION = "30 Hours"
 
 # ==========================================================
 # 🆓 FREE Image padhna: Google Gemini API (free tier) — GEMINI_API_KEY ho to pehle yahi use hota hai,
@@ -2174,7 +2176,7 @@ def p1_form_load():
             for _c in P1_FORM_COLUMNS:
                 if _c not in _d.columns:
                     _d[_c] = ""
-            return p1_prune_to_master(_d[P1_FORM_COLUMNS])
+            return p1_fill_course_duration_df(p1_prune_to_master(_d[P1_FORM_COLUMNS]))
         except Exception:
             pass
     return pd.DataFrame(columns=P1_FORM_COLUMNS)
@@ -2197,8 +2199,8 @@ def _p1_to_master_record(r):
         "Mother Name": g("Mother Name"),
         "Date of Birth": g("Date of Birth"),
         "Category": g("Category"),
-        "Subject": g("Applied Certificate Course"),
-        "Duration": g("Duration"),
+        "Subject": g("Applied Certificate Course") or P1_DEFAULT_COURSE,
+        "Duration": g("Duration") or P1_DEFAULT_DURATION,
         "Mobile Number": g("Mobile No."),
         "Email ID": g("Email ID"),
         "Address": g("Permanent Address"),
@@ -2252,8 +2254,6 @@ def p1_master_renumber(old_df, new_df):
         master.loc[idx, "Admission Application Number"] = n_no
     save_live_data(master)
 
-P1_DEFAULT_COURSE = "Intellectual Property Rights in the age of AI"
-P1_DEFAULT_DURATION = "30 Hours"
 
 def p1_default_course_duration(course, duration):
     """Course ka naam / Duration khali ho (type nahi kiya, ya phone se form ki photo me nahi mila) to ye default lagta hai."""
@@ -2265,7 +2265,19 @@ def p1_default_course_duration(course, duration):
         d = P1_DEFAULT_DURATION
     return c, d
 
+def p1_fill_course_duration_df(df):
+    """DataFrame me jahan Course / Duration khali ho wahan default bhar do."""
+    if df is None or len(df) == 0:
+        return df
+    df = df.copy()
+    for _col, _dv in (("Applied Certificate Course", P1_DEFAULT_COURSE), ("Duration", P1_DEFAULT_DURATION)):
+        if _col in df.columns:
+            _v = df[_col].fillna("").astype(str).str.strip()
+            df[_col] = _v.where(~(_v.eq("") | _v.str.lower().eq("nan")), _dv)
+    return df
+
 def p1_form_save(df_to_save, sync=True):
+    df_to_save = p1_fill_course_duration_df(df_to_save)
     df_to_save[P1_FORM_COLUMNS].to_csv(P1_FORM_FILE, index=False, encoding="utf-8-sig")
     if sync:
         try:
@@ -3331,6 +3343,7 @@ def p2_ocr_form_image(data_url):
         return None, _err or "Image से फॉर्म नहीं पढ़ा जा सका।"
     _r = _rows[0] if isinstance(_rows[0], dict) else {}
     _out = {c: str(_r.get(c, "") or "").strip() for c in P2_OCR_FIELDS}
+    _out["Applied Certificate Course"], _out["Duration"] = p1_default_course_duration(_out.get("Applied Certificate Course"), _out.get("Duration"))
     _out["Applicant Name (English)"] = _out["Applicant Name (English)"].upper()
     _out["Applicant Name (Hindi)"] = p2_clean_hindi(_out["Applicant Name (Hindi)"])
     _out["Mobile No."] = re.sub(r"\D", "", _out["Mobile No."])[-10:] if _out["Mobile No."] else ""
