@@ -2397,20 +2397,10 @@ def p6_draft_save(d):
 
 
 def p6_draft_df(draft):
-    """P6 ki chal rahi list: Form No., Student Name, Father Name, Marks Obtained (draft file se hi)."""
-    _rows = []
-    if os.path.exists(P6_DRAFT_FILE):
-        try:
-            _o = pd.read_csv(P6_DRAFT_FILE, dtype=str, keep_default_na=False)
-            for _, _r in _o.iterrows():
-                _fn = str(_r["Form No."]).strip()
-                if _fn in draft:
-                    _rows.append({"Form No.": _fn, "Student Name": str(_r.get("Student Name", "")), "Father Name": str(_r.get("Father Name", "")),
-                                  "Marks Obtained": p67_num(draft.get(_fn))})
-        except Exception:
-            pass
-    _d = pd.DataFrame(_rows, columns=["Form No.", "Student Name", "Father Name", "Marks Obtained"])
-    _d["Marks Obtained"] = pd.to_numeric(_d["Marks Obtained"], errors="coerce").astype("float64")
+    """P6 ki list: P8 Master ke students jo draft me hain. Columns: Form No., Student Name, Father Name, Marks Obtained."""
+    _d = p67_students()
+    _d = _d[_d["Form No."].isin(list(draft.keys()))].copy().reset_index(drop=True)
+    _d["Marks Obtained"] = pd.to_numeric(pd.Series([p67_num(draft.get(_fn)) for _fn in _d["Form No."]], dtype="object"), errors="coerce").astype("float64")
     return _d
 
 
@@ -3845,7 +3835,7 @@ async function mkpdf(){
         # ----------------------------------------------------------------------
         elif current_panel_id == "P6":
             st.header(f"🧮 {get_panel_title('P6')}")
-            st.caption(f"Marks ({P6_TOTAL_MARKS} में से) की entry: 📄 Blank List से list लाएँ → ✏️ हाथ से भरें या 📤 photo से अपने आप भरवाएँ → 💾 Save to Database दबाते ही marks P7 में चले जाएँगे और P6 खाली हो जाएगा।")
+            st.caption(f"Marks ({P6_TOTAL_MARKS} में से) की entry: 📄 Blank List से list लाएँ → ✏️ हाथ से भरें या 📤 photo से अपने आप भरवाएँ → 💾 Save to Database दबाते ही marks P7 में चले जाएँगे और वे P6 की list से हट जाएँगे।")
             _p6_msg = st.session_state.pop("p6_msg", None)
             if _p6_msg:
                 st.success(_p6_msg)
@@ -3857,14 +3847,15 @@ async function mkpdf(){
             st.session_state.setdefault("p6_ver", 0)
             _p6_draft = p6_draft_load()
             _p6_stu = p67_students()
-            # 🆕 P6 pehli baar kholne par (session me ek baar) list apne aap aa jaye — baad me Save karke khali ho to khali hi rahe
-            if not _p6_draft and not os.path.exists(P6_AUTOLOAD_FLAG):
-                open(P6_AUTOLOAD_FLAG, "w").write("1")
-                _sv = p6_marks_load()
-                _auto = {fn: "" for fn in _p6_stu["Form No."].tolist() if fn not in _sv}
-                if _auto:
-                    p6_draft_save(_auto)
-                    _p6_draft = _auto
+            # 🆕 P6 me hamesha wo sab students jinke marks abhi Save nahi hue (P8 Master se). Save hote hi wo list se hat jaate hain.
+            _sv = p6_marks_load()
+            _pend = [fn for fn in _p6_stu["Form No."].tolist() if fn not in _sv]
+            _valid = set(_p6_stu["Form No."].tolist())
+            _sync = {fn: "" for fn in _pend}
+            _sync.update({k: v for k, v in _p6_draft.items() if k in _valid})   # Blank List se aaye purane-saved students bhi rahen
+            if _sync != _p6_draft:
+                p6_draft_save(_sync)
+                _p6_draft = _sync
             _p6_top = st.container()
             _p6_pr = st.container()
             _p6_body = st.container()
