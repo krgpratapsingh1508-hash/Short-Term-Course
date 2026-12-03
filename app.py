@@ -2831,28 +2831,78 @@ def p5_qs_df(qs):
 
 
 def p5_parse_table(df):
-    """Excel/CSV -> questions. Columns: Question (ya प्रश्न), A/B/C/D (ya Option A..), Answer (optional)."""
+    """Excel/CSV (header=None se padhi hui) -> questions.
+    Header ho ya na ho dono chalega. Bina header: column 1 = Question, column 2-5 = Options, column 6 = Answer.
+    Header ho to: Question/प्रश्न, A B C D (ya Option 1..4), Answer/उत्तर columns naam se pehchaane jaate hain."""
+    df = df.copy().fillna("").astype(str)
+    df = df.loc[~(df.apply(lambda r: all(not str(x).strip() or str(x).strip().lower() == "nan" for x in r), axis=1))].reset_index(drop=True)
+    if df.empty:
+        return []
+    # --- pehli row header hai ya data? ---
+    _HDR_RX = re.compile(r"^(s\.?\s?no\.?|sr\.?\s?no\.?|क्र\.?\s?सं\.?|questions?|प्रश्न|option\s*[a-e1-5]?|opt\s*[a-e1-5]|विकल्प\s*[a-e1-5कखगघ]?|answer|ans|उत्तर|सही\s*उत्तर|correct(\s*answer)?|उत्तर\s*[/|]\s*answer|answer\s*[/|]\s*उत्तर)$", re.I)
+    def _hdr_cell(c):
+        c = str(c).strip()
+        if not c or len(c) > 25:
+            return False
+        return bool(_HDR_RX.match(c)) or bool(re.match(r"^(?:[A-E]|\([A-Ea-e1-5]\)|[कखगघ])$", c))
+    first = [str(x).strip() for x in df.iloc[0].tolist()]
+    has_hdr = sum(_hdr_cell(c) for c in first) >= 2
+    if has_hdr:
+        cols, body = first, df.iloc[1:].reset_index(drop=True)
+    else:
+        cols, body = list(range(df.shape[1])), df
+    body.columns = list(range(body.shape[1]))
+    cols = list(cols)
     def norm(c):
-        return re.sub(r"[\s_\(\)\.]|option|opt", "", str(c).strip().lower())
-    cols = list(df.columns)
-    qc = next((c for c in cols if "question" in str(c).lower() or "प्रश्न" in str(c)), None)
-    ac = next((c for c in cols if "ans" in str(c).lower() or "उत्तर" in str(c) or "correct" in str(c).lower()), None)
-    oc = {}
-    for c in cols:
-        n = norm(c)
-        n = _P5_HI.get(n, n.upper())
-        if n in P5_OPT_LETTERS and n not in oc:
-            oc[n] = c
-    if qc is None:
-        qc = next((c for c in cols if c not in oc.values() and c != ac), cols[0])
+        return re.sub(r"[\s_\(\)\.]|option|opt|विकल्प", "", str(c).strip().lower())
+    qi = ai = None
+    oi = {}
+    if has_hdr:
+        for j, c in enumerate(cols):
+            cl = str(c).lower()
+            if qi is None and ("question" in cl or "प्रश्न" in str(c)):
+                qi = j
+            elif ai is None and ("ans" in cl or "उत्तर" in str(c) or "correct" in cl):
+                ai = j
+        for j, c in enumerate(cols):
+            if j in (qi, ai):
+                continue
+            n = norm(c)
+            n = _P5_HI.get(n, n.upper())
+            n = {"1": "A", "2": "B", "3": "C", "4": "D", "5": "E"}.get(n, n)
+            if n in P5_OPT_LETTERS and n not in oi:
+                oi[n] = j
+    if len(oi) < 2:
+        # positional: serial-number column ho to chhod do
+        start = 0
+        if body.shape[1] >= 3 and all(re.match(r"^\s*\d+\s*[\.\)]?\s*$", str(v)) for v in body[0].tolist()):
+            start = 1
+        qi = start
+        n_after = body.shape[1] - (start + 1)
+        if n_after >= 5:
+            opt_cols, ai = list(range(start + 1, start + 5)), start + 5
+        elif n_after == 4:
+            opt_cols, ai = list(range(start + 1, start + 5)), None
+        else:
+            opt_cols, ai = list(range(start + 1, body.shape[1])), None
+        oi = {P5_OPT_LETTERS[k]: j for k, j in enumerate(opt_cols) if k < len(P5_OPT_LETTERS)}
+    if qi is None:
+        qi = next((j for j in range(body.shape[1]) if j not in oi.values() and j != ai), 0)
     out = []
-    for _, r in df.iterrows():
-        q = str(r.get(qc, "")).strip()
+    for _, r in body.iterrows():
+        q = str(r.get(qi, "")).strip()
         if not q or q.lower() == "nan":
             continue
-        opts = [str(r.get(oc[L], "")).strip() for L in P5_OPT_LETTERS if L in oc]
+        opts = [str(r.get(oi[L], "")).strip() for L in P5_OPT_LETTERS if L in oi]
         opts = [o for o in opts if o and o.lower() != "nan"]
-        a = _p5_letter(r.get(ac, "")) if ac is not None and str(r.get(ac, "")).strip() not in ("", "nan") else ""
+        a = ""
+        if ai is not None:
+            raw = str(r.get(ai, "")).strip()
+            if raw and raw.lower() != "nan":
+                a = _p5_letter(raw)
+                if a not in P5_OPT_LETTERS[:len(opts)]:
+                    # answer me option ka poora text likha ho to usse match karo
+                    a = next((P5_OPT_LETTERS[k] for k, o in enumerate(opts) if o.strip() == raw), "")
         out.append({"q": q, "opts": opts, "ans": a if a in P5_OPT_LETTERS[:max(len(opts), 1)] else ""})
     return out
 
@@ -4468,12 +4518,12 @@ async function mkpdf(){
                     if st.button("🔍 Questions पढ़ें", key="p5_parse_btn", type="primary"):
                         _p5_new = p5_parse_text(_p5_txt)
                 else:
-                    st.caption("Columns: `Question`, `A`, `B`, `C`, `D` और (optional) `Answer`।")
+                    st.caption("Excel में: **Column 1 = Question, Column 2 से 5 = Options, Column 6 = Answer (A/B/C/D या 1-4; सिर्फ़ teacher के लिए, paper में नहीं छपेगा)**। Header row हो या न हो, दोनों चलेगा।")
                     _p5_up = st.file_uploader("Excel / CSV", type=["xlsx", "xls", "csv"], key="p5_upload")
                     if _p5_up is not None and st.button("🔍 File पढ़ें", key="p5_file_btn", type="primary"):
                         try:
-                            _p5_df = pd.read_csv(_p5_up, dtype=str, encoding="utf-8-sig").fillna("") if _p5_up.name.lower().endswith(".csv") \
-                                else pd.read_excel(_p5_up, dtype=str).fillna("")
+                            _p5_df = pd.read_csv(_p5_up, dtype=str, encoding="utf-8-sig", header=None).fillna("") if _p5_up.name.lower().endswith(".csv") \
+                                else pd.read_excel(_p5_up, dtype=str, header=None).fillna("")
                             _p5_new = p5_parse_table(_p5_df)
                         except Exception as _e:
                             st.error(f"File पढ़ी नहीं गई: {_e}")
