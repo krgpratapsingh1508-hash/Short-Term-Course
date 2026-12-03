@@ -2377,15 +2377,40 @@ def p6_draft_load():
 
 
 def p6_draft_save(d):
-    pd.DataFrame([{"Form No.": k, "Marks Obtained": v} for k, v in d.items()],
-                 columns=["Form No.", "Marks Obtained"]).to_csv(P6_DRAFT_FILE, index=False, encoding="utf-8-sig")
+    """Draft file me Form No. + Name + Father Name + Marks sab saath rakhta hai (taaki list dikhane ke liye dobara lookup na lage)."""
+    _names = {}
+    if os.path.exists(P6_DRAFT_FILE):
+        try:
+            _o = pd.read_csv(P6_DRAFT_FILE, dtype=str, keep_default_na=False)
+            for _, _r in _o.iterrows():
+                _names[str(_r["Form No."]).strip()] = (str(_r.get("Student Name", "")), str(_r.get("Father Name", "")))
+        except Exception:
+            pass
+    try:
+        for _, _r in p67_students().iterrows():
+            _names[_r["Form No."]] = (_r["Student Name"], _r["Father Name"])
+    except Exception:
+        pass
+    pd.DataFrame([{"Form No.": k, "Student Name": _names.get(k, ("", ""))[0], "Father Name": _names.get(k, ("", ""))[1], "Marks Obtained": v}
+                  for k, v in d.items()],
+                 columns=["Form No.", "Student Name", "Father Name", "Marks Obtained"]).to_csv(P6_DRAFT_FILE, index=False, encoding="utf-8-sig")
 
 
 def p6_draft_df(draft):
-    """Draft ke Form No. + P8 Master Database se Student Name / Father Name (master wala order)."""
-    _d = p67_students()
-    _d = _d[_d["Form No."].isin(draft.keys())].copy().reset_index(drop=True)
-    _d["Marks Obtained"] = [p67_num(draft.get(_fn)) for _fn in _d["Form No."]]
+    """P6 ki chal rahi list: Form No., Student Name, Father Name, Marks Obtained (draft file se hi)."""
+    _rows = []
+    if os.path.exists(P6_DRAFT_FILE):
+        try:
+            _o = pd.read_csv(P6_DRAFT_FILE, dtype=str, keep_default_na=False)
+            for _, _r in _o.iterrows():
+                _fn = str(_r["Form No."]).strip()
+                if _fn in draft:
+                    _rows.append({"Form No.": _fn, "Student Name": str(_r.get("Student Name", "")), "Father Name": str(_r.get("Father Name", "")),
+                                  "Marks Obtained": p67_num(draft.get(_fn))})
+        except Exception:
+            pass
+    _d = pd.DataFrame(_rows, columns=["Form No.", "Student Name", "Father Name", "Marks Obtained"])
+    _d["Marks Obtained"] = pd.to_numeric(_d["Marks Obtained"], errors="coerce").astype("float64")
     return _d
 
 
