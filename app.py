@@ -1851,6 +1851,107 @@ def render_inline_filter_table(df, height=520):
     components.html(html_doc, height=int(height) + 44, scrolling=False)
 
 
+# ==========================================================
+# 🎨 P3 jaisa design + 🔎 search system — P4, P5, P6, P7 me use hota hai
+#   p3s_css / p3s_hero / p3s_stats / p3s_sec  -> P3 jaisa Hero banner, Stat cards, Section heading
+#   p3s_colsearch                              -> P3 (Unlock mode) jaisa कॉलम-वार सर्च; filtered DataFrame lautata hai
+#   render_inline_filter_table                 -> P3 (Lock mode) jaisi table: header ke neeche search box + Sort
+# ==========================================================
+_P3S_CSS = """
+<style>
+.p3-hero{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:20px 26px;border-radius:16px;
+  background:linear-gradient(135deg,#0F2A4A 0%,#1D4A7A 100%);border-bottom:4px solid #C9973F;box-shadow:0 6px 20px rgba(15,42,74,.25);margin:0 0 16px 0;}
+.p3-hero .t{margin:0;color:#fff;font-size:25px;font-weight:800;line-height:1.25;}
+.p3-hero .s{margin:5px 0 0 0;color:#C9D6E8;font-size:13.5px;}
+.p3-badge{padding:8px 18px;border-radius:999px;font-weight:700;font-size:14px;white-space:nowrap;}
+.p3-badge.lock{background:#FDECEC;color:#B02A2A;border:1.5px solid #F2B8B8;}
+.p3-badge.unlock{background:#E6F6EC;color:#146C3A;border:1.5px solid #A9DDBE;}
+.p3-badge.edit{background:#FFF3D6;color:#8A5A00;border:1.5px solid #F0D48A;}
+.p3-badge.info{background:#E8F0FA;color:#0F2A4A;border:1.5px solid #C5D5EA;}
+.p3-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:0 0 18px 0;}
+.p3-stat{background:#fff;border:1px solid #DCE3EC;border-left:5px solid #C9973F;border-radius:12px;padding:12px 16px;box-shadow:0 2px 10px rgba(15,42,74,.08);}
+.p3-stat .v{font-size:27px;font-weight:800;color:#0F2A4A;line-height:1.1;}
+.p3-stat .v.sm{font-size:16px;line-height:1.35;padding:5px 0;}
+.p3-stat .l{font-size:12.5px;color:#5b6675;margin-top:4px;}
+.p3-sec{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:800;color:#0F2A4A;margin:6px 0 8px 0;}
+.p3-sec:after{content:"";flex:1;height:2px;background:linear-gradient(90deg,#C9973F,transparent);}
+.p3-hint{font-size:13px;color:#5b6675;margin:2px 0 10px 0;}
+</style>"""
+
+
+def p3s_css():
+    st.markdown(_P3S_CSS, unsafe_allow_html=True)
+
+
+def p3s_hero(icon, title, subtitle, badge_html=""):
+    _t = _html_escape_lib.escape(str(title))
+    st.markdown(f'<div class="p3-hero"><div><div class="t">{icon} {_t}</div>'
+                f'<div class="s">{subtitle}</div></div>{badge_html}</div>', unsafe_allow_html=True)
+
+
+def p3s_stats(items):
+    _h = ""
+    for _v, _l in items:
+        _vs = _html_escape_lib.escape(str(_v))
+        _cls = "v sm" if len(_vs) > 9 else "v"
+        _h += f'<div class="p3-stat"><div class="{_cls}">{_vs}</div><div class="l">{_l}</div></div>'
+    st.markdown(f'<div class="p3-stats">{_h}</div>', unsafe_allow_html=True)
+
+
+def p3s_sec(text):
+    st.markdown(f'<div class="p3-sec">{text}</div>', unsafe_allow_html=True)
+
+
+def _p3s_cell(v):
+    if v is None:
+        return ""
+    try:
+        if pd.isna(v):
+            return ""
+    except Exception:
+        pass
+    if isinstance(v, float):
+        return f"{v:g}"
+    return str(v)
+
+
+def p3s_colsearch(df, prefix, title="🔎 कॉलम-वार सर्च"):
+    """P3 (Unlock mode) jaisa कॉलम-वार सर्च: har column ka apna search box (4 ek row me).
+    Return: (filtered_df, search_active, sig)  — sig = search text ka chhota hash (widget key badalne ke kaam aata hai)."""
+    import hashlib as _hl
+    if df is None or df.empty:
+        return df, False, "0"
+    _cols = [str(c) for c in df.columns]
+    _texts = {}
+    with st.container(border=True):
+        st.markdown(f'<div class="p3-sec">{title}</div>', unsafe_allow_html=True)
+
+        def _clear():
+            for _cc in _cols:
+                st.session_state[f"{prefix}_colsearch_{_cc}"] = ""
+
+        for _rs in range(0, len(_cols), 4):
+            _slots = st.columns(4)
+            for _slot, _cn in zip(_slots, _cols[_rs:_rs + 4]):
+                with _slot:
+                    st.text_input(_cn, key=f"{prefix}_colsearch_{_cn}", placeholder="🔎 खोजें...")
+        _mask = pd.Series(True, index=df.index)
+        for _cn in _cols:
+            _t = str(st.session_state.get(f"{prefix}_colsearch_{_cn}", "") or "").strip()
+            if _t:
+                _texts[_cn] = _t
+                _mask &= df[_cn].map(_p3s_cell).str.contains(_t, case=False, na=False, regex=False)
+        _out = df[_mask]
+        if _texts:
+            _cap_c, _clr_c = st.columns([4, 1])
+            with _cap_c:
+                st.caption(f"🔎 सर्च फ़िल्टर सक्रिय है — कुल `{len(_out)}` रिकॉर्ड मैच हुए (पूरे `{len(df)}` रिकॉर्ड्स में से)।")
+            with _clr_c:
+                st.button("🧹 सर्च साफ़ करें", key=f"{prefix}_clear_col_search_btn", use_container_width=True, on_click=_clear)
+    _sig = _hl.md5(json.dumps(_texts, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:8] if _texts else "0"
+    return _out, bool(_texts), _sig
+
+
 # 📋 P15 Master list ko P3 (Admission Form) jaise columns me dikhane ke liye (sirf dekhne ka view — master CSV nahi badalta)
 _P15_P3_FROM_MASTER = {
     "Form No.": "Admission Application Number", "Session": "Admission Session", "Category": "Category",
@@ -3179,48 +3280,6 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
 
 P2_OCR_FIELDS = [c for c in P1_FORM_COLUMNS if c != "Entry Timestamp"]
 
-def p2_pdf_pages(pdf_bytes, dpi=200):
-    """PDF ke har page ko JPEG image me badalta hai (1 page = 1 form). Return: (list[bytes], error_text_or_None).
-    Pehle PyMuPDF, phir pdf2image (poppler), phir pypdf (page me jadi hui photo nikalna) try hota hai."""
-    _why = []
-    try:
-        import fitz   # PyMuPDF
-        _doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-        _out = [_pg.get_pixmap(dpi=dpi).tobytes("jpeg") for _pg in _doc]
-        if _out:
-            return _out, None
-    except ImportError:
-        _why.append("PyMuPDF nahi mila")
-    except Exception as _e:
-        _why.append(f"PyMuPDF: {_e}")
-    try:
-        from pdf2image import convert_from_bytes
-        _out = []
-        for _im in convert_from_bytes(pdf_bytes, dpi=dpi):
-            _b = io.BytesIO()
-            _im.convert("RGB").save(_b, format="JPEG", quality=90)
-            _out.append(_b.getvalue())
-        if _out:
-            return _out, None
-    except ImportError:
-        _why.append("pdf2image nahi mila")
-    except Exception as _e:
-        _why.append(f"pdf2image: {_e}")
-    try:
-        from pypdf import PdfReader
-        _out = []
-        for _pg in PdfReader(io.BytesIO(pdf_bytes)).pages:
-            _imgs = list(_pg.images)
-            if _imgs:
-                _out.append(max(_imgs, key=lambda x: len(x.data)).data)
-        if _out:
-            return _out, None
-    except ImportError:
-        _why.append("pypdf nahi mila")
-    except Exception as _e:
-        _why.append(f"pypdf: {_e}")
-    return [], "PDF ke pages image me nahi badle (" + "; ".join(_why or ["PDF khali ya scan-image ke bina"]) + "). requirements.txt me `PyMuPDF` jodein."
-
 def p2_image_to_data_url(file_bytes, mime):
     """Upload ki gayi photo ko (zarurat par chhota karke) data-URL me badalta hai."""
     import base64 as _b64
@@ -4135,40 +4194,26 @@ else:
         # ----------------------------------------------------------------------
         elif current_panel_id == "P2":
             st.header(f"📷 {get_panel_title('P2')} (Form Photo Upload → P3 Entry)")
-            st.caption("Admission form ki photo/scan (ya sab forms ki ek PDF) upload karein — data apne aap padh liya jata hai. Check karke Save karte hi entry P3 (Excel) me aa jati hai.")
-            _p2_files = st.file_uploader("📤 Form ki photo (JPG / PNG) ya PDF — ek ya kai", type=["jpg", "jpeg", "png", "webp", "pdf"],
-                                         accept_multiple_files=True, key="p2_form_photos",
-                                         help="PDF me sab forms ki photo ho to bhi chalega: PDF ka 1 page = 1 form. Har page par ek hi form hona chahiye.")
+            st.caption("Admission form ki photo/scan upload karein — data apne aap padh liya jata hai. Check karke Save karte hi entry P3 (Excel) me aa jati hai.")
+            _p2_files = st.file_uploader("📤 Form ki photo (JPG / PNG) — ek ya kai", type=["jpg", "jpeg", "png", "webp"],
+                                         accept_multiple_files=True, key="p2_form_photos")
             if _p2_files:
-                with st.expander(f"🖼️ Upload ki gayi files ({len(_p2_files)})", expanded=False):
+                with st.expander(f"🖼️ Upload ki gayi photos ({len(_p2_files)})", expanded=False):
                     for _f in _p2_files:
-                        if _f.name.lower().endswith(".pdf"):
-                            st.caption(f"📄 {_f.name} — PDF (हर page एक form की तरह पढ़ा जाएगा)")
-                        else:
-                            st.image(_f.getvalue(), caption=_f.name, width=320)
+                        st.image(_f.getvalue(), caption=_f.name, width=320)
 
             if st.button("🔍 फॉर्म पढ़ें", type="primary", disabled=not _p2_files, key="p2_read_btn", use_container_width=True):
-                _parsed, _errs, _items = [], [], []
-                for _f in _p2_files:      # PDF ho to uske har page ko alag form-image bana do
-                    if _f.name.lower().endswith(".pdf"):
-                        with st.spinner(f"{_f.name} के pages बना रहे हैं..."):
-                            _pgs, _perr = p2_pdf_pages(_f.getvalue())
-                        if not _pgs:
-                            _errs.append(f"{_f.name}: {_perr}")
-                        for _pi, _pb in enumerate(_pgs, 1):
-                            _items.append((f"{_f.name} (page {_pi})", _pb, "image/jpeg"))
-                    else:
-                        _items.append((_f.name, _f.getvalue(), _f.type or "image/jpeg"))
+                _parsed, _errs = [], []
                 _prog = st.progress(0.0)
-                for _i, (_nm, _bytes, _mime) in enumerate(_items):
-                    with st.spinner(f"{_nm} पढ़ रहे हैं... ({_i + 1}/{len(_items)})"):
-                        _rec, _err = p2_ocr_form_image(p2_image_to_data_url(_bytes, _mime))
+                for _i, _f in enumerate(_p2_files):
+                    with st.spinner(f"{_f.name} पढ़ रहे हैं..."):
+                        _rec, _err = p2_ocr_form_image(p2_image_to_data_url(_f.getvalue(), _f.type or "image/jpeg"))
                     if _err:
-                        _errs.append(f"{_nm}: {_err}")
+                        _errs.append(f"{_f.name}: {_err}")
                     else:
-                        _rec = {"Source File": _nm, **_rec}
+                        _rec = {"Source File": _f.name, **_rec}
                         _parsed.append(_rec)
-                    _prog.progress((_i + 1) / max(len(_items), 1))
+                    _prog.progress((_i + 1) / len(_p2_files))
                 _prog.empty()
                 if _parsed:
                     with st.spinner("Hindi naam English naam se mila rahe hain..."):
@@ -4517,8 +4562,12 @@ async function mkpdf(){
         # P4, P5, P6, P7: PLACEHOLDER PANELS (har panel ka kaam baad me jodna hai)
         # ----------------------------------------------------------------------
         elif current_panel_id == "P6":
-            st.header(f"🧮 {get_panel_title('P6')}")
-            st.caption(f"Marks ({P6_TOTAL_MARKS} में से) की entry: ✏️ हाथ से भरें या 📤 photo से अपने आप भरवाएँ → 💾 Save to Database। सारे column यहीं दिखते रहेंगे; P7 में सिर्फ़ Grade जाएगा।")
+            p3s_css()
+            _p6_badge = ('<span class="p3-badge edit">✏️ Data Entry ON</span>' if st.session_state.get("p6_entry_mode", True)
+                         else '<span class="p3-badge lock">👁️ Data Entry OFF</span>')
+            p3s_hero("🧮", get_panel_title('P6'),
+                     f"Marks ({P6_TOTAL_MARKS} में से) की entry: ✏️ हाथ से भरें या 📤 photo से अपने आप भरवाएँ → 💾 Save to Database। "
+                     "Search करें, सारे column यहीं दिखते रहेंगे; P7 में सिर्फ़ Grade जाएगा।", _p6_badge)
             _p6_msg = st.session_state.pop("p6_msg", None)
             if _p6_msg:
                 st.success(_p6_msg)
@@ -4611,21 +4660,35 @@ async function mkpdf(){
                 else:
                     _p6df = p6_draft_df(_p6_draft)
                     _done_n = int(_p6df["Marks Obtained"].notna().sum())
-                    st.markdown(f"**👥 कुल:** {len(_p6df)} &nbsp;|&nbsp; **✅ Marks भरे:** {_done_n} &nbsp;|&nbsp; **⏳ बाकी:** {len(_p6df) - _done_n}")
+                    p3s_stats([(len(_p6df), "👥 कुल students"), (_done_n, "✅ Marks भरे"), (len(_p6df) - _done_n, "⏳ बाकी"),
+                               (len(p6_marks_load()), "💾 Database में Save marks")])
                     _p6df["Percentage"] = [p67_pct_text(_x) for _x in _p6df["Marks Obtained"]]
                     if st.session_state.get("p6_sign", False):
                         _p6df["Signature"] = ""
+                    p3s_sec("📋 Marks की सूची")
                     if st.session_state["p6_entry_mode"]:
-                        _p6ed = st.data_editor(
-                            _p6df, hide_index=True, use_container_width=True, num_rows="fixed",
-                            disabled=["Form No.", "Student Name", "Father Name", "Percentage", "Signature"],
-                            column_config={"Marks Obtained": st.column_config.NumberColumn(
-                                f"Marks Obtained (/{P6_TOTAL_MARKS})", min_value=0, max_value=P6_TOTAL_MARKS, step=0.5, format="%g")},
-                            key=f"p6_editor_{st.session_state['p6_ver']}")
-                        _cur = {str(_r["Form No."]).strip(): ("" if pd.isna(_r["Marks Obtained"]) else f"{float(_r['Marks Obtained']):g}")
-                                for _, _r in _p6ed.iterrows()}
+                        # 🔎 P3 jaisa कॉलम-वार सर्च — filter me sirf match hui rows editor me aati hain, baaki rows ke marks vaise hi rehte hain
+                        _p6v, _p6act, _p6sig = p3s_colsearch(_p6df, "p6")
+                        if _p6v.empty:
+                            st.info("🔎 कोई रिकॉर्ड मैच नहीं हुआ।")
+                            _p6ed = _p6v
+                        else:
+                            _p6ed = st.data_editor(
+                                _p6v, hide_index=True, use_container_width=True, num_rows="fixed",
+                                disabled=["Form No.", "Student Name", "Father Name", "Percentage", "Signature"],
+                                column_config={"Marks Obtained": st.column_config.NumberColumn(
+                                    f"Marks Obtained (/{P6_TOTAL_MARKS})", min_value=0, max_value=P6_TOTAL_MARKS, step=0.5, format="%g")},
+                                key=f"p6_editor_{st.session_state['p6_ver']}_{_p6sig}")
+                        _cur = {str(_fn).strip(): ("" if pd.isna(_mk) else f"{float(_mk):g}")
+                                for _fn, _mk in zip(_p6df["Form No."], _p6df["Marks Obtained"])}
+                        for _, _r in _p6ed.iterrows():
+                            _cur[str(_r["Form No."]).strip()] = "" if pd.isna(_r["Marks Obtained"]) else f"{float(_r['Marks Obtained']):g}"
                     else:
-                        st.dataframe(_p6df, hide_index=True, use_container_width=True)
+                        # 🔒 P3 (Lock mode) jaisi table: header ke neeche हर कॉलम का सर्च बॉक्स, header par click = Sort
+                        st.caption("🔎 हर कॉलम के नीचे के बॉक्स में टाइप करके सर्च करें, हेडर पर क्लिक करके Sort (▲/▼) करें।")
+                        _p6disp = _p6df.copy()
+                        _p6disp["Marks Obtained"] = [_p3s_cell(_x) for _x in _p6disp["Marks Obtained"]]
+                        render_inline_filter_table(_p6disp, height=520)
                         _p6ed, _cur = _p6df, dict(_p6_draft)
                     if _cur != {k: (f"{float(v):g}" if p67_num(v) is not None else "") for k, v in _p6_draft.items()}:
                         p6_draft_save(_cur)           # haath se badle marks bhi draft me yaad rahe
@@ -4654,8 +4717,10 @@ async function mkpdf(){
                                      "p6_excel_download", sign=st.session_state.get("p6_sign", False), excel=False)
 
         elif current_panel_id == "P7":
-            st.header(f"🏆 {get_panel_title('P7')}")
-            st.caption("Form No., Student Name, Father Name और Grade — सिर्फ़ Grade P7 में आता है — P6 में 💾 Save to Database दबाने पर।")
+            p3s_css()
+            p3s_hero("🏆", get_panel_title('P7'),
+                     "Form No., Student Name, Father Name और Grade — सिर्फ़ Grade P7 में आता है — P6 में 💾 Save to Database दबाने पर। Search, Sort, Excel / PDF / Print।",
+                     '<span class="p3-badge info">🔎 Search + Sort</span>')
             _p7 = p67_base_df()
             if _p7.empty:
                 st.info("P8 Master Database में अभी कोई student नहीं है — इसलिए P7 खाली है।")
@@ -4664,20 +4729,25 @@ async function mkpdf(){
             else:
                 _p7["Grade"] = [p67_grade(_x) for _x in _p7["Marks Obtained"]]
                 _p7_out = _p7[["Form No.", "Student Name", "Father Name", "Grade"]]
+                _p7_done = int(_p7["Marks Obtained"].notna().sum())
+                p3s_stats([(len(_p7), "👥 कुल students"), (_p7_done, "🏆 Grade मिला"), (len(_p7) - _p7_done, "⏳ Marks Save नहीं")])
                 _scale = " | ".join(f"{_g}: {_min}%+" for _min, _g in P7_GRADE_SCALE) + f" | {P7_FAIL_GRADE}: {P7_GRADE_SCALE[-1][0]}% से कम"
                 st.caption(f"📋 Grade scale — {_scale}  (जिनके Marks अभी Save नहीं हुए, उनका Grade '—')")
                 _p7_sign = st.session_state.get("p7_sign", False)
                 if st.button("❌ Sign Column हटाएँ" if _p7_sign else "✍️ Sign Column जोड़ें", key="p7_btn_sign"):
                     st.session_state["p7_sign"] = not _p7_sign
                     st.rerun()
-                st.dataframe(_p7_out.assign(Signature="") if _p7_sign else _p7_out, hide_index=True, use_container_width=True)
-                st.markdown("---")
-                st.subheader("📤 Export / Print")
+                p3s_sec("📋 Result की सूची")
+                st.caption("🔎 हर कॉलम के नीचे के बॉक्स में टाइप करके सर्च करें, हेडर पर क्लिक करके Sort (▲/▼) करें।")
+                render_inline_filter_table(_p7_out.assign(Signature="") if _p7_sign else _p7_out, height=520)
+                p3s_sec("📤 Export / Print")
                 p67_export_block(_p7_out, "Result List", f"result_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p7_excel_download", sign=_p7_sign)
 
         elif current_panel_id == "P4":
-            st.header(f"📋 {get_panel_title('P4')}")
-            st.caption("P8 Master Database के सभी students की Attendance List — S.No., Form No., Name, Father Name और Signature column। A4 Portrait में Excel / PDF / Print।")
+            p3s_css()
+            p3s_hero("📋", get_panel_title('P4'),
+                     "P8 Master Database के सभी students की Attendance List — S.No., Form No., Name, Father Name और Signature column। Search, Sort, फिर A4 Portrait में Excel / PDF / Print।",
+                     '<span class="p3-badge info">🔎 Search + Sort</span>')
             _p4 = p67_students()
             if _p4.empty:
                 st.info("📋 P8 Master Database में अभी कोई student नहीं है — इसलिए Attendance List खाली है।")
@@ -4690,10 +4760,11 @@ async function mkpdf(){
                     _p4 = _p4.sort_values("Student Name", key=lambda c: c.str.lower()).reset_index(drop=True)
                 elif _p4_sort == "Form No. के क्रम में":
                     _p4 = _p4.sort_values("Form No.", key=lambda c: c.map(_cce_nat_key)).reset_index(drop=True)
-                st.markdown(f"**👥 कुल students:** {len(_p4)}")
-                st.dataframe(_p4.assign(Signature=""), hide_index=True, use_container_width=True)
-                st.markdown("---")
-                st.subheader("📤 Export / Print")
+                p3s_stats([(len(_p4), "👥 कुल students"), (_p4_date.strip() or "—", "📅 Date"), (_p4_sort, "↕️ Order")])
+                p3s_sec("📋 Attendance की सूची")
+                st.caption("🔎 हर कॉलम के नीचे के बॉक्स में टाइप करके सर्च करें, हेडर पर क्लिक करके Sort (▲/▼) करें।")
+                render_inline_filter_table(_p4.assign(Signature=""), height=520)
+                p3s_sec("📤 Export / Print")
                 _p4_title = "Attendance List" + (f" — {_p4_exam.strip()}" if _p4_exam.strip() else "") + (f" | Date: {_p4_date.strip()}" if _p4_date.strip() else "")
                 p67_export_block(_p4, _p4_title, f"attendance_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p4_excel_download", sign=True, show_date=False, landscape=False)
 
@@ -4715,6 +4786,7 @@ async function mkpdf(){
 .p5-chips span{padding:6px 14px;border-radius:999px;background:#E8F0FA;border:1px solid #C5D5EA;color:#0F2A4A;font-weight:700;font-size:13px;}
 .p5-note{font-size:13px;color:#5b6675;margin:6px 0 4px 0;}
 </style>""", unsafe_allow_html=True)
+            p3s_css()
             _p5_qs = p5_questions_load()
             _p5_stu = p67_students()
             _p5_title = str(get_panel_title('P5')).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -4767,9 +4839,14 @@ async function mkpdf(){
                         st.warning("⚠️ इन question numbers में 2 से कम options पहचाने गए: " + ", ".join(map(str, _no_opt[:30])))
                     st.caption("🔴 जो question हटाना है उसे नीचे टेबल में सिलेक्ट करें (बाईं ओर चेकबॉक्स; हेडर के चेकबॉक्स से सभी), फिर **🗑️ Delete Selected Rows** दबाएँ।")
                     _pv = st.session_state.setdefault("p5_pend_ver", 0)
-                    _pev = st.dataframe(p5_qs_df(_pend), hide_index=True, use_container_width=True,
-                                        on_select="rerun", selection_mode="multi-row", key=f"p5_pend_sel_{_pv}")
-                    _ppos = [i for i in (list(_pev.selection.rows) if _pev and _pev.selection else []) if i < len(_pend)]
+                    _pdf, _pact, _psig = p3s_colsearch(p5_qs_df(_pend), "p5pend")
+                    if _pdf.empty:
+                        st.info("🔎 कोई question मैच नहीं हुआ।")
+                    _pev = st.dataframe(_pdf, hide_index=True, use_container_width=True,
+                                        on_select="rerun", selection_mode="multi-row", key=f"p5_pend_sel_{_pv}_{_psig}")
+                    # सर्च लगा हो तब भी सिलेक्ट की गई row का असली question No. ("No." कॉलम) से सही position मिलती है
+                    _ppos = [int(_pdf.iloc[i]["No."]) - 1 for i in (list(_pev.selection.rows) if _pev and _pev.selection else [])
+                             if i < len(_pdf) and int(_pdf.iloc[i]["No."]) - 1 < len(_pend)]
                     _pc1, _pc2 = st.columns([3, 1])
                     if _ppos:
                         _pc1.warning(f"⚠️ कुल {len(_ppos)} question सिलेक्ट हैं — Delete दबाने पर ये Preview से हट जाएँगे।")
@@ -4794,9 +4871,14 @@ async function mkpdf(){
                     with st.expander(f"👁️ Save किए हुए {len(_p5_qs)} questions देखें / Delete करें", expanded=True):
                         st.caption("🔴 जिस question को Delete करना है, उसे नीचे टेबल में क्लिक करके सिलेक्ट करें (बाईं ओर चेकबॉक्स; ऊपर हेडर के चेकबॉक्स से सभी चुनें), फिर **🗑️ Delete Selected Rows** दबाएँ।")
                         _sv = st.session_state.setdefault("p5_sel_ver", 0)
-                        _sev = st.dataframe(p5_qs_df(_p5_qs), hide_index=True, use_container_width=True,
-                                            on_select="rerun", selection_mode="multi-row", key=f"p5_saved_sel_{_sv}")
-                        _spos = [i for i in (list(_sev.selection.rows) if _sev and _sev.selection else []) if i < len(_p5_qs)]
+                        _sdf, _sact, _ssig = p3s_colsearch(p5_qs_df(_p5_qs), "p5saved")
+                        if _sdf.empty:
+                            st.info("🔎 कोई question मैच नहीं हुआ।")
+                        _sev = st.dataframe(_sdf, hide_index=True, use_container_width=True,
+                                            on_select="rerun", selection_mode="multi-row", key=f"p5_saved_sel_{_sv}_{_ssig}")
+                        # सर्च लगा हो तब भी सिलेक्ट की गई row का असली question No. ("No." कॉलम) से सही position मिलती है
+                        _spos = [int(_sdf.iloc[i]["No."]) - 1 for i in (list(_sev.selection.rows) if _sev and _sev.selection else [])
+                                 if i < len(_sdf) and int(_sdf.iloc[i]["No."]) - 1 < len(_p5_qs)]
                         _sc1, _sc2 = st.columns([3, 1])
                         if _spos:
                             _sc1.warning(f"⚠️ कुल {len(_spos)} question सिलेक्ट हैं — Delete दबाने पर ये हमेशा के लिए हट जाएँगे (बाकी questions का No. अपने आप नए सिरे से लग जाएगा)।")
