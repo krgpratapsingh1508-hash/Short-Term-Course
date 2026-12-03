@@ -2907,10 +2907,13 @@ def p5_parse_table(df):
     return out
 
 
-def p5_student_paper(qs, form_no, seed, shuffle_opts=False):
-    """Ek student ka paper: (items, key, set_code). Order (seed + Form No.) se fixed — dobara print karne par wahi order aata hai."""
+P5_SETS = ["A", "B", "C", "D", "E", "F", "G", "H"]   # sirf 8 sets: Set A se Set H
+
+
+def p5_student_paper(qs, set_letter, seed, shuffle_opts=False):
+    """Ek Set ka paper: (items, key, set_code). Order (seed + Set letter) se fixed — dobara print karne par wahi order aata hai."""
     import random, zlib
-    rnd = random.Random(f"{seed}|{form_no}")
+    rnd = random.Random(f"{seed}|{set_letter}")
     order = list(range(len(qs)))
     rnd.shuffle(order)
     items, key = [], []
@@ -2925,7 +2928,7 @@ def p5_student_paper(qs, form_no, seed, shuffle_opts=False):
         new_a = P5_OPT_LETTERS[idx.index(P5_OPT_LETTERS.index(a))] if a in P5_OPT_LETTERS[:len(opts)] else ""
         items.append((n, q["q"], new_opts))
         key.append(new_a)
-    code = "%04d" % (zlib.crc32(",".join(map(str, order)).encode()) % 10000)
+    code = str(set_letter)
     return items, key, code
 
 
@@ -2953,7 +2956,7 @@ _P5_PAPER_HTML = """
  .ph table{width:100%;border-collapse:collapse;font-size:8.5pt;font-family:"Segoe UI","Noto Sans Devanagari",Arial,sans-serif;}
  .ph td{padding:.7mm 1.2mm;border:1px solid #777;}
  .ph hr{border:0;border-top:1.5px solid #000;margin:2mm 0 0 0;}
- .frm{break-inside:avoid;border:1.5px solid #000;padding:2mm 2.5mm 1.5mm 2.5mm;margin:0 0 2.5mm 0;font-size:9.5pt;line-height:1.2;}
+ .frm{break-inside:avoid;border:1.5px solid #000;padding:2mm 2.5mm 1.5mm 2.5mm;margin:0 0 1.5mm 0;font-size:9.5pt;line-height:1.2;}
  .frm .ft{text-align:center;font-weight:700;font-size:9.5pt;line-height:1.2;}
  .frm .fs{text-align:center;font-weight:700;text-decoration:underline;font-size:9.5pt;margin:.8mm 0 1mm 0;}
  .frm .fl{display:flex;align-items:flex-end;margin:1.6mm 0 0 0;}
@@ -2961,9 +2964,8 @@ _P5_PAPER_HTML = """
  .frm .fl>div+div{margin-left:4mm;}
  .frm .lb{white-space:nowrap;margin-right:1.5mm;}
  .frm .vl{flex:1;border-bottom:1px dotted #000;min-height:4.2mm;font-weight:700;padding-left:1mm;overflow:hidden;}
- .p1{display:flex;height:100%;}
- .p1 .lp{width:calc(50% - 3mm);padding-right:3mm;box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;height:100%;}
- .lp .bt{margin-top:auto;}
+ .p1{display:block;height:100%;}
+ .p1 .top{width:100%;}
  .frm .fs{background:#e9e9e9;border-bottom:1px solid #000;margin:-2mm -2.5mm 1.2mm -2.5mm;padding:1.1mm 0;letter-spacing:.3px;text-decoration:none;}
  .ins{border:1px solid #000;padding:1.5mm 2.5mm;margin:0 0 2.5mm 0;font-size:9pt;line-height:1.3;}
  .ins .it{font-weight:700;text-align:center;font-size:9pt;margin-bottom:.6mm;text-decoration:underline;}
@@ -2975,12 +2977,14 @@ _P5_PAPER_HTML = """
  .sg{display:flex;gap:6mm;margin:0 0 .5mm 0;}
  .sg>div{flex:1;text-align:center;font-size:8.5pt;line-height:1.25;}
  .sg .ln{display:block;height:15mm;border-bottom:1px solid #000;margin-bottom:1mm;}
- .p1 .qs{width:calc(50% - 3mm);height:100%;overflow:hidden;column-count:1;column-fill:auto;column-rule:0;border-left:1px solid #888;padding-left:3mm;box-sizing:border-box;margin-left:3mm;}
+ .p1 .qs{width:100%;overflow:hidden;column-fill:auto;box-sizing:border-box;}
  .cn{text-align:center;font-weight:700;font-size:12pt;line-height:1.25;margin:1mm 0 2mm 0;}
- .p1 .ph{margin-bottom:2mm;} .p1 .ph .code{margin-top:0;font-size:14pt;} .p1 .ph .ex{font-size:11pt;} .p1 .ph .sub{font-size:13pt;}
+ .p1 .ph{margin-bottom:1.5mm;} .p1 .cn{font-size:11.5pt;margin:0 0 1.5mm 0;}
+ .frm .fl .st{font-size:11pt;}
+ .sg2{display:flex;justify-content:space-between;margin-top:1mm;}
+ .sg2>div{width:42%;text-align:center;font-size:8.5pt;line-height:1.2;}
+ .sg2 .ln{display:block;height:9mm;border-bottom:1px solid #000;margin-bottom:.8mm;}
  .qs{column-count:2;column-gap:6mm;column-rule:1px solid #888;line-height:1.25;height:100%;column-fill:auto;}
- .cp .p1 .lp{width:38%;}
- .cp .p1 .qs{width:calc(62% - 6mm);column-count:2;column-gap:4mm;column-rule:1px solid #bbb;}
  .cp .qs{column-count:4;column-gap:4mm;column-rule:1px solid #bbb;line-height:1.12;}
  .cp .q{margin:0 0 .9mm 0;}
  .cp .o{margin-top:.2mm;}
@@ -2999,15 +3003,18 @@ function build(stu,fs){
   var src=stu.querySelector('.src'), out=stu.querySelector('.pages');
   out.innerHTML='';
   var cp=stu.getAttribute('data-compact')==='1';
-  var left=[].map.call(src.querySelectorAll('.cn,.ph,.frm,.ins,.bt'),function(n){return n.outerHTML;}).join('');
+  var left=[].map.call(src.querySelectorAll('.cn,.frm,.ins,.ph'),function(n){return n.outerHTML;}).join('');
   var qs=[].slice.call(src.querySelectorAll('.q')), pages=[];
   function mk(first){
     var pg=document.createElement('div'); pg.className='page'+(first?' p1pg':'')+(cp?' cp':'');
     var st=' style="font-size:'+fs+'pt"';
     pg.innerHTML=first
-      ? '<div class="body"><div class="p1"><div class="lp">'+left+'</div><div class="qs"'+st+'></div></div></div><div class="pn"></div>'
+      ? '<div class="body"><div class="p1"><div class="top">'+left+'</div><div class="qs"'+st+'></div></div></div><div class="pn"></div>'
       : '<div class="body"><div class="qs"'+st+'></div></div><div class="pn"></div>';
-    out.appendChild(pg); pages.push(pg); return pg;
+    out.appendChild(pg); pages.push(pg);
+    if(first){ var tp=pg.querySelector('.top'), bd=pg.querySelector('.body'), qb=pg.querySelector('.qs');
+      qb.style.height=Math.max(60, bd.clientHeight-tp.offsetHeight-2)+'px'; }
+    return pg;
   }
   var pg=mk(true);
   qs.forEach(function(q){
@@ -3058,9 +3065,13 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
     meta = meta or {}
     E = lambda x: _h.escape(str(x or ""))
     papers, key_rows = [], []
+    _set_cache = {}
     for i, (_, r) in enumerate(students.iterrows()):
         fn, nm, fa = str(r["Form No."]), str(r["Student Name"]), str(r["Father Name"])
-        items, key, code = p5_student_paper(qs, fn, seed, shuffle_opts)
+        _sl = P5_SETS[i % len(P5_SETS)]
+        if _sl not in _set_cache:
+            _set_cache[_sl] = p5_student_paper(qs, _sl, seed, shuffle_opts)
+        items, key, code = _set_cache[_sl]
         qh = []
         for n, qt, opts in items:
             def _opt(o):
@@ -3072,34 +3083,31 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
             qh.append(f'<div class="q"><b>{n}.</b>{qtxt}' + (f'<div class="o">{oh}</div>' if oh else "") + "</div>")
         mins = (f'<span>Min. Marks:{E(meta.get("min_marks"))}</span>' if str(meta.get("min_marks") or "").strip() else "<span></span>")
         hdr = ('<div class="ph">'
-               + (f'<div class="code">{E(meta.get("code"))}</div>' if str(meta.get("code") or "").strip() else "")
-               + (f'<div class="ex">{E(exam)}</div>' if exam else "")
-               + (f'<div class="sub">{E(subject)}</div>' if subject else "")
-               + (f'<div class="pap">{E(meta.get("paper"))}</div>' if str(meta.get("paper") or "").strip() else "")
                + f'<div class="tm"><span>Time:{E(time_txt)}</span>{mins}<span>Max.Marks:{E(max_marks)}</span></div>'
                + (f'<div class="qt">{E(meta.get("qtype"))}</div>' if str(meta.get("qtype") or "").strip() else "")
                + (f'<div class="nt"><span>NOTE:-{E(meta.get("note"))}</span><span>{E(meta.get("marks_line"))}</span></div>'
                   if (str(meta.get("note") or "").strip() or str(meta.get("marks_line") or "").strip()) else "")
                + '</div>')
         def _fl(*cells):
-            return '<div class="fl">' + "".join(f'<div><span class="lb">{l}</span><span class="vl">{E(v)}</span></div>' for l, v in cells) + '</div>'
+            return '<div class="fl">' + "".join(f'<div><span class="lb">{l}</span><span class="vl{" st" if l == "Set" else ""}">{E(v)}</span></div>' for l, v in cells) + '</div>'
+        # Form No., Name, Father's Name, Date of Exam khali (haath se bharenge); sirf Set bhara hua aata hai
         frm = ('<div class="frm"><div class="fs">STUDENT DETAILS / विद्यार्थी विवरण</div>'
-               + _fl(("Form No. / फॉर्म नं.", fn), ("Set", code))
-               + _fl(("Name / नाम", nm))
-               + _fl(("Father's Name / पिता का नाम", fa))
-               + _fl(("Subject/Paper / विषय", (subject + (" — " + str(meta.get("paper")) if str(meta.get("paper") or "").strip() else "")) if subject else str(meta.get("paper") or "")))
-               + _fl(("Date of Exam / दिनांक", date_txt), ("Roll No.", ""))
+               + _fl(("Form No. / फॉर्म नं.", ""), ("Name / नाम", ""), ("Father's Name / पिता का नाम", ""))
+               + _fl(("Subject / विषय", subject), ("Date of Exam / दिनांक", ""), ("Roll No.", ""), ("Set", code))
+               + '<div class="sg2"><div><span class="ln"></span>Signature of Invigilator<br>निरीक्षक के हस्ताक्षर</div>'
+               + '<div><span class="ln"></span>Signature of Student<br>विद्यार्थी के हस्ताक्षर</div></div>'
                + '</div>')
         _ins_lines = [x.strip() for x in str(meta.get("instr") or "").split("\n") if x.strip()]
         ins = ('<div class="ins"><div class="it">INSTRUCTIONS / निर्देश</div>' + "".join(f"<div>{k + 1}. {E(x)}</div>" for k, x in enumerate(_ins_lines)) + '</div>') if _ins_lines else ""
-        bt = ('<div class="bt"><div class="mk"><div class="mt">FOR EXAMINER USE / जाँचकर्ता हेतु</div><table>'
+        bt = ''  # (purana Examiner box + signature row hata diya; signatures ab Student Details box ke andar hain)
+        _old_bt = ('<div class="bt"><div class="mk"><div class="mt">FOR EXAMINER USE / जाँचकर्ता हेतु</div><table>'
               '<tr><td>Marks Obtained (in figures)<br>प्राप्तांक (अंकों में)<div class="bx"></div></td>'
               '<td>Marks Obtained (in words)<br>प्राप्तांक (शब्दों में)<div class="bx"></div></td></tr></table></div>'
               '<div class="sg"><div><span class="ln"></span>Signature of Student<br>विद्यार्थी के हस्ताक्षर</div>'
               '<div><span class="ln"></span>Signature of Invigilator<br>निरीक्षक के हस्ताक्षर</div>'
               '<div><span class="ln"></span>Signature of Examiner<br>कॉपी जाँचकर्ता के हस्ताक्षर</div></div></div>')
         papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}" data-maxpages="{int(max_pages or 0)}" data-compact="{1 if max_pages else 0}">'
-                      f'<div class="src"><div class="cn">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR</div>{hdr}{frm}{ins}{bt}{"".join(qh)}</div><div class="pages"></div></section>')
+                      f'<div class="src"><div class="cn">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR</div>{frm}{ins}{hdr}{"".join(qh)}</div><div class="pages"></div></section>')
         key_rows.append([fn, nm, code] + [(str(P5_OPT_LETTERS.index(x) + 1) + " (" + x + ")") if x in P5_OPT_LETTERS else "" for x in key])
     html = (_P5_PAPER_HTML.replace("__PAPERS__", "".join(papers)).replace("__N__", str(len(papers)))
             .replace("__PREV__", str(min(preview_n, len(papers)))))
@@ -4655,10 +4663,10 @@ async function mkpdf(){
                 elif _p5_stu.empty:
                     st.info("📋 P8 Master Database में अभी कोई student नहीं है।")
                 else:
-                    _g2, _g3 = st.columns(2)
                     _p5_exam = ""   # Exam का नाम paper में नहीं छपता
-                    _p5_sub = _g2.text_input("📖 Subject", key="p5_subject")
-                    _p5_date = _g3.text_input("📅 Date", value=pd.Timestamp.now().strftime("%d-%m-%Y"), key="p5_date")
+                    _p5_sub = st.text_input("📖 Subject", key="p5_subject")
+                    _p5_date = ""   # Date, Name, Form No., Father Name paper में खाली छपते हैं (हाथ से भरेंगे); सिर्फ़ Set भरा आता है
+                    st.caption("🅰️ Papers में सिर्फ़ 8 Set (A से H) बनते हैं; students को क्रम से Set A, B, C … H मिलते हैं (पास-पास वालों का Set अलग)।")
                     _h1, _h2, _h3, _h4 = st.columns(4)
                     _p5_time = _h1.text_input("⏱️ Time", value="1 Hour", key="p5_time")
                     _p5_max = _h2.text_input("🎯 Max Marks", value=str(len(_p5_qs)), key="p5_max")
@@ -4689,7 +4697,7 @@ async function mkpdf(){
                         st.info("कम से कम एक student चुनें।")
                     else:
                         _html, _key_df = p5_build_html(_p5_qs, _p5_use, _p5_seed.strip() or "SET1", _p5_shopt, _p5_exam.strip(), _p5_sub.strip(),
-                                                       _p5_date.strip(), _p5_time.strip(), _p5_max.strip(), _p5_font,
+                                                       _p5_date, _p5_time.strip(), _p5_max.strip(), _p5_font,
                                                        meta={"code": _p5_code, "paper": _p5_paper, "min_marks": _p5_min, "qtype": _p5_qtype,
                                                              "note": _p5_note, "marks_line": _p5_mline, "instr": _p5_instr},
                                                        max_pages=(2 if _p5_2pg else 0))
