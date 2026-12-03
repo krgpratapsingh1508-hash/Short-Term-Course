@@ -2128,6 +2128,44 @@ P1_FORM_COLUMNS = [
     "Permanent Address", "Mobile No.", "Email ID", "Form Date", "Place", "Entry Timestamp",
 ]
 
+P1_REMOVED_BACKUP = "p1_removed_by_master_backup.csv"
+
+
+def p1_prune_to_master(_d):
+    """P8 Master Database hi asli source hai: jis Form No. ki row master me nahi rahi, wo P1 se bhi hat jaati hai
+    (P2/P3/P6/P7 sab P1 se hi padhte hain). Hatane se pehle backup file me daal di jaati hai. Master load na ho paye to kuch nahi hatta."""
+    if _d.empty:
+        return _d
+    try:
+        _m = load_live_data().fillna("").astype(str)
+        if st.session_state.get("_live_db_load_error"):
+            return _d
+        _ids = {p67_row_id(_r) for _, _r in _m.iterrows()}
+        _fn = _d["Form No."].astype(str).str.strip()
+        _gone = (_fn != "") & (~_fn.isin(_ids))
+        if not _gone.any():
+            return _d
+        _bk = _d[_gone].copy()
+        _bk["Removed At"] = pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S")
+        _bk.to_csv(P1_REMOVED_BACKUP, mode="a", header=not os.path.exists(P1_REMOVED_BACKUP), index=False, encoding="utf-8-sig")
+        _keep = _d[~_gone].reset_index(drop=True)
+        _keep[P1_FORM_COLUMNS].to_csv(P1_FORM_FILE, index=False, encoding="utf-8-sig")
+        return _keep
+    except Exception:
+        return _d
+
+
+def p1_master_delete(form_nos):
+    """P1/P3 se hatayi gayi entries ko P8 Master Database se bhi hata deta hai (taaki P6/P7 me bhi na dikhein)."""
+    _set = {str(x).strip() for x in form_nos if str(x).strip()}
+    if not _set:
+        return
+    _m = load_live_data().fillna("").astype(str)
+    _mask = _m.apply(lambda _r: p67_row_id(_r) in _set, axis=1)
+    if _mask.any():
+        save_live_data(_m[~_mask].reset_index(drop=True))
+
+
 def p1_form_load():
     if os.path.exists(P1_FORM_FILE):
         try:
@@ -2135,7 +2173,7 @@ def p1_form_load():
             for _c in P1_FORM_COLUMNS:
                 if _c not in _d.columns:
                     _d[_c] = ""
-            return _d[P1_FORM_COLUMNS]
+            return p1_prune_to_master(_d[P1_FORM_COLUMNS])
         except Exception:
             pass
     return pd.DataFrame(columns=P1_FORM_COLUMNS)
@@ -3560,6 +3598,7 @@ else:
             st.subheader(f"📋 अब तक की एंट्रियाँ ({len(_p1_df)})")
             if _p1_df.empty:
                 st.info("अभी कोई एंट्री नहीं है।")
+                st.dataframe(_p1_df, hide_index=True, use_container_width=True)
             else:
                 st.caption("गलती सुधारने के लिए सेल पर डबल-क्लिक करें; रो हटाने के लिए उसे चुनकर Delete दबाएँ; फिर नीचे 'Save Changes' दबाएँ।")
                 _p1_edit = st.data_editor(_p1_df, num_rows="dynamic", use_container_width=True, hide_index=True, key="p1_entries_editor")
@@ -3812,6 +3851,7 @@ else:
                 render_inline_filter_table(_p3_view, height=520)
             elif _p3_view.empty:
                 st.info("अभी P1 में कोई एंट्री नहीं हुई है।" if _p3_df.empty else "🔎 कोई रिकॉर्ड मैच नहीं हुआ।")
+                st.dataframe(_p3_df.iloc[0:0], hide_index=True, use_container_width=True)
             else:
                 # 🔴 P15 ki Master file jaisa Delete: row par click/checkbox se select karo, phir "Delete Selected Rows"
                 st.caption("🔴 जिस एंट्री को Delete करना है, उसे नीचे टेबल में क्लिक करके सिलेक्ट करें (बाईं ओर चेकबॉक्स; ऊपर हेडर के चेकबॉक्स से सभी चुनें), फिर **🗑️ Delete Selected Rows** दबाएँ।")
@@ -3835,6 +3875,7 @@ else:
                         _ids = [i for i in _p3_marked["_row_id"].tolist() if i in _full_now.index]
                         _names = [f"{_full_now.loc[i, 'Form No.']}" for i in _ids]
                         p1_form_save(_full_now.drop(index=_ids).reset_index(drop=True))
+                        p1_master_delete([_full_now.loc[i, "Form No."] for i in _ids])
                         st.session_state["p3_sel_ver"] = _p3_ver + 1
                         st.session_state["p3_del_msg"] = f"🗑️ {len(_ids)} एंट्री हटा दी गई: " + ", ".join(_names)
                         st.rerun()
@@ -4024,7 +4065,9 @@ async function mkpdf(){
 
             with _p6_body:
                 if not _p6_draft:
-                    st.info("📋 P6 अभी खाली है। **📄 Blank List** दबाएँ — student list यहाँ आ जाएगी। (जिनके marks Save हो चुके हैं वे P7 में देखें।)")
+                    st.info("📋 P8 Master Database में अभी कोई student नहीं है — इसलिए P6 खाली है।")
+                    _p6_cols = ["Form No.", "Student Name", "Father Name", "Marks Obtained", "Percentage"] + (["Signature"] if st.session_state.get("p6_sign", False) else [])
+                    st.dataframe(pd.DataFrame(columns=_p6_cols), hide_index=True, use_container_width=True)
                     st.caption(f"🔎 P8 Master Database: {st.session_state.get('p67_master_rows', 0)} rows | list में आने लायक students: {len(_p6_stu)} | "
                                f"marks पहले Save: {sum(1 for f in _p6_stu['Form No.'] if f in p6_marks_load())} | बिना ID/दोहरे ID वाली rows: {st.session_state.get('p67_skipped', 0)}")
                 else:
@@ -4077,7 +4120,9 @@ async function mkpdf(){
             st.caption("Form No., Student Name, Father Name और Grade — सिर्फ़ Grade P7 में आता है — P6 में 💾 Save to Database दबाने पर।")
             _p7 = p67_base_df()
             if _p7.empty:
-                st.info("P8 Master Database में अभी कोई student नहीं है (Admission Application Number वाली entry चाहिए)।")
+                st.info("P8 Master Database में अभी कोई student नहीं है — इसलिए P7 खाली है।")
+                st.dataframe(pd.DataFrame(columns=["Form No.", "Student Name", "Father Name", "Grade"] + (["Signature"] if st.session_state.get("p7_sign", False) else [])),
+                             hide_index=True, use_container_width=True)
             else:
                 _p7["Grade"] = [p67_grade(_x) for _x in _p7["Marks Obtained"]]
                 _p7_out = _p7[["Form No.", "Student Name", "Father Name", "Grade"]]
