@@ -2306,17 +2306,31 @@ def p67_grade(marks):
     return P7_FAIL_GRADE
 
 
+P67_ID_COLUMNS = ["Admission Application Number", "Application Number", "Roll No.", "Unique ID", "Enrollment No.", "Application Enrollment No."]
+
+
 def p67_students():
-    """Sari student list P8 ke Master Database se. Columns: Form No., Student Name, Father Name (Form No. = Admission Application Number)."""
+    """Sari student list P8 ke Master Database se. Columns: Form No., Student Name, Father Name.
+    Form No. = pehla bhara hua ID: Admission Application Number -> Application Number -> Roll No. -> Unique ID -> Enrollment No."""
     _m = load_live_data().fillna("").astype(str)
-    _rows = []
-    _seen = set()
+    _rows, _seen, _skip = [], set(), 0
     for _, _r in _m.iterrows():
-        _fn = _r.get("Admission Application Number", "").strip()
+        _nm = str(_r.get("Student Name", "")).strip()
+        _fn = ""
+        for _c in P67_ID_COLUMNS:
+            _v = str(_r.get(_c, "")).strip()
+            if _v and _v.lower() != "nan":
+                _fn = _v
+                break
+        if not _nm and not _fn:
+            continue
         if not _fn or _fn in _seen:
+            _skip += 1
             continue
         _seen.add(_fn)
-        _rows.append({"Form No.": _fn, "Student Name": _r.get("Student Name", "").strip(), "Father Name": _r.get("Father Name", "").strip()})
+        _rows.append({"Form No.": _fn, "Student Name": _nm, "Father Name": str(_r.get("Father Name", "")).strip()})
+    st.session_state["p67_master_rows"] = len(_m)
+    st.session_state["p67_skipped"] = _skip
     return pd.DataFrame(_rows, columns=["Form No.", "Student Name", "Father Name"])
 
 
@@ -3794,6 +3808,9 @@ async function mkpdf(){
             _p6_msg = st.session_state.pop("p6_msg", None)
             if _p6_msg:
                 st.success(_p6_msg)
+            _p6_err = st.session_state.pop("p6_msg_err", None)
+            if _p6_err:
+                st.error(_p6_err)
             st.session_state.setdefault("p6_entry_mode", True)
             st.session_state.setdefault("p6_show_upload", False)
             st.session_state.setdefault("p6_ver", 0)
@@ -3815,7 +3832,10 @@ async function mkpdf(){
                     _saved = p6_marks_load()
                     _all = p67_students()["Form No."].tolist()
                     _new = {fn: (_saved.get(fn, "") if _p6_incl else "") for fn in _all if _p6_incl or fn not in _saved}
-                    if _new:
+                    if not _all:
+                        st.session_state["p6_msg_err"] = (f"P8 Master Database में {st.session_state.get('p67_master_rows', 0)} rows हैं पर कोई student list नहीं बनी "
+                                                          f"(ID / Application Number खाली या दोहराया हुआ: {st.session_state.get('p67_skipped', 0)} rows)।")
+                    elif _new:
                         p6_draft_save(_new)
                         st.session_state["p6_ver"] += 1
                         st.session_state["p6_msg"] = f"📄 {len(_new)} students की list आ गई।"
@@ -3828,6 +3848,8 @@ async function mkpdf(){
                               help="Marks list की photo — नंबर अपने आप भर जाएँगे।"):
                     st.session_state["p6_show_upload"] = not st.session_state["p6_show_upload"]
                     st.rerun()
+                if st.session_state.get("p67_skipped"):
+                    st.warning(f"⚠️ Master में {st.session_state['p67_skipped']} rows बिना ID / दोहरे ID की हैं — वे list में नहीं आईं।")
                 st.checkbox("Blank List में वे students भी लाएँ जिनके marks पहले Save हो चुके हैं (marks के साथ)", key="p6_incl_saved")
 
             # ---- photo se marks ----
