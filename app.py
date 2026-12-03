@@ -2805,6 +2805,13 @@ def p5_parse_text(txt):
     return out
 
 
+def p5_qs_df(qs):
+    """Questions list -> table (display ke liye)."""
+    return pd.DataFrame([{"No.": i + 1, "Question": str(q["q"]).replace("\n", " / "),
+                          **{P5_OPT_LETTERS[k]: str(o).replace("\n", " / ") for k, o in enumerate(q["opts"])},
+                          "Ans": q.get("ans", "")} for i, q in enumerate(qs)])
+
+
 def p5_parse_table(df):
     """Excel/CSV -> questions. Columns: Question (ya प्रश्न), A/B/C/D (ya Option A..), Answer (optional)."""
     def norm(c):
@@ -4426,11 +4433,13 @@ async function mkpdf(){
 
         elif current_panel_id == "P5":
             st.header(f"📝 {get_panel_title('P5')}")
-            st.caption("100 objective questions डालें → हर student को उसी के Form No. के हिसाब से अलग क्रम (ऊपर-नीचे) में प्रश्न मिलेंगे, ताकि चीटिंग न हो। A4 की एक side पर 2 column में print।")
+            st.caption("100 objective questions डालें → हर student को उसी के Form No. के हिसाब से अलग क्रम (ऊपर-नीचे) में प्रश्न मिलेंगे, ताकि चीटिंग न हो। A4 Landscape में 2 column में print, कई pages और हर page पर Page No.।")
             _p5_qs = p5_questions_load()
             _p5_t1, _p5_t2 = st.tabs(["① Questions डालें", "② Papers बनाएँ / Print"])
 
             with _p5_t1:
+                if st.session_state.get("p5_del_msg"):
+                    st.success(st.session_state.pop("p5_del_msg"))
                 st.markdown(f"**📚 अभी Save किए हुए questions: {len(_p5_qs)}**")
                 _p5_mode = st.radio("Questions कैसे डालेंगे?", ["✍️ Text paste करें", "📤 Excel / CSV upload करें"], horizontal=True, key="p5_mode")
                 _p5_new = None
@@ -4461,8 +4470,18 @@ async function mkpdf(){
                         st.warning(f"⚠️ आपने 100 questions बताए थे, यहाँ {len(_pend)} मिले — एक बार नीचे list जाँच लें।")
                     if _no_opt:
                         st.warning("⚠️ इन question numbers में 2 से कम options पहचाने गए: " + ", ".join(map(str, _no_opt[:30])))
-                    st.dataframe(pd.DataFrame([{"No.": i + 1, "Question": q["q"], **{P5_OPT_LETTERS[k]: o for k, o in enumerate(q["opts"])}, "Ans": q["ans"]}
-                                               for i, q in enumerate(_pend)]), hide_index=True, use_container_width=True)
+                    st.caption("🔴 जो question हटाना है उसे नीचे टेबल में सिलेक्ट करें (बाईं ओर चेकबॉक्स; हेडर के चेकबॉक्स से सभी), फिर **🗑️ Delete Selected Rows** दबाएँ।")
+                    _pv = st.session_state.setdefault("p5_pend_ver", 0)
+                    _pev = st.dataframe(p5_qs_df(_pend), hide_index=True, use_container_width=True,
+                                        on_select="rerun", selection_mode="multi-row", key=f"p5_pend_sel_{_pv}")
+                    _ppos = [i for i in (list(_pev.selection.rows) if _pev and _pev.selection else []) if i < len(_pend)]
+                    _pc1, _pc2 = st.columns([3, 1])
+                    if _ppos:
+                        _pc1.warning(f"⚠️ कुल {len(_ppos)} question सिलेक्ट हैं — Delete दबाने पर ये Preview से हट जाएँगे।")
+                    if _pc2.button("🗑️ Delete Selected Rows", type="primary", use_container_width=True, disabled=not _ppos, key="p5_pend_del_btn"):
+                        st.session_state["p5_pending"] = [q for i, q in enumerate(_pend) if i not in set(_ppos)]
+                        st.session_state["p5_pend_ver"] = _pv + 1
+                        st.rerun()
                     _s1, _s2 = st.columns(2)
                     if _s1.button("💾 ये Questions Save करें", key="p5_save_btn", type="primary", use_container_width=True):
                         p5_questions_save(_pend)
@@ -4473,9 +4492,21 @@ async function mkpdf(){
                         st.session_state.pop("p5_pending", None)
                         st.rerun()
                 elif _p5_qs:
-                    with st.expander(f"👁️ Save किए हुए {len(_p5_qs)} questions देखें"):
-                        st.dataframe(pd.DataFrame([{"No.": i + 1, "Question": q["q"], **{P5_OPT_LETTERS[k]: o for k, o in enumerate(q["opts"])}, "Ans": q.get("ans", "")}
-                                                   for i, q in enumerate(_p5_qs)]), hide_index=True, use_container_width=True)
+                    with st.expander(f"👁️ Save किए हुए {len(_p5_qs)} questions देखें / Delete करें", expanded=True):
+                        st.caption("🔴 जिस question को Delete करना है, उसे नीचे टेबल में क्लिक करके सिलेक्ट करें (बाईं ओर चेकबॉक्स; ऊपर हेडर के चेकबॉक्स से सभी चुनें), फिर **🗑️ Delete Selected Rows** दबाएँ।")
+                        _sv = st.session_state.setdefault("p5_sel_ver", 0)
+                        _sev = st.dataframe(p5_qs_df(_p5_qs), hide_index=True, use_container_width=True,
+                                            on_select="rerun", selection_mode="multi-row", key=f"p5_saved_sel_{_sv}")
+                        _spos = [i for i in (list(_sev.selection.rows) if _sev and _sev.selection else []) if i < len(_p5_qs)]
+                        _sc1, _sc2 = st.columns([3, 1])
+                        if _spos:
+                            _sc1.warning(f"⚠️ कुल {len(_spos)} question सिलेक्ट हैं — Delete दबाने पर ये हमेशा के लिए हट जाएँगे (बाकी questions का No. अपने आप नए सिरे से लग जाएगा)।")
+                        if _sc2.button("🗑️ Delete Selected Rows", type="primary", use_container_width=True, disabled=not _spos, key="p5_saved_del_btn"):
+                            _keep = [q for i, q in enumerate(_p5_qs) if i not in set(_spos)]
+                            p5_questions_save(_keep)
+                            st.session_state["p5_sel_ver"] = _sv + 1
+                            st.session_state["p5_del_msg"] = f"🗑️ {len(_spos)} question हटा दिए गए — अब {len(_keep)} questions बचे हैं।"
+                            st.rerun()
 
             with _p5_t2:
                 _p5_stu = p67_students()
