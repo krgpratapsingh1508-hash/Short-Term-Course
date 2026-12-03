@@ -4694,8 +4694,11 @@ async function mkpdf(){
                     _p5_instr = st.text_area("📋 निर्देश / Instructions (optional — हर line अलग; खाली छोड़ेंगे तो box नहीं आएगा)", value="", height=80, key="p5_instr")
                     _p5_shopt = st.checkbox("🔀 Options (A/B/C/D) भी हर student के लिए आपस में बदलें", value=False, key="p5_shopt",
                                             help="बंद रखने पर सिर्फ़ questions ऊपर-नीचे होंगे, options वैसे ही रहेंगे।")
-                    _p5_2pg = st.checkbox("📄 पूरा paper सिर्फ़ 2 pages में लाएँ (font अपने आप छोटा होगा)", value=True, key="p5_2pg",
-                                          help="चालू रहने पर 100 questions भी 2 pages में आ जाते हैं; font ज़रूरत के हिसाब से अपने आप छोटा होता है (सबसे छोटा 4.5pt)। बंद करने पर Font slider जितना बड़ा font और ज़्यादा pages।")
+                    _p5_pg_opts = {"♾️ कोई limit नहीं (जितने pages लगें, Font slider के हिसाब से)": 0,
+                                   "📄 सिर्फ़ 1 page": 1, "📄 सिर्फ़ 2 pages": 2, "📄 सिर्फ़ 3 pages": 3}
+                    _p5_pg_sel = st.selectbox("📑 Pages की limit", list(_p5_pg_opts.keys()), index=0, key="p5_pg_limit",
+                                              help="limit चुनने पर font अपने आप छोटा होता है ताकि paper उतने pages में आ जाए (सबसे छोटा 4.5pt)। 'कोई limit नहीं' में Font slider जितना बड़ा font और ज़रूरत के हिसाब से pages बनेंगे।")
+                    _p5_maxpg = _p5_pg_opts[_p5_pg_sel]
                     _p5_all = st.checkbox("सभी students के papers बनाएँ", value=True, key="p5_all")
                     _p5_use = _p5_stu
                     if not _p5_all:
@@ -4709,7 +4712,7 @@ async function mkpdf(){
                                                        _p5_date, _p5_time.strip(), _p5_max.strip(), _p5_font,
                                                        meta={"code": _p5_code, "paper": _p5_paper, "min_marks": _p5_min, "qtype": _p5_qtype,
                                                              "note": _p5_note, "marks_line": _p5_mline, "instr": _p5_instr},
-                                                       max_pages=(2 if _p5_2pg else 0))
+                                                       max_pages=_p5_maxpg)
                         st.markdown(f"**👥 Papers: {len(_p5_use)} | ❓ हर paper में questions: {len(_p5_qs)}**")
                         components.html(_html, height=900, scrolling=True)
                         st.caption("🖨️ Print dialog में Paper = A4, Scale = 100%, One-sided रखें। सारे questions अपने आप कई pages में बँटते हैं और हर page के नीचे Page No. आता है।")
