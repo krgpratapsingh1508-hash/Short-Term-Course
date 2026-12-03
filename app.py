@@ -2362,6 +2362,7 @@ def p67_base_df():
 # Draft sirf P6 me rehti hai. 💾 Save to Database dabate hi marks P7 (p6_marks.csv) me chale jaate hain
 # aur P6 ki draft list khali ho jaati hai.
 # ==========================================================
+P6_AUTOLOAD_FLAG = "p6_autoload_done.flag"   # ek baar auto-load / ya Save ho gaya -> ab P6 sirf Blank List dabane par bharega
 P6_DRAFT_FILE = "p6_draft.csv"        # P6 me abhi chal rahi list: Form No. -> Marks Obtained (khali bhi ho sakta hai)
 
 
@@ -3832,8 +3833,8 @@ async function mkpdf(){
             _p6_draft = p6_draft_load()
             _p6_stu = p67_students()
             # 🆕 P6 pehli baar kholne par (session me ek baar) list apne aap aa jaye — baad me Save karke khali ho to khali hi rahe
-            if not _p6_draft and not st.session_state.get("p6_autoloaded"):
-                st.session_state["p6_autoloaded"] = True
+            if not _p6_draft and not os.path.exists(P6_AUTOLOAD_FLAG):
+                open(P6_AUTOLOAD_FLAG, "w").write("1")
                 _sv = p6_marks_load()
                 _auto = {fn: "" for fn in _p6_stu["Form No."].tolist() if fn not in _sv}
                 if _auto:
@@ -3939,6 +3940,7 @@ async function mkpdf(){
                 _m.update(_to_save)
                 p6_marks_save(_m)
                 p6_draft_save({})
+                open(P6_AUTOLOAD_FLAG, "w").write("1")
                 st.session_state["p6_ver"] += 1
                 st.session_state["p6_ocr_done"] = set()
                 st.session_state["p6_show_upload"] = False
