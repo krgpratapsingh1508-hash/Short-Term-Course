@@ -2752,7 +2752,7 @@ def _p5_split_options(text):
 
 
 _P5_NUM_RE = re.compile(r"^\s*(?:Q\.?\s*)?\d{1,3}\s*[\.\)\-:]\s+", re.I)
-_P5_ANS_RE = re.compile(r"^\s*(?:ans(?:wer)?|उत्तर|सही\s*उत्तर)\s*[:\-=\.]?\s*\(?([A-Ea-eकखगघ1-4])\)?\s*$", re.I)
+_P5_ANS_RE = re.compile(r"^\s*(?:ans(?:wer)?|उत्तर|सही\s*उत्तर)\s*(?:[:\-=\.]\s*\(?([A-Ea-eकखगघ1-4])|\(([A-Ea-eकखगघ1-4])\))(?![A-Za-z0-9\u0900-\u097F]).*$", re.I)
 
 
 def p5_parse_text(txt):
@@ -2783,7 +2783,7 @@ def p5_parse_text(txt):
         for l in b:
             m = _P5_ANS_RE.match(l)
             if m:
-                ans = _p5_letter(m.group(1))
+                ans = _p5_letter(m.group(1) or m.group(2))
             else:
                 body.append(l.strip())
         text = "\n".join(body)
@@ -2847,14 +2847,14 @@ def p5_student_paper(qs, form_no, seed, shuffle_opts=False):
 _P5_PAPER_HTML = """
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
 <style>
- @page{size:A4 portrait;margin:7mm;}
+ @page{size:A4 landscape;margin:7mm;}
  body{margin:0;font-family:"Times New Roman","Noto Sans Devanagari",serif;background:#e8ecf2;}
  .bar{position:sticky;top:0;z-index:5;background:#e8ecf2;padding:6px 8px;display:flex;gap:12px;align-items:center;font-family:"Segoe UI",Arial,sans-serif;}
  .bar button{height:40px;padding:0 22px;border:0;border-radius:10px;color:#fff;font-size:15px;font-weight:700;cursor:pointer;background:linear-gradient(135deg,#2F6FDB,#1B4A9C);font-family:inherit;}
  .bar span{font-size:12.5px;color:#444;}
  .src{display:none;}
  .np{display:none;} .showall .np{display:block;}
- .page{position:relative;width:196mm;height:282mm;margin:8px auto;background:#fff;color:#000;box-sizing:border-box;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.25);page-break-after:always;break-after:page;}
+ .page{position:relative;width:283mm;height:195mm;margin:8px auto;background:#fff;color:#000;box-sizing:border-box;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.25);page-break-after:always;break-after:page;}
  .page .body{height:calc(100% - 10mm);overflow:hidden;}
  .page .pn{position:absolute;left:0;right:0;bottom:2mm;text-align:center;font-size:10pt;font-weight:700;}
  .ph{margin-bottom:2.5mm;}
@@ -2875,7 +2875,7 @@ _P5_PAPER_HTML = """
  .o span{display:block;}
  @media print{ body{background:#fff;} .bar{display:none;} .page{margin:0;box-shadow:none;} }
 </style>
-<div class="bar"><button onclick="doPrint()">🖨️ Print (सभी __N__ papers)</button><span>Preview में पहले __PREV__ papers दिखते हैं; Print में सब आते हैं। सारे questions अपने आप कई pages में बँटते हैं, हर page के नीचे Page No. आता है। Print dialog में Scale 100%, A4 रखें।</span></div>
+<div class="bar"><button onclick="doPrint()">🖨️ Print (सभी __N__ papers)</button><span>Preview में पहले __PREV__ papers दिखते हैं; Print में सब आते हैं। सारे questions अपने आप कई pages में बँटते हैं, हर page के नीचे Page No. आता है। Print dialog में A4 / Landscape, Scale 100% रखें।</span></div>
 <div id="wrap">__PAPERS__</div>
 <script>
 function fits(pg){ var b=pg.querySelector('.body'); return b.scrollHeight<=b.clientHeight+1; }
