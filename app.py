@@ -2573,7 +2573,7 @@ def p67_excel_bytes(df_out, title, sign=False):
     _cols = ["S.No."] + list(_df.columns)
     wb = Workbook()
     ws = wb.active
-    ws.title = title[:28]
+    ws.title = (re.sub(r"[\\/*?:\[\]]", "-", str(title)).strip("' ")[:28] or "Sheet1")   # Excel sheet name me : / \ ? * [ ] allowed nahi
     n = len(_cols)
     _last = get_column_letter(n)
     for _r, (_txt, _font) in enumerate([
