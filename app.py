@@ -2966,9 +2966,10 @@ _P5_PAPER_HTML = """
  .frm .vl{flex:1;border-bottom:1px dotted #000;min-height:4.2mm;font-weight:700;padding-left:1mm;overflow:hidden;}
  .p1{display:flex;height:100%;}
  .p1 .lp{width:calc(50% - 3mm);padding-right:3mm;box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;height:100%;}
- .lp .bt{margin-top:auto;flex:none;}
- .lp .qsl{flex:1;min-height:0;overflow:hidden;line-height:1.25;margin:1mm 0 1.5mm 0;}
- .bt .sg{justify-content:flex-end;} .bt .sg>div{flex:0 0 55%;} .bt .sg .ln{height:9mm;}
+ .lp .bt{flex:none;}
+ .lp .qsl{flex:1;min-height:0;overflow:hidden;line-height:1.25;margin:1mm 0 0 0;}
+ .bt .sg{gap:6mm;margin:0 0 1.5mm 0;} .bt .sg .ln{height:9mm;}
+ .mk{margin:0 0 2mm 0;}
  .frm .fs{background:#e9e9e9;border-bottom:1px solid #000;margin:-2mm -2.5mm 1.2mm -2.5mm;padding:1.1mm 0;letter-spacing:.3px;text-decoration:none;}
  .ins{border:1px solid #000;padding:1.5mm 2.5mm;margin:0 0 2.5mm 0;font-size:9pt;line-height:1.3;}
  .ins .it{font-weight:700;text-align:center;font-size:9pt;margin-bottom:.6mm;text-decoration:underline;}
@@ -2986,7 +2987,7 @@ _P5_PAPER_HTML = """
  .cn{text-align:center;font-weight:700;font-size:12pt;line-height:1.25;margin:1mm 0 2mm 0;}
  .p1 .ph{margin-bottom:1.5mm;} .p1 .cn{font-size:11.5pt;margin:0 0 1.5mm 0;}
  .frm .fl .st{font-size:11pt;}
- .sg2{display:flex;justify-content:space-between;margin-top:1mm;}
+ .sg2{display:flex;justify-content:flex-end;margin-top:1mm;}
  .sg2>div{width:44%;text-align:center;font-size:8.5pt;line-height:1.2;}
  .sg2 .ln{display:block;height:9mm;border-bottom:1px solid #000;margin-bottom:.8mm;}
  .qs{column-count:2;column-gap:6mm;column-rule:1px solid #888;line-height:1.25;height:100%;column-fill:auto;}
@@ -3008,14 +3009,13 @@ function build(stu,fs){
   var src=stu.querySelector('.src'), out=stu.querySelector('.pages');
   out.innerHTML='';
   var cp=stu.getAttribute('data-compact')==='1';
-  var left=[].map.call(src.querySelectorAll('.cn,.frm,.ins,.ph'),function(n){return n.outerHTML;}).join('');
-  var btn=src.querySelector('.bt'), bt=btn?btn.outerHTML:'';
+  var left=[].map.call(src.querySelectorAll('.cn,.frm,.bt,.ins,.ph'),function(n){return n.outerHTML;}).join('');
   var qs=[].slice.call(src.querySelectorAll('.q')), pages=[], leftFull=false;
   function mk(first){
     var pg=document.createElement('div'); pg.className='page'+(first?' p1pg':'')+(cp?' cp':'');
     var st=' style="font-size:'+fs+'pt"';
     pg.innerHTML=first
-      ? '<div class="body"><div class="p1"><div class="lp">'+left+bt+'</div><div class="qs"'+st+'></div></div></div><div class="pn"></div>'
+      ? '<div class="body"><div class="p1"><div class="lp">'+left+'<div class="qsl"'+st+'></div></div><div class="qs"'+st+'></div></div></div><div class="pn"></div>'
       : '<div class="body"><div class="qs"'+st+'></div></div><div class="pn"></div>';
     out.appendChild(pg); pages.push(pg);
     return pg;
@@ -3023,6 +3023,10 @@ function build(stu,fs){
   var pg=mk(true);
   qs.forEach(function(q){
     var c=q.cloneNode(true);
+    if(!leftFull){
+      var lb=pages[0].querySelector('.qsl'); lb.appendChild(c);
+      if(lb.scrollHeight>lb.clientHeight+1){ lb.removeChild(c); leftFull=true; } else { return; }
+    }
     var box=pg.querySelector('.qs');
     box.appendChild(c);
     if(!fits(pg) && box.children.length>1){
@@ -3102,17 +3106,17 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
                + _fl(("Father's Name / पिता का नाम", ""))
                + _fl(("Subject / विषय", subject))
                + _fl(("Date of Exam / दिनांक", ""), ("Roll No.", ""))
-               + '<div class="sg2"><div><span class="ln"></span>Signature of Invigilator<br>निरीक्षक के हस्ताक्षर</div>'
-               + '<div><span class="ln"></span>Signature of Student<br>विद्यार्थी के हस्ताक्षर</div></div>'
+               + '<div class="sg2"><div><span class="ln"></span>Signature of Student<br>विद्यार्थी के हस्ताक्षर</div></div>'
                + '</div>')
         _ins_lines = [x.strip() for x in str(meta.get("instr") or "").split("\n") if x.strip()]
         ins = ('<div class="ins"><div class="it">INSTRUCTIONS / निर्देश</div>' + "".join(f"<div>{k + 1}. {E(x)}</div>" for k, x in enumerate(_ins_lines)) + '</div>') if _ins_lines else ""
         bt = ('<div class="bt"><div class="mk"><div class="mt">FOR EXAMINER USE / जाँचकर्ता हेतु</div><table>'
               '<tr><td>Marks Obtained (in figures)<br>प्राप्तांक (अंकों में)<div class="bx"></div></td>'
               '<td>Marks Obtained (in words)<br>प्राप्तांक (शब्दों में)<div class="bx"></div></td></tr></table></div>'
-              '<div class="sg"><div><span class="ln"></span>Signature of Examiner<br>कॉपी जाँचकर्ता के हस्ताक्षर</div></div></div>')
+              '<div class="sg"><div><span class="ln"></span>Signature of Invigilator<br>निरीक्षक के हस्ताक्षर</div>'
+              '<div><span class="ln"></span>Signature of Examiner<br>कॉपी जाँचकर्ता के हस्ताक्षर</div></div></div>')
         papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}" data-maxpages="{int(max_pages or 0)}" data-compact="{1 if max_pages else 0}">'
-                      f'<div class="src"><div class="cn">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR</div>{frm}{ins}{hdr}{bt}{"".join(qh)}</div><div class="pages"></div></section>')
+                      f'<div class="src"><div class="cn">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR</div>{frm}{bt}{ins}{hdr}{"".join(qh)}</div><div class="pages"></div></section>')
         key_rows.append([fn, nm, code] + [(str(P5_OPT_LETTERS.index(x) + 1) + " (" + x + ")") if x in P5_OPT_LETTERS else "" for x in key])
     html = (_P5_PAPER_HTML.replace("__PAPERS__", "".join(papers)).replace("__N__", str(len(papers)))
             .replace("__PREV__", str(min(preview_n, len(papers)))))
