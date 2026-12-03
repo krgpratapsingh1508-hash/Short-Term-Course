@@ -2786,7 +2786,7 @@ def p5_parse_text(txt):
                 ans = _p5_letter(m.group(1))
             else:
                 body.append(l.strip())
-        text = " ".join(body)
+        text = "\n".join(body)
         if has_num:
             text = _P5_NUM_RE.sub("", text, count=1)
         q, opts = _p5_split_options(text)
@@ -2871,8 +2871,8 @@ _P5_PAPER_HTML = """
  .qs{column-count:2;column-gap:6mm;column-rule:1px solid #888;line-height:1.25;}
  .q{break-inside:avoid;margin:0 0 1.6mm 0;}
  .q b{margin-right:.8mm;}
- .o{display:flex;flex-wrap:wrap;gap:0 3.2mm;padding-left:3.4mm;}
- .o span{display:inline-block;}
+ .o{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;gap:0 3mm;padding-left:3.4mm;margin-top:.6mm;}
+ .o span{display:block;}
  @media print{ body{background:#fff;} .bar{display:none;} .page{margin:0;box-shadow:none;} }
 </style>
 <div class="bar"><button onclick="doPrint()">🖨️ Print (सभी __N__ papers)</button><span>Preview में पहले __PREV__ papers दिखते हैं; Print में सब आते हैं। सारे questions अपने आप कई pages में बँटते हैं, हर page के नीचे Page No. आता है। Print dialog में Scale 100%, A4 रखें।</span></div>
@@ -2924,8 +2924,13 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
         items, key, code = p5_student_paper(qs, fn, seed, shuffle_opts)
         qh = []
         for n, qt, opts in items:
-            oh = "".join(f"<span>({P5_OPT_LETTERS[k]}) {_h.escape(o)}</span>" for k, o in enumerate(opts))
-            qh.append(f'<div class="q"><b>{n}.</b>{_h.escape(qt)}' + (f'<div class="o">{oh}</div>' if oh else "") + "</div>")
+            def _opt(o):
+                ls = [x.strip() for x in str(o).split("\n") if x.strip()]
+                return _h.escape(ls[0] + (" (" + " ".join(ls[1:]) + ")" if len(ls) > 1 else "")) if ls else ""
+            oh = "".join(f"<span>{k + 1}. {_opt(o)}</span>" for k, o in enumerate(opts))
+            qtxt = "<br>".join(_h.escape(x.strip()) for x in str(qt).split("\n") if x.strip())
+            rows = (len(opts) + 1) // 2
+            qh.append(f'<div class="q"><b>{n}.</b>{qtxt}' + (f'<div class="o" style="grid-template-rows:repeat({rows},auto)">{oh}</div>' if oh else "") + "</div>")
         mins = (f'<span>Min. Marks:{E(meta.get("min_marks"))}</span>' if str(meta.get("min_marks") or "").strip() else "<span></span>")
         hdr = ('<div class="ph">'
                + (f'<div class="code">{E(meta.get("code"))}</div>' if str(meta.get("code") or "").strip() else "")
@@ -2942,7 +2947,7 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
                + '<hr></div>')
         papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}">'
                       f'<div class="src">{hdr}{"".join(qh)}</div><div class="pages"></div></section>')
-        key_rows.append([fn, nm, code] + key)
+        key_rows.append([fn, nm, code] + [str(P5_OPT_LETTERS.index(x) + 1) if x in P5_OPT_LETTERS else "" for x in key])
     html = (_P5_PAPER_HTML.replace("__PAPERS__", "".join(papers)).replace("__N__", str(len(papers)))
             .replace("__PREV__", str(min(preview_n, len(papers)))))
     key_df = pd.DataFrame(key_rows, columns=["Form No.", "Student Name", "Set Code"] + [f"Q{n}" for n in range(1, len(qs) + 1)])
@@ -4422,7 +4427,7 @@ async function mkpdf(){
                 if _p5_mode.startswith("✍️"):
                     st.caption("Format: `1. प्रश्न` फिर नीचे `A) ...  B) ...  C) ...  D) ...` (अलग-अलग line में या एक ही line में)। सही उत्तर देना हो तो `Ans: B` लिखें (Answer Key के लिए, optional)।")
                     _p5_txt = st.text_area("Questions यहाँ paste करें", height=320, key="p5_text",
-                                           placeholder="1. भारत की राजधानी क्या है?\nA) मुंबई\nB) दिल्ली\nC) कोलकाता\nD) चेन्नई\nAns: B\n\n2. ...")
+                                           placeholder="1. भारत की राजधानी क्या है?\nWhat is the capital of India?\nA) मुंबई\nB) दिल्ली (Delhi)\nC) कोलकाता\nD) चेन्नई\nAns: B\n\n2. ...")
                     if st.button("🔍 Questions पढ़ें", key="p5_parse_btn", type="primary"):
                         _p5_new = p5_parse_text(_p5_txt)
                 else:
