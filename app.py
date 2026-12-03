@@ -3835,7 +3835,7 @@ async function mkpdf(){
         # ----------------------------------------------------------------------
         elif current_panel_id == "P6":
             st.header(f"🧮 {get_panel_title('P6')}")
-            st.caption(f"Marks ({P6_TOTAL_MARKS} में से) की entry: 📄 Blank List से list लाएँ → ✏️ हाथ से भरें या 📤 photo से अपने आप भरवाएँ → 💾 Save to Database दबाते ही marks P7 में चले जाएँगे और वे P6 की list से हट जाएँगे।")
+            st.caption(f"Marks ({P6_TOTAL_MARKS} में से) की entry: ✏️ हाथ से भरें या 📤 photo से अपने आप भरवाएँ → 💾 Save to Database। सारे column यहीं दिखते रहेंगे; P7 में सिर्फ़ Grade जाएगा।")
             _p6_msg = st.session_state.pop("p6_msg", None)
             if _p6_msg:
                 st.success(_p6_msg)
@@ -3847,12 +3847,10 @@ async function mkpdf(){
             st.session_state.setdefault("p6_ver", 0)
             _p6_draft = p6_draft_load()
             _p6_stu = p67_students()
-            # 🆕 P6 me hamesha wo sab students jinke marks abhi Save nahi hue (P8 Master se). Save hote hi wo list se hat jaate hain.
+            # 🆕 P6 me hamesha P8 Master ke SAB students aur unke saare column (Form No., Name, Father, Marks, Percentage) dikhte hain.
+            # Marks: abhi ka badla hua (unsaved) ya pehle se Save kiya hua. P7 me sirf Grade jaata hai.
             _sv = p6_marks_load()
-            _pend = [fn for fn in _p6_stu["Form No."].tolist() if fn not in _sv]
-            _valid = set(_p6_stu["Form No."].tolist())
-            _sync = {fn: "" for fn in _pend}
-            _sync.update({k: v for k, v in _p6_draft.items() if k in _valid})   # Blank List se aaye purane-saved students bhi rahen
+            _sync = {fn: _p6_draft.get(fn, _sv.get(fn, "")) for fn in _p6_stu["Form No."].tolist()}
             if _sync != _p6_draft:
                 p6_draft_save(_sync)
                 _p6_draft = _sync
@@ -3867,21 +3865,16 @@ async function mkpdf(){
                 if _b1.button("✏️ Data Entry Mode: ON" if _mode_on else "👁️ Data Entry Mode: OFF", key="p6_btn_mode", use_container_width=True):
                     st.session_state["p6_entry_mode"] = not _mode_on
                     st.rerun()
-                _p6_incl = st.session_state.get("p6_incl_saved", False)
                 if _b2.button("📄 Blank List", key="p6_btn_blank", use_container_width=True,
-                              help="P8 Master Database की सारी student list यहाँ लाता है (marks खाली)।"):
-                    _saved = p6_marks_load()
+                              help="सारे marks खाली करके Blank / Sign List बनाता है (Database के Save marks नहीं हटते)।"):
                     _all = p67_students()["Form No."].tolist()
-                    _new = {fn: (_saved.get(fn, "") if _p6_incl else "") for fn in _all if _p6_incl or fn not in _saved}
                     if not _all:
                         st.session_state["p6_msg_err"] = (f"P8 Master Database में {st.session_state.get('p67_master_rows', 0)} rows हैं पर कोई student list नहीं बनी "
                                                           f"(ID / Application Number खाली या दोहराया हुआ: {st.session_state.get('p67_skipped', 0)} rows)।")
-                    elif _new:
-                        p6_draft_save(_new)
-                        st.session_state["p6_ver"] += 1
-                        st.session_state["p6_msg"] = f"📄 {len(_new)} students की list आ गई।"
                     else:
-                        st.session_state["p6_msg"] = "सबके marks पहले ही Save हो चुके हैं — दोबारा लाने के लिए नीचे वाला tick लगाएँ।"
+                        p6_draft_save({fn: "" for fn in _all})
+                        st.session_state["p6_ver"] += 1
+                        st.session_state["p6_msg"] = f"📄 {len(_all)} students की Blank List बन गई (Database के Save marks वैसे ही हैं — नए marks भरकर Save करें)।"
                     st.rerun()
                 _save_clicked = _b3.button("💾 Save to Database", key="p6_btn_save", type="primary", use_container_width=True,
                                            disabled=not _p6_draft)
@@ -3894,7 +3887,6 @@ async function mkpdf(){
                            f"list में आने लायक students: {len(_p6_stu)} | पहले से Save marks: {len(p6_marks_load())}")
                 if st.session_state.get("p67_skipped"):
                     st.warning(f"⚠️ Master में {st.session_state['p67_skipped']} rows बिना ID / दोहरे ID की हैं — वे list में नहीं आईं।")
-                st.checkbox("Blank List में वे students भी लाएँ जिनके marks पहले Save हो चुके हैं (marks के साथ)", key="p6_incl_saved")
 
             # ---- photo se marks ----
             if st.session_state["p6_show_upload"] and _p6_draft:
@@ -3947,7 +3939,7 @@ async function mkpdf(){
                     if _cur != {k: (f"{float(v):g}" if p67_num(v) is not None else "") for k, v in _p6_draft.items()}:
                         p6_draft_save(_cur)           # haath se badle marks bhi draft me yaad rahe
                         _p6_draft = _cur
-                    st.caption("💾 Save to Database दबाने पर जिनके marks भरे हैं वे P7 में चले जाएँगे और यह list खाली हो जाएगी (खाली marks वाले जुड़ते नहीं)।")
+                    st.caption("💾 Save to Database दबाने पर marks सेव होंगे और P7 में उनका Grade दिखेगा। यह list वैसी ही रहेगी।")
 
             # ---- Save to Database ----
             if _save_clicked and _p6_draft:
@@ -3955,13 +3947,11 @@ async function mkpdf(){
                 _m = p6_marks_load()
                 _m.update(_to_save)
                 p6_marks_save(_m)
-                p6_draft_save({})
-                open(P6_AUTOLOAD_FLAG, "w").write("1")
+                p6_draft_save({})                 # draft saaf -> agli baar P6 Save hue marks ke saath hi dikhega
                 st.session_state["p6_ver"] += 1
                 st.session_state["p6_ocr_done"] = set()
                 st.session_state["p6_show_upload"] = False
-                st.session_state["p6_msg"] = (f"🎉 {len(_to_save)} students के Marks Database में सेव हुए और P7 में पहुँच गए — P6 अब खाली है।"
-                                              + (f" ({len(_p6_draft) - len(_to_save)} के marks खाली थे, वे नहीं जुड़े।)" if len(_p6_draft) > len(_to_save) else ""))
+                st.session_state["p6_msg"] = f"🎉 {len(_to_save)} students के Marks सेव हुए — P6 में सारे column वैसे ही दिखेंगे, P7 में सिर्फ़ Grade जाएगा।"
                 st.rerun()
 
             # ---- Print / PDF (sign list) ----
@@ -3974,7 +3964,7 @@ async function mkpdf(){
 
         elif current_panel_id == "P7":
             st.header(f"🏆 {get_panel_title('P7')}")
-            st.caption("Form No., Student Name, Father Name और Grade — P6 में 💾 Save to Database दबाने पर marks यहाँ आते हैं और Grade अपने आप बनता है।")
+            st.caption("Form No., Student Name, Father Name और Grade — सिर्फ़ Grade P7 में आता है — P6 में 💾 Save to Database दबाने पर।")
             _p7 = p67_base_df()
             if _p7.empty:
                 st.info("P8 Master Database में अभी कोई student नहीं है (Admission Application Number वाली entry चाहिए)।")
