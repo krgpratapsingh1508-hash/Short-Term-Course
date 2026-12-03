@@ -2944,7 +2944,9 @@ _P5_PAPER_HTML = """
  .np{display:none;} .showall .np{display:block;}
  .page{position:relative;width:283mm;height:195mm;margin:8px auto;background:#fff;color:#000;box-sizing:border-box;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.25);page-break-after:always;break-after:page;}
  .page .body{height:calc(100% - 10mm);overflow:hidden;}
- .page .pn{position:absolute;left:0;right:0;bottom:2mm;text-align:center;font-size:10pt;font-weight:700;}
+ .page .pn{position:absolute;left:0;right:0;bottom:2mm;display:flex;font-size:10pt;font-weight:700;}
+ .page .pn span{flex:1;text-align:center;}
+ .cp.p1pg .pn span:first-child{flex:0 0 38%;}
  .ph{margin-bottom:2.5mm;}
  .ph .code{text-align:center;font-size:15pt;font-weight:700;margin-top:3mm;}
  .ph .ex{text-align:center;font-size:12pt;margin:1mm 0 2mm 0;}
@@ -3015,8 +3017,8 @@ function build(stu,fs){
     var pg=document.createElement('div'); pg.className='page'+(first?' p1pg':'')+(cp?' cp':'');
     var st=' style="font-size:'+fs+'pt"';
     pg.innerHTML=first
-      ? '<div class="body"><div class="p1"><div class="lp">'+left+'<div class="qsl"'+st+'></div></div><div class="qs"'+st+'></div></div></div><div class="pn"></div>'
-      : '<div class="body"><div class="qs"'+st+'></div></div><div class="pn"></div>';
+      ? '<div class="body"><div class="p1"><div class="lp">'+left+'<div class="qsl"'+st+'></div></div><div class="qs"'+st+'></div></div></div><div class="pn"><span></span><span></span></div>'
+      : '<div class="body"><div class="qs"'+st+'></div></div><div class="pn"><span></span><span></span></div>';
     out.appendChild(pg); pages.push(pg);
     return pg;
   }
@@ -3033,7 +3035,16 @@ function build(stu,fs){
       box.removeChild(c); pg=mk(false); pg.querySelector('.qs').appendChild(c);
     }
   });
-  pages.forEach(function(p,i){ p.querySelector('.pn').textContent='Page '+(i+1)+' of '+pages.length; });
+  // Har sheet ke dono hisse (beech ki line ke left / right) ka alag Page No.: 1,2 | 3,4 | ...
+  var lastP=pages[pages.length-1], lq=lastP.querySelector('.qs'), kids=lq.children, rightUsed=true;
+  if(lastP.classList.contains('p1pg')){ rightUsed=kids.length>0; }
+  else if(kids.length){ var qr=lq.getBoundingClientRect(), kr=kids[kids.length-1].getBoundingClientRect(); rightUsed=(kr.left-qr.left)>=(qr.width/2-6); }
+  var totalHalves=pages.length*2-(rightUsed?0:1);
+  pages.forEach(function(p,i){
+    var sp=p.querySelectorAll('.pn span');
+    sp[0].textContent='Page '+(2*i+1)+' of '+totalHalves;
+    sp[1].textContent=(2*i+2<=totalHalves)?('Page '+(2*i+2)+' of '+totalHalves):'';
+  });
   return pages.length;
 }
 var FSH=null, FSMIN=4.5;
