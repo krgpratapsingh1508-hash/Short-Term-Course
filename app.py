@@ -3179,6 +3179,48 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
 
 P2_OCR_FIELDS = [c for c in P1_FORM_COLUMNS if c != "Entry Timestamp"]
 
+def p2_pdf_pages(pdf_bytes, dpi=200):
+    """PDF ke har page ko JPEG image me badalta hai (1 page = 1 form). Return: (list[bytes], error_text_or_None).
+    Pehle PyMuPDF, phir pdf2image (poppler), phir pypdf (page me jadi hui photo nikalna) try hota hai."""
+    _why = []
+    try:
+        import fitz   # PyMuPDF
+        _doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+        _out = [_pg.get_pixmap(dpi=dpi).tobytes("jpeg") for _pg in _doc]
+        if _out:
+            return _out, None
+    except ImportError:
+        _why.append("PyMuPDF nahi mila")
+    except Exception as _e:
+        _why.append(f"PyMuPDF: {_e}")
+    try:
+        from pdf2image import convert_from_bytes
+        _out = []
+        for _im in convert_from_bytes(pdf_bytes, dpi=dpi):
+            _b = io.BytesIO()
+            _im.convert("RGB").save(_b, format="JPEG", quality=90)
+            _out.append(_b.getvalue())
+        if _out:
+            return _out, None
+    except ImportError:
+        _why.append("pdf2image nahi mila")
+    except Exception as _e:
+        _why.append(f"pdf2image: {_e}")
+    try:
+        from pypdf import PdfReader
+        _out = []
+        for _pg in PdfReader(io.BytesIO(pdf_bytes)).pages:
+            _imgs = list(_pg.images)
+            if _imgs:
+                _out.append(max(_imgs, key=lambda x: len(x.data)).data)
+        if _out:
+            return _out, None
+    except ImportError:
+        _why.append("pypdf nahi mila")
+    except Exception as _e:
+        _why.append(f"pypdf: {_e}")
+    return [], "PDF ke pages image me nahi badle (" + "; ".join(_why or ["PDF khali ya scan-image ke bina"]) + "). requirements.txt me `PyMuPDF` jodein."
+
 def p2_image_to_data_url(file_bytes, mime):
     """Upload ki gayi photo ko (zarurat par chhota karke) data-URL me badalta hai."""
     import base64 as _b64
@@ -4093,26 +4135,40 @@ else:
         # ----------------------------------------------------------------------
         elif current_panel_id == "P2":
             st.header(f"📷 {get_panel_title('P2')} (Form Photo Upload → P3 Entry)")
-            st.caption("Admission form ki photo/scan upload karein — data apne aap padh liya jata hai. Check karke Save karte hi entry P3 (Excel) me aa jati hai.")
-            _p2_files = st.file_uploader("📤 Form ki photo (JPG / PNG) — ek ya kai", type=["jpg", "jpeg", "png", "webp"],
-                                         accept_multiple_files=True, key="p2_form_photos")
+            st.caption("Admission form ki photo/scan (ya sab forms ki ek PDF) upload karein — data apne aap padh liya jata hai. Check karke Save karte hi entry P3 (Excel) me aa jati hai.")
+            _p2_files = st.file_uploader("📤 Form ki photo (JPG / PNG) ya PDF — ek ya kai", type=["jpg", "jpeg", "png", "webp", "pdf"],
+                                         accept_multiple_files=True, key="p2_form_photos",
+                                         help="PDF me sab forms ki photo ho to bhi chalega: PDF ka 1 page = 1 form. Har page par ek hi form hona chahiye.")
             if _p2_files:
-                with st.expander(f"🖼️ Upload ki gayi photos ({len(_p2_files)})", expanded=False):
+                with st.expander(f"🖼️ Upload ki gayi files ({len(_p2_files)})", expanded=False):
                     for _f in _p2_files:
-                        st.image(_f.getvalue(), caption=_f.name, width=320)
+                        if _f.name.lower().endswith(".pdf"):
+                            st.caption(f"📄 {_f.name} — PDF (हर page एक form की तरह पढ़ा जाएगा)")
+                        else:
+                            st.image(_f.getvalue(), caption=_f.name, width=320)
 
             if st.button("🔍 फॉर्म पढ़ें", type="primary", disabled=not _p2_files, key="p2_read_btn", use_container_width=True):
-                _parsed, _errs = [], []
-                _prog = st.progress(0.0)
-                for _i, _f in enumerate(_p2_files):
-                    with st.spinner(f"{_f.name} पढ़ रहे हैं..."):
-                        _rec, _err = p2_ocr_form_image(p2_image_to_data_url(_f.getvalue(), _f.type or "image/jpeg"))
-                    if _err:
-                        _errs.append(f"{_f.name}: {_err}")
+                _parsed, _errs, _items = [], [], []
+                for _f in _p2_files:      # PDF ho to uske har page ko alag form-image bana do
+                    if _f.name.lower().endswith(".pdf"):
+                        with st.spinner(f"{_f.name} के pages बना रहे हैं..."):
+                            _pgs, _perr = p2_pdf_pages(_f.getvalue())
+                        if not _pgs:
+                            _errs.append(f"{_f.name}: {_perr}")
+                        for _pi, _pb in enumerate(_pgs, 1):
+                            _items.append((f"{_f.name} (page {_pi})", _pb, "image/jpeg"))
                     else:
-                        _rec = {"Source File": _f.name, **_rec}
+                        _items.append((_f.name, _f.getvalue(), _f.type or "image/jpeg"))
+                _prog = st.progress(0.0)
+                for _i, (_nm, _bytes, _mime) in enumerate(_items):
+                    with st.spinner(f"{_nm} पढ़ रहे हैं... ({_i + 1}/{len(_items)})"):
+                        _rec, _err = p2_ocr_form_image(p2_image_to_data_url(_bytes, _mime))
+                    if _err:
+                        _errs.append(f"{_nm}: {_err}")
+                    else:
+                        _rec = {"Source File": _nm, **_rec}
                         _parsed.append(_rec)
-                    _prog.progress((_i + 1) / len(_p2_files))
+                    _prog.progress((_i + 1) / max(len(_items), 1))
                 _prog.empty()
                 if _parsed:
                     with st.spinner("Hindi naam English naam se mila rahe hain..."):
