@@ -2935,7 +2935,7 @@ def p5_student_paper(qs, set_letter, seed, shuffle_opts=False):
 _P5_PAPER_HTML = """
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
 <style>
- @page{size:A4 portrait;margin:7mm;}
+ @page{size:A4 __PSIZE__;margin:7mm;}
  body{margin:0;font-family:"Times New Roman","Noto Sans Devanagari",serif;background:#e8ecf2;}
  .bar{position:sticky;top:0;z-index:5;background:#e8ecf2;padding:6px 8px;display:flex;gap:12px;align-items:center;font-family:"Segoe UI",Arial,sans-serif;}
  .bar button{height:40px;padding:0 22px;border:0;border-radius:10px;color:#fff;font-size:15px;font-weight:700;cursor:pointer;background:linear-gradient(135deg,#2F6FDB,#1B4A9C);font-family:inherit;}
@@ -2991,24 +2991,26 @@ _P5_PAPER_HTML = """
  .cp .q{margin:0 0 .9mm 0;}
  .cp .o{margin-top:.2mm;}
  .page.over{outline:3px solid #d33;outline-offset:-3px;}
+ .page.pt{width:196mm;height:283mm;}
+ .pt.cp .qs{column-count:3;}
  .q{break-inside:avoid;margin:0 0 1.6mm 0;}
  .q b{margin-right:.8mm;}
  .o{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:row;gap:0 3mm;padding-left:3.4mm;margin-top:.6mm;}
  .o span{display:block;}
  @media print{ body{background:#fff;} .bar{display:none;} .page{margin:0;box-shadow:none;} }
 </style>
-<div class="bar"><button onclick="doPrint()">🖨️ Print (सभी __N__ papers)</button><span>Preview में पहले __PREV__ papers दिखते हैं; Print में सब आते हैं। सारे questions अपने आप pages में बँटते हैं (Page No. नीचे आता है)। Print dialog में A4 / Landscape, Scale 100% रखें।</span></div>
+<div class="bar"><button onclick="doPrint()">🖨️ Print (सभी __N__ papers)</button><span>Preview में पहले __PREV__ papers दिखते हैं; Print में सब आते हैं। सारे questions अपने आप pages में बँटते हैं (Page No. नीचे आता है)। Print dialog में Paper A4, Scale 100% रखें (Orientation अपने आप सही आएगा)।</span></div>
 <div id="wrap">__PAPERS__</div>
 <script>
 function fits(pg){ var q=pg.querySelector('.qs'); return q.scrollWidth<=q.clientWidth+2; }
 function build(stu,fs){
   var src=stu.querySelector('.src'), out=stu.querySelector('.pages');
   out.innerHTML='';
-  var cp=stu.getAttribute('data-compact')==='1';
+  var cp=stu.getAttribute('data-compact')==='1', port=stu.getAttribute('data-orient')==='portrait';
   var left=[].map.call(src.querySelectorAll('.cn,.frm,.bt,.ins,.ph'),function(n){return n.outerHTML;}).join('');
   var qs=[].slice.call(src.querySelectorAll('.q')), pages=[];
   function mk(first){
-    var pg=document.createElement('div'); pg.className='page'+(first?' p1pg':'')+(cp?' cp':'');
+    var pg=document.createElement('div'); pg.className='page'+(first?' p1pg':'')+(cp?' cp':'')+(port?' pt':'');
     var st=' style="font-size:'+fs+'pt"';
     pg.innerHTML=first
       ? '<div class="body"><div class="p1"><div class="top">'+left+'</div><div class="qs"'+st+'></div></div></div><div class="pn"></div>'
@@ -3108,10 +3110,11 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
               '<td>Marks Obtained (in words)<br>प्राप्तांक (शब्दों में)<div class="bx"></div></td></tr></table></div>'
               '<div class="sg"><div><span class="ln"></span>Signature of Invigilator<br>निरीक्षक के हस्ताक्षर</div>'
               '<div><span class="ln"></span>Signature of Examiner<br>कॉपी जाँचकर्ता के हस्ताक्षर</div></div></div>')
-        papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}" data-maxpages="{int(max_pages or 0)}" data-compact="{1 if max_pages else 0}">'
+        papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}" data-maxpages="{int(max_pages or 0)}" data-compact="{1 if max_pages else 0}" data-orient="{"portrait" if str(meta.get("orient", "")).lower().startswith("p") else "landscape"}">'
                       f'<div class="src"><div class="cn">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR</div>{frm}{bt}{ins}{hdr}{"".join(qh)}</div><div class="pages"></div></section>')
         key_rows.append([fn, nm, code] + [(str(P5_OPT_LETTERS.index(x) + 1) + " (" + x + ")") if x in P5_OPT_LETTERS else "" for x in key])
-    html = (_P5_PAPER_HTML.replace("__PAPERS__", "".join(papers)).replace("__N__", str(len(papers)))
+    _orient = "portrait" if str(meta.get("orient", "")).lower().startswith("p") else "landscape"
+    html = (_P5_PAPER_HTML.replace("__PSIZE__", _orient).replace("__PAPERS__", "".join(papers)).replace("__N__", str(len(papers)))
             .replace("__PREV__", str(min(preview_n, len(papers)))))
     key_df = pd.DataFrame(key_rows, columns=["Form No.", "Student Name", "Set Code"] + [f"Q{n}" for n in range(1, len(qs) + 1)])
     return html, key_df
@@ -4579,7 +4582,7 @@ async function mkpdf(){
 
         elif current_panel_id == "P5":
             st.header(f"📝 {get_panel_title('P5')}")
-            st.caption("100 objective questions डालें → हर student को उसी के Form No. के हिसाब से अलग क्रम (ऊपर-नीचे) में प्रश्न मिलेंगे, ताकि चीटिंग न हो। A4 Landscape में 2 column में print, कई pages और हर page पर Page No.।")
+            st.caption("100 objective questions डालें → हर student को उसी के Form No. के हिसाब से अलग क्रम (ऊपर-नीचे) में प्रश्न मिलेंगे, ताकि चीटिंग न हो। A4 Portrait या Landscape (आपकी पसंद) में print, कई pages और हर page पर Page No.।")
             _p5_qs = p5_questions_load()
             _p5_t1, _p5_t2 = st.tabs(["① Questions डालें", "② Papers बनाएँ / Print"])
 
@@ -4692,6 +4695,7 @@ async function mkpdf(){
                     _p5_pg_sel = st.selectbox("📑 Pages की limit", list(_p5_pg_opts.keys()), index=0, key="p5_pg_limit",
                                               help="limit चुनने पर font अपने आप छोटा होता है ताकि paper उतने pages में आ जाए (सबसे छोटा 4.5pt)। 'कोई limit नहीं' में Font slider जितना बड़ा font और ज़रूरत के हिसाब से pages बनेंगे।")
                     _p5_maxpg = _p5_pg_opts[_p5_pg_sel]
+                    _p5_orient = st.radio("📐 Paper Orientation", ["↔️ Landscape (आड़ा)", "↕️ Portrait (सीधा)"], horizontal=True, key="p5_orient")
                     _p5_all = st.checkbox("सभी students के papers बनाएँ", value=True, key="p5_all")
                     _p5_use = _p5_stu
                     if not _p5_all:
@@ -4704,7 +4708,8 @@ async function mkpdf(){
                         _html, _key_df = p5_build_html(_p5_qs, _p5_use, _p5_seed.strip() or "SET1", _p5_shopt, _p5_exam.strip(), _p5_sub.strip(),
                                                        _p5_date, _p5_time.strip(), _p5_max.strip(), _p5_font,
                                                        meta={"code": _p5_code, "paper": _p5_paper, "min_marks": _p5_min, "qtype": _p5_qtype,
-                                                             "note": _p5_note, "marks_line": _p5_mline, "instr": _p5_instr},
+                                                             "note": _p5_note, "marks_line": _p5_mline, "instr": _p5_instr,
+                                                             "orient": "portrait" if "Portrait" in _p5_orient else "landscape"},
                                                        max_pages=_p5_maxpg)
                         st.markdown(f"**👥 Papers: {len(_p5_use)} | ❓ हर paper में questions: {len(_p5_qs)}**")
                         components.html(_html, height=900, scrolling=True)
