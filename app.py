@@ -2322,13 +2322,141 @@ def p67_base_df():
     return pd.DataFrame(_rows, columns=["Form No.", "Student Name", "Father Name", "Marks Obtained"])
 
 
-def p67_export_block(df_out, title, fname, key):
-    """List ke niche: 📥 Excel + 📄 PDF + 🖨️ Print (A4 Landscape)."""
+# ==========================================================
+# 🧮 P6 working list (draft) — Blank List / Photo se marks / Save to Database
+# Draft sirf P6 me rehti hai. 💾 Save to Database dabate hi marks P7 (p6_marks.csv) me chale jaate hain
+# aur P6 ki draft list khali ho jaati hai.
+# ==========================================================
+P6_DRAFT_FILE = "p6_draft.csv"        # P6 me abhi chal rahi list: Form No. -> Marks Obtained (khali bhi ho sakta hai)
+
+
+def p6_draft_load():
+    if os.path.exists(P6_DRAFT_FILE):
+        try:
+            _d = pd.read_csv(P6_DRAFT_FILE, dtype=str, keep_default_na=False)
+            return {str(r["Form No."]).strip(): str(r["Marks Obtained"]).strip() for _, r in _d.iterrows()}
+        except Exception:
+            pass
+    return {}
+
+
+def p6_draft_save(d):
+    pd.DataFrame([{"Form No.": k, "Marks Obtained": v} for k, v in d.items()],
+                 columns=["Form No.", "Marks Obtained"]).to_csv(P6_DRAFT_FILE, index=False, encoding="utf-8-sig")
+
+
+def p6_draft_df(draft):
+    """Draft ke Form No. + P1 se Student Name / Father Name. Order: P1 ka (Class -> Naam) order."""
+    _forms = p1_sort_entries(p1_form_load()).fillna("").astype(str)
+    _rows = []
+    for _, _r in _forms.iterrows():
+        _fn = _r["Form No."].strip()
+        if _fn in draft:
+            _rows.append({
+                "Form No.": _fn,
+                "Student Name": _r["Applicant Name (English)"].strip() or _r["Applicant Name (Hindi)"].strip(),
+                "Father Name": _r["Father Name"].strip(),
+                "Marks Obtained": p67_num(draft.get(_fn)),
+            })
+    return pd.DataFrame(_rows, columns=["Form No.", "Student Name", "Father Name", "Marks Obtained"])
+
+
+def p6_vision_rows(data_url, prompt):
+    """Photo + prompt -> (rows, error). Pehle free Gemini, nahi to Claude (ANTHROPIC_API_KEY)."""
+    if _p7_gemini_key():
+        return _p7_gemini_rows(data_url, prompt)
+    _key = None
+    try:
+        _key = st.secrets.get("ANTHROPIC_API_KEY")
+    except Exception:
+        _key = None
+    _key = _key or os.environ.get("ANTHROPIC_API_KEY")
+    if not _key:
+        return None, "Photo पढ़ने के लिए Streamlit Secrets में GEMINI_API_KEY (free) जोड़ें — aistudio.google.com से मिलती है।"
+    try:
+        import anthropic
+    except Exception:
+        return None, "'anthropic' package install नहीं है — requirements.txt में anthropic जोड़ें।"
+    _m = re.match(r"data:(image/[A-Za-z0-9.+-]+);base64,(.*)", str(data_url), re.S)
+    if not _m:
+        return None, "Image पढ़ने लायक format में नहीं मिली।"
+    try:
+        _resp = anthropic.Anthropic(api_key=_key).messages.create(
+            model=F7_OCR_MODEL, max_tokens=8000,
+            messages=[{"role": "user", "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": _m.group(1), "data": _m.group(2)}},
+                {"type": "text", "text": prompt}]}])
+        _txt = "".join(getattr(_b, "text", "") for _b in _resp.content if getattr(_b, "type", "") == "text")
+        _a, _b2 = _txt.find("{"), _txt.rfind("}")
+        if _a < 0 or _b2 <= _a:
+            return None, "Image से कोई table नहीं पढ़ी जा सकी।"
+        return list(json.loads(_txt[_a:_b2 + 1]).get("rows", [])), None
+    except Exception as _e:
+        return None, f"Image पढ़ने में समस्या: {_e}"
+
+
+def p6_ocr_marks_image(data_url):
+    """Marks list ki photo se (S.No., Form No., Name, Marks) padhta hai. Return: (rows, error)."""
+    _prompt = (
+        "This image is a marks list of college students (printed or handwritten). Typical columns: S. No., Form No. / Roll No. / "
+        f"Application No., Student Name, Father Name, Marks Obtained (out of {P6_TOTAL_MARKS}), maybe Signature.\n"
+        "Read EVERY student row. For each row return: s_no, form_no (the ID printed in that row, e.g. LAW001 or 12; \"\" if none), "
+        "name (student name as written; \"\" if none) and marks (the Marks Obtained only).\n"
+        "Rules: marks is a number (decimal allowed) or the text AB for absent. If the marks cell is empty or you cannot read it with "
+        "certainty, use \"\" - never guess or calculate. Ignore Total / Percentage / Signature columns.\n"
+        "Return ONLY valid JSON, no markdown, exactly this shape:\n"
+        '{"rows":[{"s_no":"1","form_no":"LAW001","name":"Ravi Kumar","marks":"78"}]}'
+    )
+    return p6_vision_rows(data_url, _prompt)
+
+
+def p6_apply_ocr(rows, df):
+    """OCR rows ko list (df) ke students se milao: Form No. -> S.No. -> Naam. Return: (filled{form_no: marks}, unmatched[str])."""
+    import difflib as _dl
+    def _fkey(v):
+        v = str(v or "").strip().upper()
+        _m = re.fullmatch(r"(?:LAW)?\s*0*(\d+)", v)
+        return _m.group(1) if _m else v
+    def _nkey(v):
+        return re.sub(r"[^a-z0-9\u0900-\u097F]+", "", str(v or "").casefold())
+    _by_form = {_fkey(r["Form No."]): r["Form No."] for _, r in df.iterrows()}
+    _names = {_nkey(r["Student Name"]): r["Form No."] for _, r in df.iterrows() if _nkey(r["Student Name"])}
+    _order = list(df["Form No."])
+    _filled, _bad = {}, []
+    for _r in rows:
+        _mk = str(_r.get("marks", "") or "").strip()
+        _num = p67_num(_mk)
+        if _num is None or _num < 0 or _num > P6_TOTAL_MARKS:
+            if _mk and _mk.upper() != "AB":
+                _bad.append(f"{_r.get('form_no') or _r.get('s_no') or '?'} {_r.get('name', '')} — marks '{_mk}' सही नहीं")
+            continue
+        _fn = _by_form.get(_fkey(_r.get("form_no"))) if str(_r.get("form_no", "")).strip() else None
+        if not _fn and str(_r.get("name", "")).strip():
+            _nk = _nkey(_r.get("name"))
+            _fn = _names.get(_nk)
+            if not _fn:
+                _c = _dl.get_close_matches(_nk, list(_names.keys()), n=1, cutoff=0.85)
+                _fn = _names[_c[0]] if _c else None
+        if not _fn and not str(_r.get("form_no", "")).strip() and not str(_r.get("name", "")).strip():
+            try:
+                _i = int(str(_r.get("s_no", "")).strip()) - 1
+                _fn = _order[_i] if 0 <= _i < len(_order) else None
+            except Exception:
+                _fn = None
+        if _fn:
+            _filled[_fn] = f"{_num:g}"
+        else:
+            _bad.append(f"{_r.get('form_no') or _r.get('s_no') or '?'} {_r.get('name', '')} — list में नहीं मिला")
+    return _filled, _bad
+
+
+def p67_export_block(df_out, title, fname, key, sign=False, excel=True):
+    """List ke niche: 📥 Excel + 📄 PDF + 🖨️ Print (A4 Landscape). sign=True: aakhir me khali 'Signature' column."""
     import html as _h
     _df = df_out.fillna("").astype(str).reset_index(drop=True)
-    _head = "<th>S.No.</th>" + "".join(f"<th>{_h.escape(str(c))}</th>" for c in _df.columns)
+    _head = "<th>S.No.</th>" + "".join(f"<th>{_h.escape(str(c))}</th>" for c in _df.columns) + ('<th style="width:200px">Signature</th>' if sign else "")
     _body = "".join(
-        f"<tr><td>{i + 1}</td>" + "".join(f"<td>{_h.escape(str(v))}</td>" for v in row) + "</tr>"
+        f"<tr><td>{i + 1}</td>" + "".join(f"<td>{_h.escape(str(v))}</td>" for v in row) + ('<td style="height:30px"></td>' if sign else "") + "</tr>"
         for i, row in enumerate(_df.values.tolist()))
     _stamp = pd.Timestamp.now().strftime("%d-%m-%Y")
     _html = """
@@ -2372,15 +2500,18 @@ async function mkpdf(){
 """
     _html = (_html.replace("__TITLE__", _h.escape(title)).replace("__STAMP__", _stamp)
                   .replace("__HEAD__", _head).replace("__BODY__", _body).replace("__FNAME__", fname))
-    _c1, _c2 = st.columns([1, 2])
-    with _c1:
-        st.download_button("📥 Excel डाउनलोड (.xlsx)", data=dataframe_to_excel_bytes(_df, title[:28]),
-                           file_name=f"{fname}.xlsx",
-                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                           key=key, use_container_width=True)
-    with _c2:
+    if excel:
+        _c1, _c2 = st.columns([1, 2])
+        with _c1:
+            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=dataframe_to_excel_bytes(_df, title[:28]),
+                               file_name=f"{fname}.xlsx",
+                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                               key=key, use_container_width=True)
+        with _c2:
+            components.html(_html, height=56)
+        st.caption("📄 PDF / 🖨️ Print A4 Landscape में बनता है। PDF बनने में कुछ सेकंड लग सकते हैं।")
+    else:
         components.html(_html, height=56)
-    st.caption("📄 PDF / 🖨️ Print A4 Landscape में बनता है। PDF बनने में कुछ सेकंड लग सकते हैं।")
 
 
 P2_OCR_FIELDS = [c for c in P1_FORM_COLUMNS if c != "Entry Timestamp"]
@@ -3661,52 +3792,122 @@ async function mkpdf(){
         # ----------------------------------------------------------------------
         elif current_panel_id == "P6":
             st.header(f"🧮 {get_panel_title('P6')}")
-            st.caption(f"Marks Obtained ({P6_TOTAL_MARKS} में से) भरें और 💾 Save दबाएँ — Percentage अपने आप निकल जाएगा।")
+            st.caption(f"Marks ({P6_TOTAL_MARKS} में से) की entry: 📄 Blank List से list लाएँ → ✏️ हाथ से भरें या 📤 photo से अपने आप भरवाएँ → 💾 Save to Database दबाते ही marks P7 में चले जाएँगे और P6 खाली हो जाएगा।")
             _p6_msg = st.session_state.pop("p6_msg", None)
             if _p6_msg:
                 st.success(_p6_msg)
-            _p6 = p67_base_df()
-            if _p6.empty:
-                st.info("अभी कोई Admission Form entry नहीं है। पहले P1 / P2 में entry करें।")
-            else:
-                _p6_done = int(_p6["Marks Obtained"].notna().sum())
-                st.markdown(f"**👥 कुल:** {len(_p6)} &nbsp;|&nbsp; **✅ Marks भरे:** {_p6_done} &nbsp;|&nbsp; **⏳ बाकी:** {len(_p6) - _p6_done}")
-                _p6_show = _p6.copy()
-                _p6_show["Percentage"] = [p67_pct_text(_x) for _x in _p6_show["Marks Obtained"]]
-                _p6_ed = st.data_editor(
-                    _p6_show, hide_index=True, use_container_width=True, num_rows="fixed",
-                    disabled=["Form No.", "Student Name", "Father Name", "Percentage"],
-                    column_config={
-                        "Marks Obtained": st.column_config.NumberColumn(
-                            f"Marks Obtained (/{P6_TOTAL_MARKS})", min_value=0, max_value=P6_TOTAL_MARKS, step=0.5, format="%g"),
-                    },
-                    key="p6_marks_editor")
-                _p6_new = {}
-                for _, _r in _p6_ed.iterrows():
-                    if not pd.isna(_r["Marks Obtained"]):
-                        _p6_new[str(_r["Form No."]).strip()] = f"{float(_r['Marks Obtained']):g}"
-                _p6_old = {str(_r["Form No."]).strip(): f"{float(_r['Marks Obtained']):g}"
-                           for _, _r in _p6.iterrows() if not pd.isna(_r["Marks Obtained"])}
-                if _p6_new != _p6_old:
-                    st.info("✏️ बदलाव अभी Save नहीं हुए — 💾 Save दबाने पर Percentage अपडेट होगा और P7 में Grade दिखेगा।")
-                if st.button("💾 Marks Save करें", type="primary", key="p6_save_btn"):
-                    _m = p6_marks_load()
-                    for _fn in list(_p6_old.keys()):
-                        _m.pop(_fn, None)
-                    _m.update(_p6_new)
-                    p6_marks_save(_m)
-                    st.session_state["p6_msg"] = f"🎉 {len(_p6_new)} students के Marks सेव हो गए।"
-                    st.rerun()
+            st.session_state.setdefault("p6_entry_mode", True)
+            st.session_state.setdefault("p6_show_upload", False)
+            st.session_state.setdefault("p6_ver", 0)
+            _p6_draft = p6_draft_load()
+            _p6_top = st.container()
+            _p6_pr = st.container()
+            _p6_body = st.container()
 
-                st.markdown("---")
-                st.subheader("📤 Export / Print")
-                _p6_out = _p6_show[["Form No.", "Student Name", "Father Name", "Marks Obtained", "Percentage"]].copy()
-                _p6_out["Marks Obtained"] = [("" if pd.isna(_x) else f"{_x:g}") for _x in _p6_out["Marks Obtained"]]
-                p67_export_block(_p6_out, "Marks List", f"marks_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p6_excel_download")
+            # ---- buttons (Data Entry Mode | Blank List | Save to Database | Upload Image) ----
+            with _p6_top:
+                _b1, _b2, _b3, _b4 = st.columns(4)
+                _mode_on = st.session_state["p6_entry_mode"]
+                if _b1.button("✏️ Data Entry Mode: ON" if _mode_on else "👁️ Data Entry Mode: OFF", key="p6_btn_mode", use_container_width=True):
+                    st.session_state["p6_entry_mode"] = not _mode_on
+                    st.rerun()
+                _p6_incl = st.session_state.get("p6_incl_saved", False)
+                if _b2.button("📄 Blank List", key="p6_btn_blank", use_container_width=True,
+                              help="P7 वाली student list यहाँ लाता है (marks खाली)।"):
+                    _saved = p6_marks_load()
+                    _all = p1_sort_entries(p1_form_load()).fillna("").astype(str)["Form No."].str.strip().tolist()
+                    _new = {fn: (_saved.get(fn, "") if _p6_incl else "") for fn in _all if _p6_incl or fn not in _saved}
+                    if _new:
+                        p6_draft_save(_new)
+                        st.session_state["p6_ver"] += 1
+                        st.session_state["p6_msg"] = f"📄 {len(_new)} students की list आ गई।"
+                    else:
+                        st.session_state["p6_msg"] = "सबके marks पहले ही Save हो चुके हैं — दोबारा लाने के लिए नीचे वाला tick लगाएँ।"
+                    st.rerun()
+                _save_clicked = _b3.button("💾 Save to Database", key="p6_btn_save", type="primary", use_container_width=True,
+                                           disabled=not _p6_draft)
+                if _b4.button("📤 Upload Image", key="p6_btn_upload", use_container_width=True, disabled=not _p6_draft,
+                              help="Marks list की photo — नंबर अपने आप भर जाएँगे।"):
+                    st.session_state["p6_show_upload"] = not st.session_state["p6_show_upload"]
+                    st.rerun()
+                st.checkbox("Blank List में वे students भी लाएँ जिनके marks पहले Save हो चुके हैं (marks के साथ)", key="p6_incl_saved")
+
+            # ---- photo se marks ----
+            if st.session_state["p6_show_upload"] and _p6_draft:
+                with _p6_body:
+                    _imgs = st.file_uploader("📤 Marks list की photo (JPG / PNG) — नंबर अपने आप भर जाएँगे", type=["jpg", "jpeg", "png", "webp"],
+                                             accept_multiple_files=True, key=f"p6_img_{st.session_state['p6_ver']}")
+                    _done = st.session_state.setdefault("p6_ocr_done", set())
+                    for _f in (_imgs or []):
+                        _sig = f"{_f.name}|{_f.size}"
+                        if _sig in _done:
+                            continue
+                        with st.spinner(f"🔍 {_f.name} पढ़ी जा रही है..."):
+                            _durl = p2_image_to_data_url(_f.getvalue(), _f.type or "image/jpeg")
+                            _rows, _err = p6_ocr_marks_image(_durl)
+                        if _err:
+                            st.error(f"{_f.name}: {_err}")
+                            continue
+                        _dfm = p6_draft_df(_p6_draft)
+                        _fill, _bad = p6_apply_ocr(_rows or [], _dfm)
+                        _p6_draft.update(_fill)
+                        p6_draft_save(_p6_draft)
+                        _done.add(_sig)
+                        st.session_state["p6_ver"] += 1
+                        st.session_state["p6_msg"] = f"✅ {_f.name}: {len(_fill)} students के marks photo से भर गए।" + (
+                            f" ⚠️ {len(_bad)} row नहीं मिलीं: " + " | ".join(_bad[:8]) if _bad else "")
+                        st.rerun()
+
+            with _p6_body:
+                if not _p6_draft:
+                    st.info("📋 P6 अभी खाली है। **📄 Blank List** दबाएँ — student list यहाँ आ जाएगी। (जिनके marks Save हो चुके हैं वे P7 में देखें।)")
+                else:
+                    _p6df = p6_draft_df(_p6_draft)
+                    _done_n = int(_p6df["Marks Obtained"].notna().sum())
+                    st.markdown(f"**👥 कुल:** {len(_p6df)} &nbsp;|&nbsp; **✅ Marks भरे:** {_done_n} &nbsp;|&nbsp; **⏳ बाकी:** {len(_p6df) - _done_n}")
+                    _p6df["Percentage"] = [p67_pct_text(_x) for _x in _p6df["Marks Obtained"]]
+                    if st.session_state["p6_entry_mode"]:
+                        _p6ed = st.data_editor(
+                            _p6df, hide_index=True, use_container_width=True, num_rows="fixed",
+                            disabled=["Form No.", "Student Name", "Father Name", "Percentage"],
+                            column_config={"Marks Obtained": st.column_config.NumberColumn(
+                                f"Marks Obtained (/{P6_TOTAL_MARKS})", min_value=0, max_value=P6_TOTAL_MARKS, step=0.5, format="%g")},
+                            key=f"p6_editor_{st.session_state['p6_ver']}")
+                        _cur = {str(_r["Form No."]).strip(): ("" if pd.isna(_r["Marks Obtained"]) else f"{float(_r['Marks Obtained']):g}")
+                                for _, _r in _p6ed.iterrows()}
+                    else:
+                        st.dataframe(_p6df, hide_index=True, use_container_width=True)
+                        _p6ed, _cur = _p6df, dict(_p6_draft)
+                    if _cur != {k: (f"{float(v):g}" if p67_num(v) is not None else "") for k, v in _p6_draft.items()}:
+                        p6_draft_save(_cur)           # haath se badle marks bhi draft me yaad rahe
+                        _p6_draft = _cur
+                    st.caption("💾 Save to Database दबाने पर जिनके marks भरे हैं वे P7 में चले जाएँगे और यह list खाली हो जाएगी (खाली marks वाले जुड़ते नहीं)।")
+
+            # ---- Save to Database ----
+            if _save_clicked and _p6_draft:
+                _to_save = {k: v for k, v in _p6_draft.items() if p67_num(v) is not None}
+                _m = p6_marks_load()
+                _m.update(_to_save)
+                p6_marks_save(_m)
+                p6_draft_save({})
+                st.session_state["p6_ver"] += 1
+                st.session_state["p6_ocr_done"] = set()
+                st.session_state["p6_show_upload"] = False
+                st.session_state["p6_msg"] = (f"🎉 {len(_to_save)} students के Marks Database में सेव हुए और P7 में पहुँच गए — P6 अब खाली है।"
+                                              + (f" ({len(_p6_draft) - len(_to_save)} के marks खाली थे, वे नहीं जुड़े।)" if len(_p6_draft) > len(_to_save) else ""))
+                st.rerun()
+
+            # ---- Print / PDF (sign list) ----
+            if _p6_draft:
+                with _p6_pr:
+                    _p6_out = p6_draft_df(_p6_draft)[["Form No.", "Student Name", "Father Name", "Marks Obtained"]].copy()
+                    _p6_out["Marks Obtained"] = [("" if pd.isna(_x) else f"{_x:g}") for _x in _p6_out["Marks Obtained"]]
+                    p67_export_block(_p6_out, "Marks / Sign List", f"sign_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}",
+                                     "p6_excel_download", sign=True, excel=False)
 
         elif current_panel_id == "P7":
             st.header(f"🏆 {get_panel_title('P7')}")
-            st.caption("Form No., Student Name, Father Name और Grade — Grade P6 के Marks से अपने आप बनता है।")
+            st.caption("Form No., Student Name, Father Name और Grade — P6 में 💾 Save to Database दबाने पर marks यहाँ आते हैं और Grade अपने आप बनता है।")
             _p7 = p67_base_df()
             if _p7.empty:
                 st.info("अभी कोई Admission Form entry नहीं है। पहले P1 / P2 में entry करें।")
@@ -3714,7 +3915,7 @@ async function mkpdf(){
                 _p7["Grade"] = [p67_grade(_x) for _x in _p7["Marks Obtained"]]
                 _p7_out = _p7[["Form No.", "Student Name", "Father Name", "Grade"]]
                 _scale = " | ".join(f"{_g}: {_min}%+" for _min, _g in P7_GRADE_SCALE) + f" | {P7_FAIL_GRADE}: {P7_GRADE_SCALE[-1][0]}% से कम"
-                st.caption(f"📋 Grade scale — {_scale}  (जिनके Marks P6 में नहीं भरे, उनका Grade '—')")
+                st.caption(f"📋 Grade scale — {_scale}  (जिनके Marks अभी Save नहीं हुए, उनका Grade '—')")
                 st.dataframe(_p7_out, hide_index=True, use_container_width=True)
                 st.markdown("---")
                 st.subheader("📤 Export / Print")
