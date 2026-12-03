@@ -4985,8 +4985,11 @@ async function mkpdf(){
                 _p4_all = _p4
                 _t41, _t42 = st.tabs(["S4.1 — ✍️ Signature वाली List", "S4.2 — 🗓️ Date-wise P / A Register"])
                 with _t41:
-                    _a1, _a2, _a3 = st.columns(3)
-                    _p4_exam = _a1.text_input("📝 Exam / Subject (heading में)", key="p4_exam")
+                    _a0, _a0b = st.columns([3, 1])
+                    _p4_course_in = _a0.text_input("🎓 Name of Applied Certificate Course (heading में)", value=P1_DEFAULT_COURSE, key="p4_course")
+                    _p4_dur_in = _a0b.text_input("⏱️ Duration (heading में)", value=P1_DEFAULT_DURATION, key="p4_duration")
+                    _p4_course, _p4_dur = p1_default_course_duration(_p4_course_in, _p4_dur_in)  # खाली हो तो default
+                    _a2, _a3 = st.columns(2)
                     _p4_date = _a2.text_input("📅 Date", value=pd.Timestamp.now().strftime("%d-%m-%Y"), key="p4_date")
                     _p4_sort = _a3.selectbox("↕️ Order", ["Master के क्रम में", "Name A → Z", "Form No. के क्रम में"], key="p4_sort")
                     if _p4_sort == "Name A → Z":
@@ -4998,13 +5001,16 @@ async function mkpdf(){
                     st.caption("🔎 हर कॉलम के नीचे के बॉक्स में टाइप करके सर्च करें, हेडर पर क्लिक करके Sort (▲/▼) करें।")
                     render_inline_filter_table(_p4.assign(Signature=""), height=520)
                     p3s_sec("📤 Export / Print")
-                    _p4_title = "Attendance List" + (f" — {_p4_exam.strip()}" if _p4_exam.strip() else "") + (f" | Date: {_p4_date.strip()}" if _p4_date.strip() else "")
+                    _p4_title = f"Attendance List — Name of Applied Certificate Course: {_p4_course} | Duration: {_p4_dur}" + (f" | Date: {_p4_date.strip()}" if _p4_date.strip() else "")
                     p67_export_block(_p4, _p4_title, f"attendance_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p4_excel_download", sign=True, show_date=False, landscape=False)
                 with _t42:
                     _today = pd.Timestamp.now().date()
-                    _b1, _b5, _b4 = st.columns(3)
+                    _b1, _b1d = st.columns([3, 1])
+                    _b5, _b4 = st.columns(2)
                     _b2, _b3 = st.columns(2)
-                    _r_exam = _b1.text_input("📝 Exam / Subject (heading में)", key="p4r_exam")
+                    _r_course_in = _b1.text_input("🎓 Name of Applied Certificate Course (heading में)", value=P1_DEFAULT_COURSE, key="p4r_course")
+                    _r_dur_in = _b1d.text_input("⏱️ Duration (heading में)", value=P1_DEFAULT_DURATION, key="p4r_duration")
+                    _r_course, _r_dur = p1_default_course_duration(_r_course_in, _r_dur_in)  # खाली हो तो default
                     _r_from = _b2.date_input("📅 किस Date से", value=_today, format="DD-MM-YYYY", key="p4r_from")
                     _r_to = _b3.date_input("📅 किस Date तक", value=_today + pd.Timedelta(days=14), format="DD-MM-YYYY", key="p4r_to")
                     _r_sort = _b4.selectbox("↕️ Order", ["Master के क्रम में", "Name A → Z", "Form No. के क्रम में"], key="p4r_sort")
@@ -5030,8 +5036,7 @@ async function mkpdf(){
                         st.caption("✍️ Date वाले खाली box में teacher **P** (Present / उपस्थित) या **A** (Absent / अनुपस्थित) लिखें।")
                         render_inline_filter_table(_p4r.assign(**{f"{d:%d-%m}": "" for d in _r_dates}), height=520)
                         p3s_sec("📤 Export / Print")
-                        _r_title = ("Attendance Register" + (f" — {_r_exam.strip()}" if _r_exam.strip() else "")
-                                    )
+                        _r_title = f"Attendance Register — Name of Applied Certificate Course: {_r_course} | Duration: {_r_dur}"
                         _r_fname = f"attendance_register_{_r_from:%d%m%Y}_{_r_to:%d%m%Y}"
                         _x1, _x2 = st.columns([1, 2])
                         with _x1:
