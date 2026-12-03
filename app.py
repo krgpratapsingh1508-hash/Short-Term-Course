@@ -2964,8 +2964,11 @@ _P5_PAPER_HTML = """
  .frm .fl>div+div{margin-left:4mm;}
  .frm .lb{white-space:nowrap;margin-right:1.5mm;}
  .frm .vl{flex:1;border-bottom:1px dotted #000;min-height:4.2mm;font-weight:700;padding-left:1mm;overflow:hidden;}
- .p1{display:block;height:100%;}
- .p1 .top{width:100%;}
+ .p1{display:flex;height:100%;}
+ .p1 .lp{width:calc(50% - 3mm);padding-right:3mm;box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;height:100%;}
+ .lp .bt{margin-top:auto;flex:none;}
+ .lp .qsl{flex:1;min-height:0;overflow:hidden;line-height:1.25;margin:1mm 0 1.5mm 0;}
+ .bt .sg{justify-content:flex-end;} .bt .sg>div{flex:0 0 55%;} .bt .sg .ln{height:9mm;}
  .frm .fs{background:#e9e9e9;border-bottom:1px solid #000;margin:-2mm -2.5mm 1.2mm -2.5mm;padding:1.1mm 0;letter-spacing:.3px;text-decoration:none;}
  .ins{border:1px solid #000;padding:1.5mm 2.5mm;margin:0 0 2.5mm 0;font-size:9pt;line-height:1.3;}
  .ins .it{font-weight:700;text-align:center;font-size:9pt;margin-bottom:.6mm;text-decoration:underline;}
@@ -2977,12 +2980,14 @@ _P5_PAPER_HTML = """
  .sg{display:flex;gap:6mm;margin:0 0 .5mm 0;}
  .sg>div{flex:1;text-align:center;font-size:8.5pt;line-height:1.25;}
  .sg .ln{display:block;height:15mm;border-bottom:1px solid #000;margin-bottom:1mm;}
- .p1 .qs{width:100%;overflow:hidden;column-fill:auto;box-sizing:border-box;}
+ .p1 .qs{width:calc(50% - 3mm);height:100%;overflow:hidden;column-count:1;column-fill:auto;column-rule:0;border-left:1px solid #888;padding-left:3mm;box-sizing:border-box;margin-left:3mm;}
+ .cp .p1 .lp{width:38%;}
+ .cp .p1 .qs{width:calc(62% - 6mm);column-count:2;column-gap:4mm;column-rule:1px solid #bbb;}
  .cn{text-align:center;font-weight:700;font-size:12pt;line-height:1.25;margin:1mm 0 2mm 0;}
  .p1 .ph{margin-bottom:1.5mm;} .p1 .cn{font-size:11.5pt;margin:0 0 1.5mm 0;}
  .frm .fl .st{font-size:11pt;}
  .sg2{display:flex;justify-content:space-between;margin-top:1mm;}
- .sg2>div{width:42%;text-align:center;font-size:8.5pt;line-height:1.2;}
+ .sg2>div{width:44%;text-align:center;font-size:8.5pt;line-height:1.2;}
  .sg2 .ln{display:block;height:9mm;border-bottom:1px solid #000;margin-bottom:.8mm;}
  .qs{column-count:2;column-gap:6mm;column-rule:1px solid #888;line-height:1.25;height:100%;column-fill:auto;}
  .cp .qs{column-count:4;column-gap:4mm;column-rule:1px solid #bbb;line-height:1.12;}
@@ -3004,21 +3009,21 @@ function build(stu,fs){
   out.innerHTML='';
   var cp=stu.getAttribute('data-compact')==='1';
   var left=[].map.call(src.querySelectorAll('.cn,.frm,.ins,.ph'),function(n){return n.outerHTML;}).join('');
-  var qs=[].slice.call(src.querySelectorAll('.q')), pages=[];
+  var btn=src.querySelector('.bt'), bt=btn?btn.outerHTML:'';
+  var qs=[].slice.call(src.querySelectorAll('.q')), pages=[], leftFull=false;
   function mk(first){
     var pg=document.createElement('div'); pg.className='page'+(first?' p1pg':'')+(cp?' cp':'');
     var st=' style="font-size:'+fs+'pt"';
     pg.innerHTML=first
-      ? '<div class="body"><div class="p1"><div class="top">'+left+'</div><div class="qs"'+st+'></div></div></div><div class="pn"></div>'
+      ? '<div class="body"><div class="p1"><div class="lp">'+left+bt+'</div><div class="qs"'+st+'></div></div></div><div class="pn"></div>'
       : '<div class="body"><div class="qs"'+st+'></div></div><div class="pn"></div>';
     out.appendChild(pg); pages.push(pg);
-    if(first){ var tp=pg.querySelector('.top'), bd=pg.querySelector('.body'), qb=pg.querySelector('.qs');
-      qb.style.height=Math.max(60, bd.clientHeight-tp.offsetHeight-2)+'px'; }
     return pg;
   }
   var pg=mk(true);
   qs.forEach(function(q){
-    var c=q.cloneNode(true), box=pg.querySelector('.qs');
+    var c=q.cloneNode(true);
+    var box=pg.querySelector('.qs');
     box.appendChild(c);
     if(!fits(pg) && box.children.length>1){
       box.removeChild(c); pg=mk(false); pg.querySelector('.qs').appendChild(c);
@@ -3092,22 +3097,22 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
             return '<div class="fl">' + "".join(f'<div><span class="lb">{l}</span><span class="vl{" st" if l == "Set" else ""}">{E(v)}</span></div>' for l, v in cells) + '</div>'
         # Form No., Name, Father's Name, Date of Exam khali (haath se bharenge); sirf Set bhara hua aata hai
         frm = ('<div class="frm"><div class="fs">STUDENT DETAILS / विद्यार्थी विवरण</div>'
-               + _fl(("Form No. / फॉर्म नं.", ""), ("Name / नाम", ""), ("Father's Name / पिता का नाम", ""))
-               + _fl(("Subject / विषय", subject), ("Date of Exam / दिनांक", ""), ("Roll No.", ""), ("Set", code))
+               + _fl(("Form No. / फॉर्म नं.", ""), ("Set", code))
+               + _fl(("Name / नाम", ""))
+               + _fl(("Father's Name / पिता का नाम", ""))
+               + _fl(("Subject / विषय", subject))
+               + _fl(("Date of Exam / दिनांक", ""), ("Roll No.", ""))
                + '<div class="sg2"><div><span class="ln"></span>Signature of Invigilator<br>निरीक्षक के हस्ताक्षर</div>'
                + '<div><span class="ln"></span>Signature of Student<br>विद्यार्थी के हस्ताक्षर</div></div>'
                + '</div>')
         _ins_lines = [x.strip() for x in str(meta.get("instr") or "").split("\n") if x.strip()]
         ins = ('<div class="ins"><div class="it">INSTRUCTIONS / निर्देश</div>' + "".join(f"<div>{k + 1}. {E(x)}</div>" for k, x in enumerate(_ins_lines)) + '</div>') if _ins_lines else ""
-        bt = ''  # (purana Examiner box + signature row hata diya; signatures ab Student Details box ke andar hain)
-        _old_bt = ('<div class="bt"><div class="mk"><div class="mt">FOR EXAMINER USE / जाँचकर्ता हेतु</div><table>'
+        bt = ('<div class="bt"><div class="mk"><div class="mt">FOR EXAMINER USE / जाँचकर्ता हेतु</div><table>'
               '<tr><td>Marks Obtained (in figures)<br>प्राप्तांक (अंकों में)<div class="bx"></div></td>'
               '<td>Marks Obtained (in words)<br>प्राप्तांक (शब्दों में)<div class="bx"></div></td></tr></table></div>'
-              '<div class="sg"><div><span class="ln"></span>Signature of Student<br>विद्यार्थी के हस्ताक्षर</div>'
-              '<div><span class="ln"></span>Signature of Invigilator<br>निरीक्षक के हस्ताक्षर</div>'
-              '<div><span class="ln"></span>Signature of Examiner<br>कॉपी जाँचकर्ता के हस्ताक्षर</div></div></div>')
+              '<div class="sg"><div><span class="ln"></span>Signature of Examiner<br>कॉपी जाँचकर्ता के हस्ताक्षर</div></div></div>')
         papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}" data-maxpages="{int(max_pages or 0)}" data-compact="{1 if max_pages else 0}">'
-                      f'<div class="src"><div class="cn">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR</div>{frm}{ins}{hdr}{"".join(qh)}</div><div class="pages"></div></section>')
+                      f'<div class="src"><div class="cn">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR</div>{frm}{ins}{hdr}{bt}{"".join(qh)}</div><div class="pages"></div></section>')
         key_rows.append([fn, nm, code] + [(str(P5_OPT_LETTERS.index(x) + 1) + " (" + x + ")") if x in P5_OPT_LETTERS else "" for x in key])
     html = (_P5_PAPER_HTML.replace("__PAPERS__", "".join(papers)).replace("__N__", str(len(papers)))
             .replace("__PREV__", str(min(preview_n, len(papers)))))
