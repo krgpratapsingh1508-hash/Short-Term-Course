@@ -2828,6 +2828,198 @@ async function mkpdf(){
 
 
 # ==========================================================
+# 🗓️ P4 -> S4.2 : Date-wise Attendance Register (teacher khali box me P / A likhe)
+# ==========================================================
+P4_DATES_PER_PAGE = 15     # ek A4 Landscape page par kitni dates
+P4_ROWS_PER_PAGE = 20      # ek page par kitne students
+P4_MAX_DAYS = 92           # ek baar me max ~3 mahine
+
+
+def p4_att_dates(d_from, d_to, skip_sunday=True):
+    """From se To tak (dono shamil) ki dates ki list."""
+    _all = [d_from + pd.Timedelta(days=i) for i in range((d_to - d_from).days + 1)]
+    return [d for d in _all if not (skip_sunday and d.weekday() == 6)]
+
+
+def p4_att_excel_bytes(df_out, title, dates):
+    """S4.2 ki Excel: har 15 dates ki ek sheet, S4.1 jaisa header; date wale box me sirf P / A."""
+    import base64 as _b64
+    from openpyxl import Workbook
+    from openpyxl.drawing.image import Image as XLImage
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.datavalidation import DataValidation
+    _df = df_out.fillna("").astype(str).reset_index(drop=True)
+    _thin = Side(style="thin", color="9AA5B5")
+    _box = Border(left=_thin, right=_thin, top=_thin, bottom=_thin)
+    _logos = p67_logos()
+    wb = Workbook()
+    wb.remove(wb.active)
+    for _k in range(0, len(dates), P4_DATES_PER_PAGE):
+        _chunk = dates[_k:_k + P4_DATES_PER_PAGE]
+        ws = wb.create_sheet(f"{_chunk[0]:%d-%m} se {_chunk[-1]:%d-%m}")
+        _cols = ["S.No."] + list(_df.columns) + [f"{d:%d-%m}\n{d:%a}" for d in _chunk]
+        _n_info = 1 + len(_df.columns)
+        _last = get_column_letter(len(_cols))
+        for _r, (_txt, _font) in enumerate([
+            (P67_COLLEGE_HI, Font(bold=True, size=14, color="0F2A4A")),
+            (P67_COLLEGE_EN, Font(bold=True, size=11, color="A97A25")),
+            (str(title), Font(size=10, color="555555")),
+            ("P = Present (उपस्थित)     A = Absent (अनुपस्थित)", Font(bold=True, size=10, color="0F2A4A"))], start=1):
+            ws.merge_cells(f"A{_r}:{_last}{_r}")
+            ws[f"A{_r}"] = _txt
+            ws[f"A{_r}"].font = _font
+            ws[f"A{_r}"].alignment = Alignment(horizontal="center", vertical="center")
+            ws.row_dimensions[_r].height = 24
+        ws.row_dimensions[1].height = 30
+        _hdr = 6
+        for i, c in enumerate(_cols, start=1):
+            _c = ws.cell(row=_hdr, column=i, value=c)
+            _c.font = Font(bold=True, color="FFFFFF")
+            _c.fill = PatternFill("solid", fgColor="0F2A4A")
+            _c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            _c.border = _box
+        ws.row_dimensions[_hdr].height = 32
+        for r, row in enumerate(_df.values.tolist(), start=1):
+            for i, v in enumerate([r] + row + [""] * len(_chunk), start=1):
+                _c = ws.cell(row=_hdr + r, column=i, value=v if v != "" else None)
+                _c.border = _box
+                _c.alignment = Alignment(horizontal="center" if i > _n_info else None, vertical="center", wrap_text=True)
+            ws.row_dimensions[_hdr + r].height = 24
+        if len(_df):
+            _dv = DataValidation(type="list", formula1='"P,A"', allow_blank=True)
+            _dv.error, _dv.showErrorMessage = "Sirf P ya A likhein.", True
+            ws.add_data_validation(_dv)
+            _dv.add(f"{get_column_letter(_n_info + 1)}{_hdr + 1}:{_last}{_hdr + len(_df)}")
+        for i, c in enumerate(_cols, start=1):
+            if i > _n_info:
+                _w = 6.5
+            else:
+                _vals = [len(str(len(_df)))] if i == 1 else [len(v) for v in _df.iloc[:, i - 2]]
+                _w = min(max([len(c)] + _vals) + 2, 32)
+            ws.column_dimensions[get_column_letter(i)].width = _w
+        ws.freeze_panes = f"{get_column_letter(_n_info + 1)}{_hdr + 1}"
+        ws.page_setup.paperSize = 9
+        ws.page_setup.orientation = "landscape"
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.print_title_rows = f"{_hdr}:{_hdr}"
+        ws.page_margins.left = ws.page_margins.right = 0.3
+        for _uri, _anchor in zip(_logos, ("A1", f"{get_column_letter(max(len(_cols) - 1, 1))}1")):
+            _m = re.match(r"data:image/[a-z+.-]+;base64,(.*)", _uri or "", re.S)
+            if not _m:
+                continue
+            try:
+                _img = XLImage(io.BytesIO(_b64.b64decode(_m.group(1))))
+                _img.width, _img.height = 62, 62
+                ws.add_image(_img, _anchor)
+            except Exception:
+                pass
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def p4_att_print_html(df_out, title, dates, fname):
+    """S4.2 ka PDF / Print (A4 Landscape). Har page alag banta hai, isliye badi list bhi sahi aati hai."""
+    import html as _h
+    _df = df_out.fillna("").astype(str).reset_index(drop=True)
+    _rows = _df.values.tolist()
+    _lg_l, _lg_r = p67_logos()
+    _chunks = [dates[k:k + P4_DATES_PER_PAGE] for k in range(0, len(dates), P4_DATES_PER_PAGE)]
+    _starts = list(range(0, len(_rows), P4_ROWS_PER_PAGE))
+    _total = len(_chunks) * len(_starts)
+    _info_head = "<th class='sn'>S.No.</th>" + "".join(f"<th>{_h.escape(str(c))}</th>" for c in _df.columns)
+    _pages = []
+    for _chunk in _chunks:
+        _date_head = "".join(f"<th class='dt'>{d:%d-%m}<br><small>{d:%a}</small></th>" for d in _chunk)
+        for _s in _starts:
+            _body = "".join(
+                f"<tr><td class='sn'>{_s + i + 1}</td>" + "".join(f"<td>{_h.escape(v)}</td>" for v in row)
+                + "<td class='dt'></td>" * len(_chunk) + "</tr>"
+                for i, row in enumerate(_rows[_s:_s + P4_ROWS_PER_PAGE]))
+            _pages.append(
+                '<div class="pg"><div class="hd">'
+                + ('<img class="logo l">' if _lg_l else '<div class="logo none"></div>')
+                + f'<div class="ttl"><div class="hi">{P67_COLLEGE_HI}</div><div class="en">{P67_COLLEGE_EN}</div>'
+                + f'<div class="sub">{_h.escape(title)}</div></div>'
+                + ('<img class="logo r">' if _lg_r else '<div class="logo none"></div>') + '</div>'
+                + f'<div class="d"><span>Date: {_chunk[0]:%d-%m-%Y} से {_chunk[-1]:%d-%m-%Y} तक</span>'
+                + '<span><b>P</b> = Present &nbsp; <b>A</b> = Absent</span>'
+                + f'<span>Page {len(_pages) + 1} / {_total}</span></div>'
+                + f'<table><thead><tr>{_info_head}{_date_head}</tr></thead><tbody>{_body}</tbody></table></div>')
+    _html = """
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
+<style>
+ body{margin:0;font-family:"Segoe UI","Noto Sans Devanagari",Arial,sans-serif;background:transparent;}
+ .bar{display:flex;gap:16px;}
+ .bar button{flex:1;height:46px;border:0;border-radius:10px;color:#fff;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.22);font-family:inherit;}
+ .bar button:disabled{opacity:.65;cursor:wait;}
+ #pdfBtn{background:linear-gradient(135deg,#E04B4B,#B02A2A);}
+ #prBtn{background:linear-gradient(135deg,#2F6FDB,#1B4A9C);}
+ #area{position:absolute;left:-12000px;top:0;width:1050px;color:#000;}
+ .pg{width:1050px;background:#fff;padding:2px;box-sizing:border-box;}
+ .hd{display:flex;align-items:center;gap:14px;padding:2px 4px 6px 4px;}
+ .logo{width:62px;height:62px;object-fit:contain;flex-shrink:0;border-radius:10px;border:1.5px solid #C9973F;background:#fff;}
+ .logo.none{border:none;}
+ .ttl{flex:1;text-align:center;}
+ .hi{font-size:17px;font-weight:700;color:#0F2A4A;line-height:1.25;}
+ .en{font-size:12.5px;font-weight:700;color:#A97A25;}
+ .sub{font-size:13px;font-weight:700;color:#0F2A4A;margin-top:3px;}
+ .d{display:flex;justify-content:space-between;font-size:12px;color:#333;margin:0 2px 6px 2px;}
+ table{width:100%;border-collapse:collapse;font-size:11.5px;}
+ th{background:#0F2A4A;color:#fff;padding:5px 4px;border:1px solid #0F2A4A;text-align:left;}
+ td{height:27px;padding:1px 4px;border:1px solid #6f7b8c;line-height:1.15;}
+ tr:nth-child(even) td{background:#F3F6FA;}
+ .sn{width:34px;text-align:center;}
+ th.dt,td.dt{width:34px;min-width:34px;padding:2px 0;text-align:center;}
+ th.dt{border-color:#fff;font-size:10.5px;} th small{font-weight:400;font-size:9.5px;}
+ @media print{
+  .bar{display:none;} #area{position:static;} .pg{break-after:page;} .pg:last-child{break-after:auto;}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  @page{size:A4 landscape;margin:8mm;}
+ }
+</style>
+<div class="bar">
+  <button id="pdfBtn" onclick="mkpdf()">📄 PDF डाउनलोड</button>
+  <button id="prBtn" onclick="window.print()">🖨️ Print</button>
+</div>
+<div id="area">__PAGES__</div>
+<script>
+var LG={l:"__LGL__",r:"__LGR__"};
+['l','r'].forEach(function(k){document.querySelectorAll('img.logo.'+k).forEach(function(i){i.src=LG[k];});});
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+async function mkpdf(){
+  var b=document.getElementById('pdfBtn');
+  if(!window.html2canvas||!window.jspdf){alert('PDF library load nahi hui (internet check karein). Tab tak Print -> Save as PDF use karein.');return;}
+  b.disabled=true;
+  try{
+    try{ await document.fonts.load('400 14px "Noto Sans Devanagari"','अआइईक'); await document.fonts.ready; }catch(e){}
+    var pages=document.querySelectorAll('#area .pg');
+    var pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:'landscape'});
+    for(var i=0;i<pages.length;i++){
+      b.textContent='⏳ Page '+(i+1)+' / '+pages.length;
+      var cv=await html2canvas(pages[i],{scale:2,scrollX:0,scrollY:0,windowWidth:1050,backgroundColor:'#ffffff'});
+      var W=281, H=cv.height*W/cv.width;
+      if(H>194){ W=W*194/H; H=194; }
+      if(i){ pdf.addPage('a4','landscape'); }
+      pdf.addImage(cv.toDataURL('image/jpeg',0.95),'JPEG',(297-W)/2,8,W,H);
+    }
+    pdf.save('__FNAME__.pdf');
+  }catch(e){ alert('PDF nahi ban payi. Print -> Save as PDF use karein.'); }
+  b.disabled=false; b.textContent='📄 PDF डाउनलोड';
+}
+</script>
+"""
+    return (_html.replace("__LGL__", _lg_l or "").replace("__LGR__", _lg_r or "")
+                 .replace("__FNAME__", fname).replace("__PAGES__", "".join(_pages)))
+
+
+# ==========================================================
 # 📋 P4 Attendance List  |  📝 P5 Paper Design
 # P5: objective questions (A/B/C/D) -> har student ke liye alag question order (seed + Form No. se fixed),
 #     A4 ek side, 2 columns me print. Questions p5_questions.json me save rehte hain.
@@ -4763,27 +4955,69 @@ async function mkpdf(){
         elif current_panel_id == "P4":
             p3s_css()
             p3s_hero("📋", get_panel_title('P4'),
-                     "P8 Master Database के सभी students की Attendance List — S.No., Form No., Name, Father Name और Signature column। Search, Sort, फिर A4 Portrait में Excel / PDF / Print।",
+                     "P8 Master Database के सभी students — S4.1 Signature वाली Attendance List (A4 Portrait) और S4.2 Date-wise P / A Register (A4 Landscape)।",
                      '<span class="p3-badge info">🔎 Search + Sort</span>')
             _p4 = p67_students()
             if _p4.empty:
                 st.info("📋 P8 Master Database में अभी कोई student नहीं है — इसलिए Attendance List खाली है।")
             else:
-                _a1, _a2, _a3 = st.columns(3)
-                _p4_exam = _a1.text_input("📝 Exam / Subject (heading में)", key="p4_exam")
-                _p4_date = _a2.text_input("📅 Date", value=pd.Timestamp.now().strftime("%d-%m-%Y"), key="p4_date")
-                _p4_sort = _a3.selectbox("↕️ Order", ["Master के क्रम में", "Name A → Z", "Form No. के क्रम में"], key="p4_sort")
-                if _p4_sort == "Name A → Z":
-                    _p4 = _p4.sort_values("Student Name", key=lambda c: c.str.lower()).reset_index(drop=True)
-                elif _p4_sort == "Form No. के क्रम में":
-                    _p4 = _p4.sort_values("Form No.", key=lambda c: c.map(_cce_nat_key)).reset_index(drop=True)
-                p3s_stats([(len(_p4), "👥 कुल students"), (_p4_date.strip() or "—", "📅 Date"), (_p4_sort, "↕️ Order")])
-                p3s_sec("📋 Attendance की सूची")
-                st.caption("🔎 हर कॉलम के नीचे के बॉक्स में टाइप करके सर्च करें, हेडर पर क्लिक करके Sort (▲/▼) करें।")
-                render_inline_filter_table(_p4.assign(Signature=""), height=520)
-                p3s_sec("📤 Export / Print")
-                _p4_title = "Attendance List" + (f" — {_p4_exam.strip()}" if _p4_exam.strip() else "") + (f" | Date: {_p4_date.strip()}" if _p4_date.strip() else "")
-                p67_export_block(_p4, _p4_title, f"attendance_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p4_excel_download", sign=True, show_date=False, landscape=False)
+                _p4_all = _p4
+                _t41, _t42 = st.tabs(["S4.1 — ✍️ Signature वाली List", "S4.2 — 🗓️ Date-wise P / A Register"])
+                with _t41:
+                    _a1, _a2, _a3 = st.columns(3)
+                    _p4_exam = _a1.text_input("📝 Exam / Subject (heading में)", key="p4_exam")
+                    _p4_date = _a2.text_input("📅 Date", value=pd.Timestamp.now().strftime("%d-%m-%Y"), key="p4_date")
+                    _p4_sort = _a3.selectbox("↕️ Order", ["Master के क्रम में", "Name A → Z", "Form No. के क्रम में"], key="p4_sort")
+                    if _p4_sort == "Name A → Z":
+                        _p4 = _p4.sort_values("Student Name", key=lambda c: c.str.lower()).reset_index(drop=True)
+                    elif _p4_sort == "Form No. के क्रम में":
+                        _p4 = _p4.sort_values("Form No.", key=lambda c: c.map(_cce_nat_key)).reset_index(drop=True)
+                    p3s_stats([(len(_p4), "👥 कुल students"), (_p4_date.strip() or "—", "📅 Date"), (_p4_sort, "↕️ Order")])
+                    p3s_sec("📋 Attendance की सूची")
+                    st.caption("🔎 हर कॉलम के नीचे के बॉक्स में टाइप करके सर्च करें, हेडर पर क्लिक करके Sort (▲/▼) करें।")
+                    render_inline_filter_table(_p4.assign(Signature=""), height=520)
+                    p3s_sec("📤 Export / Print")
+                    _p4_title = "Attendance List" + (f" — {_p4_exam.strip()}" if _p4_exam.strip() else "") + (f" | Date: {_p4_date.strip()}" if _p4_date.strip() else "")
+                    p67_export_block(_p4, _p4_title, f"attendance_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p4_excel_download", sign=True, show_date=False, landscape=False)
+                with _t42:
+                    _today = pd.Timestamp.now().date()
+                    _b1, _b2, _b3, _b4 = st.columns(4)
+                    _r_exam = _b1.text_input("📝 Exam / Subject (heading में)", key="p4r_exam")
+                    _r_from = _b2.date_input("📅 किस Date से", value=_today, format="DD-MM-YYYY", key="p4r_from")
+                    _r_to = _b3.date_input("📅 किस Date तक", value=_today + pd.Timedelta(days=14), format="DD-MM-YYYY", key="p4r_to")
+                    _r_sort = _b4.selectbox("↕️ Order", ["Master के क्रम में", "Name A → Z", "Form No. के क्रम में"], key="p4r_sort")
+                    _r_skip = st.checkbox("🚫 रविवार (Sunday) की date हटाएँ", value=True, key="p4r_skip_sunday")
+                    _r_dates = p4_att_dates(_r_from, _r_to, _r_skip) if _r_from <= _r_to else []
+                    if _r_from > _r_to:
+                        st.error("⚠️ 'किस Date तक' वाली date, 'किस Date से' के बाद की होनी चाहिए।")
+                    elif (_r_to - _r_from).days + 1 > P4_MAX_DAYS:
+                        st.error(f"⚠️ एक बार में ज़्यादा से ज़्यादा {P4_MAX_DAYS} दिन (लगभग 3 महीने) चुनें।")
+                    elif not _r_dates:
+                        st.warning("⚠️ चुनी हुई range में सिर्फ़ रविवार है — दूसरी date चुनें।")
+                    else:
+                        _p4r = _p4_all
+                        if _r_sort == "Name A → Z":
+                            _p4r = _p4r.sort_values("Student Name", key=lambda c: c.str.lower()).reset_index(drop=True)
+                        elif _r_sort == "Form No. के क्रम में":
+                            _p4r = _p4r.sort_values("Form No.", key=lambda c: c.map(_cce_nat_key)).reset_index(drop=True)
+                        _r_pages = -(-len(_r_dates) // P4_DATES_PER_PAGE) * -(-len(_p4r) // P4_ROWS_PER_PAGE)
+                        p3s_stats([(len(_p4r), "👥 कुल students"), (len(_r_dates), "📅 कुल Dates"), (_r_pages, "📄 PDF के pages")])
+                        p3s_sec("📋 P / A Register")
+                        st.caption("✍️ Date वाले खाली box में teacher **P** (Present / उपस्थित) या **A** (Absent / अनुपस्थित) लिखें।")
+                        render_inline_filter_table(_p4r.assign(**{f"{d:%d-%m}": "" for d in _r_dates}), height=520)
+                        p3s_sec("📤 Export / Print")
+                        _r_title = ("Attendance Register" + (f" — {_r_exam.strip()}" if _r_exam.strip() else "")
+                                    + f" | {_r_from:%d-%m-%Y} से {_r_to:%d-%m-%Y}")
+                        _r_fname = f"attendance_register_{_r_from:%d%m%Y}_{_r_to:%d%m%Y}"
+                        _x1, _x2 = st.columns([1, 2])
+                        with _x1:
+                            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p4_att_excel_bytes(_p4r, _r_title, _r_dates),
+                                               file_name=f"{_r_fname}.xlsx",
+                                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                               key="p4r_excel_download", use_container_width=True)
+                        with _x2:
+                            components.html(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname), height=56)
+                        st.caption(f"📄 PDF / 🖨️ Print A4 Landscape में बनता है — एक page पर {P4_DATES_PER_PAGE} dates; ज़्यादा dates अगले pages पर।")
 
         elif current_panel_id == "P5":
             st.markdown("""
