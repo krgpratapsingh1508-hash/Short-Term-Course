@@ -2713,6 +2713,9 @@ _P5_OPT_SPLIT = re.compile(r"(?:(?<=\s)|^)\(?([A-Ea-eकखगघ])[\)\.]\s+")
 
 def _p5_letter(x):
     x = str(x).strip()
+    _m = re.match(r"^(?:(?:ans(?:wer)?|उत्तर|सही\s*उत्तर)(?:\s*[/|]\s*(?:ans(?:wer)?|उत्तर))?\s*[:\-=\.]?\s*)?\(?([A-Ea-eकखगघ1-4])\)?\.?$", x, re.I)
+    if _m:
+        x = _m.group(1)
     if x in _P5_HI:
         return _P5_HI[x]
     if x in ("1", "2", "3", "4"):
@@ -2752,13 +2755,16 @@ def _p5_split_options(text):
 
 
 _P5_NUM_RE = re.compile(r"^\s*(?:Q\.?\s*)?\d{1,3}\s*[\.\)\-:]\s+", re.I)
-_P5_ANS_RE = re.compile(r"^\s*(?:ans(?:wer)?|उत्तर|सही\s*उत्तर)\s*(?:[:\-=\.]\s*\(?([A-Ea-eकखगघ1-4])|\(([A-Ea-eकखगघ1-4])\))(?![A-Za-z0-9\u0900-\u097F]).*$", re.I)
+_P5_ANS_RE = re.compile(r"^\s*(?:ans(?:wer)?|उत्तर|सही\s*उत्तर)(?:\s*[/|]\s*(?:ans(?:wer)?|उत्तर))?\s*(?:[:\-=\.]\s*\(?([A-Ea-eकखगघ1-4])|\(([A-Ea-eकखगघ1-4])\))(?![A-Za-z0-9\u0900-\u097F]).*$", re.I)
+
+
+_P5_PAGE_RE = re.compile(r"^\s*[-–—\[\(]*\s*(?:page|pg|p|पृष्ठ|पेज)\s*(?:no\.?|number|सं\.?|संख्या|नं\.?)?\s*[:\-\.]?\s*\d+(?:\s*(?:of|/)\s*\d+)?\s*[-–—\]\)]*\s*$|^\s*[-–—]\s*\d+\s*[-–—]\s*$", re.I)
 
 
 def p5_parse_text(txt):
     """Paste kiya text -> [{'q','opts','ans'}]. Format: '1. Question' + neeche A) B) C) D) (alag line ya ek hi line me),
     optional 'Ans: B'. Numbering na ho to blank line se alag questions maane jaate hain."""
-    lines = str(txt or "").replace("\r", "").split("\n")
+    lines = [l for l in str(txt or "").replace("\r", "").split("\n") if not _P5_PAGE_RE.match(l)]
     has_num = sum(1 for l in lines if _P5_NUM_RE.match(l)) >= 2
     blocks, cur = [], []
     for l in lines:
@@ -2951,7 +2957,7 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
                + '<hr></div>')
         papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}">'
                       f'<div class="src">{hdr}{"".join(qh)}</div><div class="pages"></div></section>')
-        key_rows.append([fn, nm, code] + [str(P5_OPT_LETTERS.index(x) + 1) if x in P5_OPT_LETTERS else "" for x in key])
+        key_rows.append([fn, nm, code] + [(str(P5_OPT_LETTERS.index(x) + 1) + " (" + x + ")") if x in P5_OPT_LETTERS else "" for x in key])
     html = (_P5_PAPER_HTML.replace("__PAPERS__", "".join(papers)).replace("__N__", str(len(papers)))
             .replace("__PREV__", str(min(preview_n, len(papers)))))
     key_df = pd.DataFrame(key_rows, columns=["Form No.", "Student Name", "Set Code"] + [f"Q{n}" for n in range(1, len(qs) + 1)])
