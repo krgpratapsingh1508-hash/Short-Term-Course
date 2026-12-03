@@ -2263,19 +2263,56 @@ P7_GRADE_SCALE = [(90, "A+"), (80, "A"), (70, "B+"), (60, "B"), (50, "C"), (40, 
 P7_FAIL_GRADE = "F"
 
 
+def p67_row_id(r):
+    """Master ki ek row ka ID (Form No.): pehla bhara hua ID-column."""
+    for _c in P67_ID_COLUMNS:
+        _v = str(r.get(_c, "")).strip()
+        if _v and _v.lower() != "nan":
+            return _v
+    return ""
+
+
+def p6_marks_migrate_legacy():
+    """Purani p6_marks.csv ke marks ek baar P8 Master Database ke 'Marks Obtained' me daal do (jo master me hain unhi ke)."""
+    if not os.path.exists(P6_MARKS_FILE):
+        return
+    try:
+        _d = pd.read_csv(P6_MARKS_FILE, dtype=str, keep_default_na=False)
+        _old = {str(r["Form No."]).strip(): str(r["Marks Obtained"]).strip() for _, r in _d.iterrows()}
+        _m = load_live_data().fillna("").astype(str)
+        _ch = False
+        for _i in _m.index:
+            _id = p67_row_id(_m.loc[_i])
+            if _id and _old.get(_id) and not str(_m.at[_i, "Marks Obtained"]).strip():
+                _m.at[_i, "Marks Obtained"] = _old[_id]
+                _ch = True
+        if _ch:
+            save_live_data(_m)
+        os.replace(P6_MARKS_FILE, P6_MARKS_FILE + ".migrated")
+    except Exception:
+        pass
+
+
 def p6_marks_load():
-    if os.path.exists(P6_MARKS_FILE):
-        try:
-            _d = pd.read_csv(P6_MARKS_FILE, dtype=str, keep_default_na=False)
-            return {str(r["Form No."]).strip(): str(r["Marks Obtained"]).strip() for _, r in _d.iterrows()}
-        except Exception:
-            pass
-    return {}
+    """{Form No.: Marks} — sirf P8 Master Database se ('Marks Obtained' column). Master se row hati to uske marks bhi gaye."""
+    p6_marks_migrate_legacy()
+    _m = load_live_data().fillna("").astype(str)
+    _out = {}
+    for _, _r in _m.iterrows():
+        _id, _mk = p67_row_id(_r), str(_r.get("Marks Obtained", "")).strip()
+        if _id and _mk and _mk.lower() != "nan":
+            _out[_id] = _mk
+    return _out
 
 
 def p6_marks_save(marks_map):
-    pd.DataFrame([{"Form No.": k, "Marks Obtained": v} for k, v in marks_map.items()],
-                 columns=["Form No.", "Marks Obtained"]).to_csv(P6_MARKS_FILE, index=False, encoding="utf-8-sig")
+    """Marks seedha P8 Master Database ke 'Marks Obtained' column me likhta hai (map me jo ID nahi, uske marks khali)."""
+    _m = load_live_data().fillna("").astype(str)
+    for _i in _m.index:
+        _id = p67_row_id(_m.loc[_i])
+        if _id:
+            _m.at[_i, "Marks Obtained"] = str(marks_map.get(_id, "")).strip()
+    save_live_data(_m)
 
 
 def p67_num(v):
@@ -2310,18 +2347,14 @@ P67_ID_COLUMNS = ["Admission Application Number", "Application Number", "Roll No
 
 
 def p67_students():
-    """Sari student list P8 ke Master Database se. Columns: Form No., Student Name, Father Name.
-    Form No. = pehla bhara hua ID: Admission Application Number -> Application Number -> Roll No. -> Unique ID -> Enrollment No."""
+    """Sari student list sirf P8 Master Database se. Columns: Form No., Student Name, Father Name.
+    Form No. = pehla bhara hua ID: Admission Application Number -> Application Number -> Roll No. -> Unique ID -> Enrollment No.
+    Master se row delete hui to wo P6 / P7 se bhi hat jaati hai."""
     _m = load_live_data().fillna("").astype(str)
     _rows, _seen, _skip = [], set(), 0
     for _, _r in _m.iterrows():
         _nm = str(_r.get("Student Name", "")).strip()
-        _fn = ""
-        for _c in P67_ID_COLUMNS:
-            _v = str(_r.get(_c, "")).strip()
-            if _v and _v.lower() != "nan":
-                _fn = _v
-                break
+        _fn = p67_row_id(_r)
         if not _nm and not _fn:
             continue
         if not _fn or _fn in _seen:
@@ -2332,20 +2365,6 @@ def p67_students():
     st.session_state["p67_master_rows"] = len(_m)
     st.session_state["p67_skipped"] = _skip
     st.session_state["p67_source"] = "P8 Master Database"
-    if not _rows:
-        # 🛟 P8 me ID wali koi student nahi mili -> P1 ki admission entries se list (taaki P6 khali na rahe)
-        try:
-            _f = p1_sort_entries(p1_form_load()).fillna("").astype(str)
-            for _, _r in _f.iterrows():
-                _fn = _r["Form No."].strip()
-                if _fn and _fn not in _seen:
-                    _seen.add(_fn)
-                    _rows.append({"Form No.": _fn, "Student Name": _r["Applicant Name (English)"].strip() or _r["Applicant Name (Hindi)"].strip(),
-                                  "Father Name": _r["Father Name"].strip()})
-            if _rows:
-                st.session_state["p67_source"] = "P1 Admission entries (P8 में ID वाली list नहीं मिली)"
-        except Exception:
-            pass
     return pd.DataFrame(_rows, columns=["Form No.", "Student Name", "Father Name"])
 
 
