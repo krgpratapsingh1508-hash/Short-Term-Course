@@ -2560,7 +2560,7 @@ def p67_logos():
     return _l, find_short_term_logo_uri()
 
 
-def p67_excel_bytes(df_out, title, sign=False):
+def p67_excel_bytes(df_out, title, sign=False, show_date=True):
     """Logo + college naam + title ke saath formatted .xlsx (P3 ke print jaisa header)."""
     import base64 as _b64
     from openpyxl import Workbook
@@ -2579,7 +2579,7 @@ def p67_excel_bytes(df_out, title, sign=False):
     for _r, (_txt, _font) in enumerate([
         (P67_COLLEGE_HI, Font(bold=True, size=14, color="0F2A4A")),
         (P67_COLLEGE_EN, Font(bold=True, size=11, color="A97A25")),
-        (f"{title} — {pd.Timestamp.now().strftime('%d-%m-%Y')}", Font(size=10, color="555555"))], start=1):
+        (f"{title} — {pd.Timestamp.now().strftime('%d-%m-%Y')}" if show_date else str(title), Font(size=10, color="555555"))], start=1):
         ws.merge_cells(f"A{_r}:{_last}{_r}")
         ws[f"A{_r}"] = _txt
         ws[f"A{_r}"].font = _font
@@ -2625,7 +2625,7 @@ def p67_excel_bytes(df_out, title, sign=False):
     return buf.getvalue()
 
 
-def p67_export_block(df_out, title, fname, key, sign=False, excel=True):
+def p67_export_block(df_out, title, fname, key, sign=False, excel=True, show_date=True):
     """List ke niche: 📥 Excel + 📄 PDF + 🖨️ Print (A4 Landscape). sign=True: aakhir me khali 'Signature' column."""
     import html as _h
     _df = df_out.fillna("").astype(str).reset_index(drop=True)
@@ -2662,7 +2662,7 @@ def p67_export_block(df_out, title, fname, key, sign=False, excel=True):
   <button id="pdfBtn" onclick="mkpdf()">📄 PDF डाउनलोड</button>
   <button id="prBtn" onclick="window.print()">🖨️ Print</button>
 </div>
-<div id="area">__HEADER__<p class="d">Date: __STAMP__</p><table><thead><tr>__HEAD__</tr></thead><tbody>__BODY__</tbody></table></div>
+<div id="area">__HEADER__<p class="d">__DATELINE__</p><table><thead><tr>__HEAD__</tr></thead><tbody>__BODY__</tbody></table></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script>
 async function mkpdf(){
@@ -2683,12 +2683,12 @@ async function mkpdf(){
                  + f'<div class="ttl"><div class="hi">{P67_COLLEGE_HI}</div><div class="en">{P67_COLLEGE_EN}</div>'
                  + f'<div class="sub">{_h.escape(title)}</div></div>'
                  + (f'<img class="logo" src="{_lg_r}">' if _lg_r else '<div class="logo" style="border:none"></div>') + '</div>')
-    _html = (_html.replace("__HEADER__", _hdr_html).replace("__TITLE__", _h.escape(title)).replace("__STAMP__", _stamp)
+    _html = (_html.replace("__HEADER__", _hdr_html).replace("__TITLE__", _h.escape(title)).replace("__DATELINE__", f"Date: {_stamp}" if show_date else "")
                   .replace("__HEAD__", _head).replace("__BODY__", _body).replace("__FNAME__", fname))
     if excel:
         _c1, _c2 = st.columns([1, 2])
         with _c1:
-            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p67_excel_bytes(_df, title, sign=sign),
+            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p67_excel_bytes(_df, title, sign=sign, show_date=show_date),
                                file_name=f"{fname}.xlsx",
                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                key=key, use_container_width=True)
@@ -4370,7 +4370,7 @@ async function mkpdf(){
                 st.markdown("---")
                 st.subheader("📤 Export / Print")
                 _p4_title = "Attendance List" + (f" — {_p4_exam.strip()}" if _p4_exam.strip() else "") + (f" | Date: {_p4_date.strip()}" if _p4_date.strip() else "")
-                p67_export_block(_p4, _p4_title, f"attendance_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p4_excel_download", sign=True)
+                p67_export_block(_p4, _p4_title, f"attendance_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p4_excel_download", sign=True, show_date=False)
 
         elif current_panel_id == "P5":
             st.header(f"📝 {get_panel_title('P5')}")
