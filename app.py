@@ -1569,6 +1569,7 @@ def _vectorized_current_year(df, highest_admission_year):
     empty = pd.Series([""] * n, index=df.index)
     dur_s = df["Duration"].astype(str).str.strip() if "Duration" in df.columns else empty
     adm_s = df["Admission Year"].astype(str).str.strip() if "Admission Year" in df.columns else empty
+    dur_s = dur_s.where(~dur_s.str.lower().str.contains("hour", na=False), "1")   # "30 Hours" jaisa short course = 1 saal
     dur = pd.to_numeric(dur_s, errors="coerce")
     adm = pd.to_numeric(adm_s, errors="coerce")
     bad = (dur_s.eq("") | dur_s.str.lower().eq("nan") | dur_s.eq("0")
@@ -1612,7 +1613,7 @@ if not live_db.empty and "Admission Year" in live_db.columns:
                     if not duration_val or duration_val == "" or duration_val.lower() == "nan" or duration_val == "0":
                         return "plz Fill the Duretion"
                     
-                    max_duration = int(float(duration_val))
+                    max_duration = 1 if "hour" in duration_val.lower() else int(float(duration_val))
                     adm_yr = int(float(row_admission_year))
                     year_diff = highest_admission_year - adm_yr
                     
@@ -2250,6 +2251,19 @@ def p1_master_renumber(old_df, new_df):
     for idx, n_no in plan:
         master.loc[idx, "Admission Application Number"] = n_no
     save_live_data(master)
+
+P1_DEFAULT_COURSE = "Intellectual Property Rights in the age of AI"
+P1_DEFAULT_DURATION = "30 Hours"
+
+def p1_default_course_duration(course, duration):
+    """Course ka naam / Duration khali ho (type nahi kiya, ya phone se form ki photo me nahi mila) to ye default lagta hai."""
+    c = str(course or "").strip()
+    d = str(duration or "").strip()
+    if not c or c.lower() == "nan":
+        c = P1_DEFAULT_COURSE
+    if not d or d.lower() == "nan":
+        d = P1_DEFAULT_DURATION
+    return c, d
 
 def p1_form_save(df_to_save, sync=True):
     df_to_save[P1_FORM_COLUMNS].to_csv(P1_FORM_FILE, index=False, encoding="utf-8-sig")
@@ -3980,8 +3994,10 @@ else:
                           key=_k("ex_pct_" + (p1_ex_pct or "blank")), help="Obtained ÷ Total × 100 — अपने आप निकलता है।")
 
             c1, c2 = st.columns([3, 1])
-            p1_course = c1.text_input("आवेदित सर्टिफिकेट कोर्स का नाम / Name of Applied Certificate Course", key=_k("course"))
-            p1_duration = c2.text_input("अवधि / Duration", key=_k("duration"))
+            p1_course = c1.text_input("आवेदित सर्टिफिकेट कोर्स का नाम / Name of Applied Certificate Course", key=_k("course"),
+                                       placeholder=P1_DEFAULT_COURSE, help="खाली छोड़ेंगे तो Save पर यही नाम अपने आप लग जाएगा।")
+            p1_duration = c2.text_input("अवधि / Duration", key=_k("duration"),
+                                        placeholder=P1_DEFAULT_DURATION, help="खाली छोड़ेंगे तो Save पर यही अवधि अपने आप लग जाएगी।")
             p1_dob = st.date_input("जन्मतिथि / Date of Birth", value=None, min_value=pd.Timestamp(1970, 1, 1).date(), max_value=pd.Timestamp.now().date(), format="DD/MM/YYYY", key=_k("dob"))
 
             p1_name_hi = st.text_input("1. आवेदक का पूरा नाम (हिन्दी में) / Full Name of Applicant (in Hindi)", key=_k("name_hi"))
@@ -4032,7 +4048,7 @@ else:
                         "Last Exam Year": p1_ex_year.strip(), "Last Exam Class": p1_ex_class.strip(),
                         "Last Exam Marks Obtained": p1_ex_obt.strip(), "Last Exam Marks Total": p1_ex_tot.strip(),
                         "Last Exam Percentage": _pct,
-                        "Applied Certificate Course": p1_course.strip(), "Duration": p1_duration.strip(),
+                        "Applied Certificate Course": p1_default_course_duration(p1_course, p1_duration)[0], "Duration": p1_default_course_duration(p1_course, p1_duration)[1],
                         "Date of Birth": p1_dob.strftime("%d/%m/%Y") if p1_dob else "",
                         "Applicant Name (Hindi)": p1_name_hi.strip(), "Applicant Name (English)": p1_name_en.strip().upper(),
                         "Father Name": p1_father.strip(), "Father Occupation": p1_father_occ.strip(), "Father Occupation Type": p1_father_type,
@@ -4122,6 +4138,7 @@ else:
                             _fn = p1_next_form_no(_cur)
                             _rec["Form No."] = _fn
                             _autos.append(f"{_r.get('Source File', '?')} → {_fn}")
+                        _rec["Applied Certificate Course"], _rec["Duration"] = p1_default_course_duration(_rec.get("Applied Certificate Course"), _rec.get("Duration"))
                         _rec["Entry Timestamp"] = _stamp
                         _hit = _cur.index[_cur["Form No."].astype(str).str.strip() == _fn]
                         if len(_hit):
