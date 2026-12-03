@@ -4631,8 +4631,8 @@ async function mkpdf(){
                 elif _p5_stu.empty:
                     st.info("📋 P8 Master Database में अभी कोई student नहीं है।")
                 else:
-                    _g1, _g2, _g3 = st.columns(3)
-                    _p5_exam = _g1.text_input("📝 Exam का नाम", value="B.A.LL.B. NINTH SEMESTER EXAM.:NOVEMBER-2026", key="p5_exam")
+                    _g2, _g3 = st.columns(2)
+                    _p5_exam = ""   # Exam का नाम paper में नहीं छपता
                     _p5_sub = _g2.text_input("📖 Subject", key="p5_subject")
                     _p5_date = _g3.text_input("📅 Date", value=pd.Timestamp.now().strftime("%d-%m-%Y"), key="p5_date")
                     _h1, _h2, _h3, _h4 = st.columns(4)
@@ -4642,9 +4642,9 @@ async function mkpdf(){
                                               help="यही रखेंगे तो दोबारा print करने पर हर student का वही order आएगा। बदलेंगे तो सबका order बदल जाएगा।")
                     _p5_font = _h4.slider("🔠 Font (pt)", 6.0, 12.0, 9.0, 0.1, key="p5_font2",
                                           help="Questions ज़्यादा हों तो paper अपने आप अगले page पर चला जाता है (कोई question कटता नहीं)।")
-                    _k1, _k2, _k3, _k4 = st.columns(4)
-                    _p5_code = _k1.text_input("🔢 Paper Code", value="3681/D-26", key="p5_code")
-                    _p5_paper = _k2.text_input("📄 Paper", value="PAPER-I", key="p5_paper")
+                    _k3, _k4 = st.columns(2)
+                    _p5_code = ""    # Paper Code paper में नहीं छपता
+                    _p5_paper = ""   # PAPER-I paper में नहीं छपता
                     _p5_min = _k3.text_input("✅ Min. Marks", value="", key="p5_min")
                     _p5_qtype = _k4.text_input("🧾 Question type", value="Objective Type Questions", key="p5_qtype")
                     _n1, _n2 = st.columns([3, 1])
