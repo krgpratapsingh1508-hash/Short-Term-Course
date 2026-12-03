@@ -2493,6 +2493,81 @@ def p6_apply_ocr(rows, df):
     return _filled, _bad
 
 
+P67_COLLEGE_HI = "शासकीय कमलाराजा कन्या स्नातकोत्तर स्वशासी महाविद्यालय ग्वालियर (म.प्र.)"
+P67_COLLEGE_EN = "Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)"
+
+
+def p67_logos():
+    """P3 jaise hi do logo (left: college, right: short-term course) data-URI me. Na mile to ''."""
+    _l = find_college_logo_uri() or get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png"))
+    return _l, find_short_term_logo_uri()
+
+
+def p67_excel_bytes(df_out, title, sign=False):
+    """Logo + college naam + title ke saath formatted .xlsx (P3 ke print jaisa header)."""
+    import base64 as _b64
+    from openpyxl import Workbook
+    from openpyxl.drawing.image import Image as XLImage
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+    _df = df_out.fillna("").astype(str).reset_index(drop=True)
+    if sign:
+        _df = _df.assign(Signature="")
+    _cols = ["S.No."] + list(_df.columns)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = title[:28]
+    n = len(_cols)
+    _last = get_column_letter(n)
+    for _r, (_txt, _font) in enumerate([
+        (P67_COLLEGE_HI, Font(bold=True, size=14, color="0F2A4A")),
+        (P67_COLLEGE_EN, Font(bold=True, size=11, color="A97A25")),
+        (f"{title} — {pd.Timestamp.now().strftime('%d-%m-%Y')}", Font(size=10, color="555555"))], start=1):
+        ws.merge_cells(f"A{_r}:{_last}{_r}")
+        ws[f"A{_r}"] = _txt
+        ws[f"A{_r}"].font = _font
+        ws[f"A{_r}"].alignment = Alignment(horizontal="center", vertical="center")
+        ws.row_dimensions[_r].height = 24
+    _hdr = 5
+    _thin = Side(style="thin", color="9AA5B5")
+    for i, c in enumerate(_cols, start=1):
+        _c = ws.cell(row=_hdr, column=i, value=c)
+        _c.font = Font(bold=True, color="FFFFFF")
+        _c.fill = PatternFill("solid", fgColor="0F2A4A")
+        _c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        _c.border = Border(left=_thin, right=_thin, top=_thin, bottom=_thin)
+    for r, row in enumerate(_df.values.tolist(), start=1):
+        for i, v in enumerate([r] + row, start=1):
+            _c = ws.cell(row=_hdr + r, column=i, value=v)
+            _c.border = Border(left=_thin, right=_thin, top=_thin, bottom=_thin)
+            _c.alignment = Alignment(vertical="center", wrap_text=True)
+        if sign:
+            ws.row_dimensions[_hdr + r].height = 28
+    for i, c in enumerate(_cols, start=1):
+        _long = max([len(str(c))] + [len(str(v)) for v in ([*range(1, len(_df) + 1)] if i == 1 else _df.iloc[:, i - 2].head(500))])
+        ws.column_dimensions[get_column_letter(i)].width = 28 if (sign and c == "Signature") else min(max(_long + 3, 8), 40)
+    ws.freeze_panes = f"A{_hdr + 1}"
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_title_rows = f"{_hdr}:{_hdr}"
+    for _uri, _anchor in zip(p67_logos(), ("A1", f"{_last}1")):
+        _m = re.match(r"data:image/[a-z+.-]+;base64,(.*)", _uri or "", re.S)
+        if not _m:
+            continue
+        try:
+            _img = XLImage(io.BytesIO(_b64.b64decode(_m.group(1))))
+            _img.width, _img.height = 62, 62
+            ws.add_image(_img, _anchor)
+        except Exception:
+            pass
+    ws.row_dimensions[1].height = 30
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
 def p67_export_block(df_out, title, fname, key, sign=False, excel=True):
     """List ke niche: 📥 Excel + 📄 PDF + 🖨️ Print (A4 Landscape). sign=True: aakhir me khali 'Signature' column."""
     import html as _h
@@ -2512,8 +2587,13 @@ def p67_export_block(df_out, title, fname, key, sign=False, excel=True):
  #pdfBtn{background:linear-gradient(135deg,#E04B4B,#B02A2A);}
  #prBtn{background:linear-gradient(135deg,#2F6FDB,#1B4A9C);}
  #area{position:absolute;left:-12000px;top:0;width:1062px;background:#fff;color:#000;padding:6px;}
- #area h2{text-align:center;margin:0 0 4px 0;font-size:22px;color:#0F2A4A;}
- #area .d{text-align:center;margin:0 0 12px 0;font-size:12px;color:#444;}
+ #area .hd{display:flex;align-items:center;gap:14px;padding:4px 4px 8px 4px;}
+ #area .logo{width:68px;height:68px;object-fit:contain;flex-shrink:0;border-radius:10px;border:1.5px solid #C9973F;background:#fff;}
+ #area .ttl{flex:1;text-align:center;}
+ #area .hi{font-size:17px;font-weight:700;color:#0F2A4A;line-height:1.25;}
+ #area .en{font-size:12.5px;font-weight:700;color:#A97A25;margin-top:1px;}
+ #area .sub{font-size:13px;font-weight:700;color:#0F2A4A;margin-top:4px;}
+ #area .d{text-align:center;margin:0 0 10px 0;font-size:12px;color:#444;}
  #area table{width:100%;border-collapse:collapse;font-size:13px;}
  #area th{background:#0F2A4A;color:#fff;padding:7px 8px;border:1px solid #0F2A4A;text-align:left;}
  #area td{padding:6px 8px;border:1px solid #9aa5b5;}
@@ -2525,7 +2605,7 @@ def p67_export_block(df_out, title, fname, key, sign=False, excel=True):
   <button id="pdfBtn" onclick="mkpdf()">📄 PDF डाउनलोड</button>
   <button id="prBtn" onclick="window.print()">🖨️ Print</button>
 </div>
-<div id="area"><h2>__TITLE__</h2><p class="d">Date: __STAMP__</p><table><thead><tr>__HEAD__</tr></thead><tbody>__BODY__</tbody></table></div>
+<div id="area">__HEADER__<p class="d">Date: __STAMP__</p><table><thead><tr>__HEAD__</tr></thead><tbody>__BODY__</tbody></table></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script>
 async function mkpdf(){
@@ -2541,12 +2621,17 @@ async function mkpdf(){
 }
 </script>
 """
-    _html = (_html.replace("__TITLE__", _h.escape(title)).replace("__STAMP__", _stamp)
+    _lg_l, _lg_r = p67_logos()
+    _hdr_html = ('<div class="hd">' + (f'<img class="logo" src="{_lg_l}">' if _lg_l else '<div class="logo" style="border:none"></div>')
+                 + f'<div class="ttl"><div class="hi">{P67_COLLEGE_HI}</div><div class="en">{P67_COLLEGE_EN}</div>'
+                 + f'<div class="sub">{_h.escape(title)}</div></div>'
+                 + (f'<img class="logo" src="{_lg_r}">' if _lg_r else '<div class="logo" style="border:none"></div>') + '</div>')
+    _html = (_html.replace("__HEADER__", _hdr_html).replace("__TITLE__", _h.escape(title)).replace("__STAMP__", _stamp)
                   .replace("__HEAD__", _head).replace("__BODY__", _body).replace("__FNAME__", fname))
     if excel:
         _c1, _c2 = st.columns([1, 2])
         with _c1:
-            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=dataframe_to_excel_bytes(_df.assign(Signature="") if sign else _df, title[:28]),
+            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p67_excel_bytes(_df, title, sign=sign),
                                file_name=f"{fname}.xlsx",
                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                key=key, use_container_width=True)
