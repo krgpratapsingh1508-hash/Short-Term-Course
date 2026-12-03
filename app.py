@@ -2961,6 +2961,11 @@ _P5_PAPER_HTML = """
  .frm .fl>div+div{margin-left:4mm;}
  .frm .lb{white-space:nowrap;margin-right:1.5mm;}
  .frm .vl{flex:1;border-bottom:1px dotted #000;min-height:4.2mm;font-weight:700;padding-left:1mm;overflow:hidden;}
+ .p1{display:flex;height:100%;}
+ .p1 .lp{width:calc(50% - 3mm);padding-right:3mm;box-sizing:border-box;overflow:hidden;}
+ .p1 .qs{width:calc(50% - 3mm);height:100%;overflow:hidden;columns:auto;column-count:auto;column-width:auto;column-rule:0;border-left:1px solid #888;padding-left:3mm;box-sizing:border-box;margin-left:3mm;}
+ .cn{text-align:center;font-weight:700;font-size:12pt;line-height:1.25;margin:1mm 0 2mm 0;}
+ .p1 .ph{margin-bottom:2mm;} .p1 .ph .code{margin-top:0;font-size:14pt;} .p1 .ph .ex{font-size:11pt;} .p1 .ph .sub{font-size:13pt;}
  .qs{column-count:2;column-gap:6mm;column-rule:1px solid #888;line-height:1.25;}
  .q{break-inside:avoid;margin:0 0 1.6mm 0;}
  .q b{margin-right:.8mm;}
@@ -2971,16 +2976,21 @@ _P5_PAPER_HTML = """
 <div class="bar"><button onclick="doPrint()">🖨️ Print (सभी __N__ papers)</button><span>Preview में पहले __PREV__ papers दिखते हैं; Print में सब आते हैं। सारे questions अपने आप कई pages में बँटते हैं, हर page के नीचे Page No. आता है। Print dialog में A4 / Landscape, Scale 100% रखें।</span></div>
 <div id="wrap">__PAPERS__</div>
 <script>
-function fits(pg){ var b=pg.querySelector('.body'); return b.scrollHeight<=b.clientHeight+1; }
+function fits(pg){
+  if(pg.classList.contains('p1pg')){ var q=pg.querySelector('.qs'); return q.scrollHeight<=q.clientHeight+1; }
+  var b=pg.querySelector('.body'); return b.scrollHeight<=b.clientHeight+1;
+}
 function build(stu){
   var src=stu.querySelector('.src'), out=stu.querySelector('.pages');
   out.innerHTML='';
   var fs=parseFloat(stu.getAttribute('data-fs'))||9;
-  var hd=src.querySelector('.ph').outerHTML, frm=src.querySelector('.frm').outerHTML;
+  var left=src.querySelector('.cn').outerHTML+src.querySelector('.ph').outerHTML+src.querySelector('.frm').outerHTML;
   var qs=[].slice.call(src.querySelectorAll('.q')), pages=[];
   function mk(first){
-    var pg=document.createElement('div'); pg.className='page';
-    pg.innerHTML='<div class="body">'+(first?hd:'')+'<div class="qs" style="font-size:'+fs+'pt">'+(first?frm:'')+'</div></div><div class="pn"></div>';
+    var pg=document.createElement('div'); pg.className='page'+(first?' p1pg':'');
+    pg.innerHTML=first
+      ? '<div class="body"><div class="p1"><div class="lp">'+left+'</div><div class="qs" style="font-size:'+fs+'pt"></div></div></div><div class="pn"></div>'
+      : '<div class="body"><div class="qs" style="font-size:'+fs+'pt"></div></div><div class="pn"></div>';
     out.appendChild(pg); pages.push(pg); return pg;
   }
   var pg=mk(true);
@@ -3034,11 +3044,10 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
                + (f'<div class="qt">{E(meta.get("qtype"))}</div>' if str(meta.get("qtype") or "").strip() else "")
                + (f'<div class="nt"><span>NOTE:-{E(meta.get("note"))}</span><span>{E(meta.get("marks_line"))}</span></div>'
                   if (str(meta.get("note") or "").strip() or str(meta.get("marks_line") or "").strip()) else "")
-               + '<hr></div>')
+               + '</div>')
         def _fl(*cells):
             return '<div class="fl">' + "".join(f'<div><span class="lb">{l}</span><span class="vl">{E(v)}</span></div>' for l, v in cells) + '</div>'
-        frm = ('<div class="frm"><div class="ft">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR</div>'
-               '<div class="fs">STUDENT DETAILS / विद्यार्थी विवरण</div>'
+        frm = ('<div class="frm"><div class="fs">STUDENT DETAILS / विद्यार्थी विवरण</div>'
                + _fl(("Form No. / फॉर्म नं.", fn), ("Set", code))
                + _fl(("Name / नाम", nm))
                + _fl(("Father's Name / पिता का नाम", fa))
@@ -3048,7 +3057,7 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
                + _fl(("Signature of Invigilator", ""))
                + '</div>')
         papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}">'
-                      f'<div class="src">{hdr}{frm}{"".join(qh)}</div><div class="pages"></div></section>')
+                      f'<div class="src"><div class="cn">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR</div>{hdr}{frm}{"".join(qh)}</div><div class="pages"></div></section>')
         key_rows.append([fn, nm, code] + [(str(P5_OPT_LETTERS.index(x) + 1) + " (" + x + ")") if x in P5_OPT_LETTERS else "" for x in key])
     html = (_P5_PAPER_HTML.replace("__PAPERS__", "".join(papers)).replace("__N__", str(len(papers)))
             .replace("__PREV__", str(min(preview_n, len(papers)))))
