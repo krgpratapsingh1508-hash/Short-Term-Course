@@ -2933,88 +2933,100 @@ def p5_student_paper(qs, set_letter, seed, shuffle_opts=False):
 
 
 _P5_PAPER_HTML = """
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
  @page{size:A4 __PSIZE__;margin:7mm;}
- body{margin:0;font-family:"Times New Roman","Noto Sans Devanagari",serif;background:#e8ecf2;}
- .bar{position:sticky;top:0;z-index:5;background:#e8ecf2;padding:6px 8px;display:flex;gap:12px;align-items:center;font-family:"Segoe UI",Arial,sans-serif;}
- .bar button{height:40px;padding:0 22px;border:0;border-radius:10px;color:#fff;font-size:15px;font-weight:700;cursor:pointer;background:linear-gradient(135deg,#2F6FDB,#1B4A9C);font-family:inherit;}
- .bar span{font-size:12.5px;color:#444;}
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+ body{margin:0;font-family:"Noto Sans Devanagari","Segoe UI",Arial,sans-serif;background:#dde3ec;color:#000;}
+ .bar{position:sticky;top:0;z-index:5;background:linear-gradient(135deg,#0F2A4A,#1D4A7A);padding:8px 12px;display:flex;gap:14px;align-items:center;border-bottom:3px solid #C9973F;}
+ .bar button{height:40px;padding:0 24px;border:0;border-radius:10px;color:#0F2A4A;font-size:15px;font-weight:700;cursor:pointer;background:linear-gradient(135deg,#F3D9A0,#C9973F);font-family:inherit;box-shadow:0 2px 6px rgba(0,0,0,.3);}
+ .bar button:hover{filter:brightness(1.07);}
+ .bar span{font-size:12.5px;color:#D5E0EE;line-height:1.35;}
  .src{display:none;}
  .np{display:none;} .showall .np{display:block;}
- .page{position:relative;width:196mm;height:283mm;margin:8px auto;background:#fff;color:#000;box-sizing:border-box;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.25);page-break-after:always;break-after:page;}
+ .page{position:relative;width:__PW__;height:__PH__;margin:10px auto;background:#fff;color:#000;box-sizing:border-box;overflow:hidden;box-shadow:0 3px 14px rgba(15,42,74,.35);page-break-after:always;break-after:page;}
  .page .body{height:calc(100% - 10mm);overflow:hidden;}
- .page .pn{position:absolute;left:0;right:0;bottom:2mm;text-align:center;font-size:10pt;font-weight:700;}
- .ph{margin-bottom:2.5mm;}
- .ph .code{text-align:center;font-size:15pt;font-weight:700;margin-top:3mm;}
- .ph .ex{text-align:center;font-size:12pt;margin:1mm 0 2mm 0;}
- .ph .sub{text-align:center;font-size:14pt;font-weight:700;margin:1mm 0;}
- .ph .pap{text-align:center;font-size:11.5pt;font-weight:700;margin:.5mm 0 1.5mm 0;}
- .ph .tm{display:flex;justify-content:space-between;font-size:10.5pt;margin:0 0 1.5mm 0;}
- .ph .qt{text-align:center;font-size:11pt;margin:1mm 0;}
- .ph .nt{display:flex;justify-content:space-between;font-size:10.5pt;margin:1mm 0 2mm 0;}
- .ph table{width:100%;border-collapse:collapse;font-size:8.5pt;font-family:"Segoe UI","Noto Sans Devanagari",Arial,sans-serif;}
- .ph td{padding:.7mm 1.2mm;border:1px solid #777;}
- .ph hr{border:0;border-top:1.5px solid #000;margin:2mm 0 0 0;}
- .frm{break-inside:avoid;border:1.5px solid #000;padding:2mm 2.5mm 1.5mm 2.5mm;margin:0 0 1.5mm 0;font-size:9.5pt;line-height:1.2;}
- .frm .ft{text-align:center;font-weight:700;font-size:9.5pt;line-height:1.2;}
- .frm .fs{text-align:center;font-weight:700;text-decoration:underline;font-size:9.5pt;margin:.8mm 0 1mm 0;}
- .frm .fl{display:flex;align-items:flex-end;margin:1.6mm 0 0 0;}
- .frm .fl>div{display:flex;align-items:flex-end;flex:1;}
- .frm .fl>div+div{margin-left:4mm;}
- .frm .lb{white-space:nowrap;margin-right:1.5mm;}
- .frm .vl{flex:1;border-bottom:1px dotted #000;min-height:4.2mm;font-weight:700;padding-left:1mm;overflow:hidden;}
+ .page .pn{position:absolute;left:4mm;right:4mm;bottom:1.5mm;display:flex;justify-content:space-between;font-size:8.5pt;font-weight:600;color:#222;border-top:.25mm solid #888;padding-top:.8mm;}
+ .rh{display:flex;justify-content:space-between;align-items:center;height:5mm;box-sizing:border-box;padding:0 .5mm .6mm;margin-bottom:1.5mm;border-bottom:.35mm solid #000;font-size:9pt;font-weight:700;}
+ .rh .rs{border:.35mm solid #000;border-radius:1mm;padding:0 2.2mm;font-size:9pt;}
+ .page:not(.p1pg) .qs{height:calc(100% - 6.5mm);}
  .p1{display:block;height:100%;}
  .p1 .top{width:100%;}
- .bt .sg{gap:6mm;margin:0 0 1.5mm 0;} .bt .sg .ln{height:9mm;}
- .mk{margin:0 0 2mm 0;}
- .frm .fs{background:#e9e9e9;border-bottom:1px solid #000;margin:-2mm -2.5mm 1.2mm -2.5mm;padding:1.1mm 0;letter-spacing:.3px;text-decoration:none;}
- .ins{border:1px solid #000;padding:1.5mm 2.5mm;margin:0 0 2.5mm 0;font-size:9pt;line-height:1.3;}
- .ins .it{font-weight:700;text-align:center;font-size:9pt;margin-bottom:.6mm;text-decoration:underline;}
- .mk{border:1.5px solid #000;margin:0 0 3mm 0;font-size:9pt;}
- .mk .mt{background:#e9e9e9;border-bottom:1px solid #000;text-align:center;font-weight:700;padding:1mm 0;}
- .mk table{width:100%;border-collapse:collapse;}
- .mk td{font-size:9pt;width:50%;padding:1mm 2mm;vertical-align:top;line-height:1.2;} .mk td+td{border-left:1px solid #000;}
- .mk .bx{height:11mm;}
- .sg{display:flex;gap:6mm;margin:0 0 .5mm 0;}
- .sg>div{flex:1;text-align:center;font-size:8.5pt;line-height:1.25;}
- .sg .ln{display:block;height:15mm;border-bottom:1px solid #000;margin-bottom:1mm;}
- .p1 .qs{width:100%;overflow:hidden;column-fill:auto;box-sizing:border-box;}
- .cn{text-align:center;font-weight:700;font-size:12pt;line-height:1.25;margin:1mm 0 2mm 0;}
- .p1 .ph{margin-bottom:1.5mm;} .p1 .cn{font-size:11.5pt;margin:0 0 1.5mm 0;}
- .frm .fl .st{font-size:11pt;}
+ /* ---------- Header ---------- */
+ .cn{text-align:center;font-weight:700;font-size:12.5pt;line-height:1.3;letter-spacing:.3px;margin:0 0 2.2mm 0;padding:0 0 1.6mm 0;border-bottom:1.1mm double #000;}
+ .cn .cs{display:inline-block;margin-top:1.4mm;padding:.5mm 5mm;border:.35mm solid #000;border-radius:5mm;font-size:9.5pt;letter-spacing:1.2px;font-weight:700;background:#f1f1f1;}
+ .frm{break-inside:avoid;border:.45mm solid #000;border-radius:1.6mm;padding:0 2.8mm 1.6mm 2.8mm;margin:0 0 2mm 0;font-size:9.5pt;line-height:1.25;overflow:hidden;}
+ .frm .fs{text-align:center;font-weight:700;font-size:9pt;letter-spacing:.8px;background:#e6e6e6;border-bottom:.35mm solid #000;margin:0 -2.8mm 1.4mm -2.8mm;padding:1.1mm 0;}
+ .frm .fl{display:flex;align-items:flex-end;margin:2mm 0 0 0;}
+ .frm .fl>div{display:flex;align-items:flex-end;flex:1;}
+ .frm .fl>div+div{margin-left:4.5mm;}
+ .frm .lb{white-space:nowrap;margin-right:1.5mm;font-weight:600;font-size:9pt;}
+ .frm .vl{flex:1;border-bottom:.3mm dotted #000;min-height:5.2mm;font-weight:700;padding-left:1mm;overflow:hidden;}
+ .frm .vl.st{flex:0 0 11mm;text-align:center;border:.5mm solid #000;border-radius:1.2mm;min-height:7mm;line-height:7mm;font-size:14pt;padding:0;background:#f1f1f1;}
  .sg2{display:flex;justify-content:flex-end;margin-top:1mm;}
  .sg2>div{width:44%;text-align:center;font-size:8.5pt;line-height:1.2;}
- .sg2 .ln{display:block;height:9mm;border-bottom:1px solid #000;margin-bottom:.8mm;}
- .qs{column-count:2;column-gap:6mm;column-rule:1px solid #888;line-height:1.25;height:100%;column-fill:auto;}
- .cp .qs{column-count:3;column-gap:4mm;column-rule:1px solid #bbb;line-height:1.12;}
- .cp .q{margin:0 0 .9mm 0;}
- .cp .o{margin-top:.2mm;}
- .page.over{outline:3px solid #d33;outline-offset:-3px;}
- .page.pt{width:196mm;height:283mm;}
+ .sg2 .ln{display:block;height:8mm;border-bottom:.3mm solid #000;margin-bottom:.8mm;}
+ .mk{border:.45mm solid #000;border-radius:1.6mm;margin:0 0 2mm 0;font-size:9pt;overflow:hidden;}
+ .mk .mt{background:#e6e6e6;border-bottom:.35mm solid #000;text-align:center;font-weight:700;padding:1.1mm 0;font-size:9pt;letter-spacing:.8px;}
+ .mk table{width:100%;border-collapse:collapse;}
+ .mk td{font-size:8.8pt;width:50%;padding:1mm 2mm;vertical-align:top;line-height:1.25;} .mk td+td{border-left:.3mm solid #000;}
+ .mk .bx{height:11mm;}
+ .sg{display:flex;gap:6mm;margin:0 0 1mm 0;}
+ .bt .sg{gap:6mm;margin:0 0 1.5mm 0;} .bt .sg .ln{height:9mm;}
+ .sg>div{flex:1;text-align:center;font-size:8.5pt;line-height:1.25;}
+ .sg .ln{display:block;height:15mm;border-bottom:.3mm solid #000;margin-bottom:1mm;}
+ .ins{border:.3mm solid #000;border-left-width:1.2mm;border-radius:1.2mm;padding:1.4mm 2.8mm;margin:0 0 2.2mm 0;font-size:9pt;line-height:1.35;background:#fafafa;}
+ .ins .it{font-weight:700;font-size:9pt;margin-bottom:.6mm;letter-spacing:.6px;}
+ .ph{margin:0 0 2.2mm 0;}
+ .ph .tm{display:flex;justify-content:space-between;align-items:center;border:.4mm solid #000;border-radius:1.4mm;background:#f1f1f1;padding:1.2mm 3.5mm;font-size:10.5pt;font-weight:700;margin:0 0 1.4mm 0;}
+ .ph .qt{text-align:center;font-size:11pt;font-weight:700;letter-spacing:.8px;text-transform:uppercase;margin:1.2mm 0;}
+ .ph .nt{display:flex;justify-content:space-between;font-size:10pt;font-weight:600;margin:.6mm 0 0 0;padding:0 1mm 1.2mm;border-bottom:.3mm solid #000;}
+ .p1 .ph{margin-bottom:1.5mm;} .p1 .cn{font-size:12pt;margin:0 0 1.8mm 0;}
+ /* ---------- Landscape: page-1 header 2 column ---------- */
+ .pl .p1 .top{display:grid;grid-template-columns:1.15fr 1fr;grid-template-areas:"cn cn" "frm bt" "ph ins";column-gap:4mm;align-items:start;}
+ .pl .top .cn{grid-area:cn;} .pl .top .frm{grid-area:frm;} .pl .top .bt{grid-area:bt;} .pl .top .ph{grid-area:ph;} .pl .top .ins{grid-area:ins;}
+ .pl .top .ins{margin-top:0;}
+ /* ---------- Questions ---------- */
+ .qs{column-count:2;column-gap:7mm;column-rule:.3mm solid #8a8a8a;line-height:1.38;height:100%;column-fill:auto;box-sizing:border-box;width:100%;overflow:hidden;}
+ .pl .qs{column-count:3;column-gap:6mm;}
+ .q{break-inside:avoid;display:flex;gap:1.6mm;margin:0 0 2.8mm 0;}
+ .qn{flex:0 0 6.4mm;font-weight:700;text-align:left;}
+ .qb{flex:1;min-width:0;}
+ .ql{font-weight:600;}
+ .ql.l2{font-weight:500;color:#222;margin-top:.3mm;}
+ .o{display:grid;gap:1mm 3.2mm;margin-top:1.3mm;}
+ .o.o1{grid-template-columns:1fr;} .o.o2{grid-template-columns:1fr 1fr;} .o.o3{grid-template-columns:1fr 1fr 1fr;} .o.o4{grid-template-columns:1fr 1fr 1fr 1fr;}
+ .op{display:flex;align-items:flex-start;gap:1.4mm;min-width:0;}
+ .ol{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:4.3mm;height:4.3mm;box-sizing:border-box;border:.3mm solid #000;border-radius:50%;font-style:normal;font-weight:700;font-size:.78em;line-height:1;margin-top:.5mm;}
+ .ot{font-weight:400;min-width:0;overflow-wrap:anywhere;}
+ /* ---------- Compact (page limit) ---------- */
+ .cp .qs{column-count:3;column-gap:4mm;column-rule:.25mm solid #bbb;line-height:1.14;}
+ .cp .q{margin:0 0 1mm 0;gap:1mm;} .cp .qn{flex-basis:5mm;} .cp .o{margin-top:.3mm;gap:.4mm 2mm;}
+ .cp .ol{width:3.4mm;height:3.4mm;margin-top:.3mm;}
+ .cp .frm .fl{margin-top:1.2mm;} .cp .frm .vl{min-height:4.2mm;}
  .pt.cp .qs{column-count:3;}
- .q{break-inside:avoid;margin:0 0 1.6mm 0;}
- .q b{margin-right:.8mm;}
- .o{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:row;gap:0 3mm;padding-left:3.4mm;margin-top:.6mm;}
- .o span{display:block;}
+ .page.over{outline:3px solid #d33;outline-offset:-3px;}
  @media print{ body{background:#fff;} .bar{display:none;} .page{margin:0;box-shadow:none;} }
 </style>
-<div class="bar"><button onclick="doPrint()">🖨️ Print (सभी __N__ papers)</button><span>Preview में पहले __PREV__ papers दिखते हैं; Print में सब आते हैं। सारे questions अपने आप pages में बँटते हैं (Page No. नीचे आता है)। Print dialog में Paper A4, Scale 100% रखें (Orientation अपने आप सही आएगा)।</span></div>
+<div class="bar"><button onclick="doPrint()">🖨️ Print (सभी __N__ papers)</button><span>Preview में पहले __PREV__ papers दिखते हैं; Print में सब आते हैं। सारे questions अपने आप pages में बँटते हैं (Page No. नीचे आता है)।<br>Print dialog में Paper A4, Scale 100% रखें (Orientation अपने आप सही आएगा)।</span></div>
 <div id="wrap">__PAPERS__</div>
 <script>
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function fits(pg){ var q=pg.querySelector('.qs'); return q.scrollWidth<=q.clientWidth+2; }
 function build(stu,fs){
   var src=stu.querySelector('.src'), out=stu.querySelector('.pages');
   out.innerHTML='';
   var cp=stu.getAttribute('data-compact')==='1', port=stu.getAttribute('data-orient')==='portrait';
+  var setc=stu.getAttribute('data-set')||'', subj=stu.getAttribute('data-subj')||'';
   var left=[].map.call(src.querySelectorAll('.cn,.frm,.bt,.ins,.ph'),function(n){return n.outerHTML;}).join('');
   var qs=[].slice.call(src.querySelectorAll('.q')), pages=[];
   function mk(first){
-    var pg=document.createElement('div'); pg.className='page'+(first?' p1pg':'')+(cp?' cp':'')+(port?' pt':'');
+    var pg=document.createElement('div'); pg.className='page'+(first?' p1pg':'')+(cp?' cp':'')+(port?' pt':' pl');
     var st=' style="font-size:'+fs+'pt"';
+    var rh='<div class="rh"><span>'+esc(subj)+'</span><span class="rs">SET '+esc(setc)+'</span></div>';
     pg.innerHTML=first
       ? '<div class="body"><div class="p1"><div class="top">'+left+'</div><div class="qs"'+st+'></div></div></div><div class="pn"></div>'
-      : '<div class="body"><div class="qs"'+st+'></div></div><div class="pn"></div>';
+      : '<div class="body">'+rh+'<div class="qs"'+st+'></div></div><div class="pn"></div>';
     out.appendChild(pg); pages.push(pg);
     if(first){ var tp=pg.querySelector('.top'), bd=pg.querySelector('.body'), qb=pg.querySelector('.qs');
       qb.style.height=Math.max(60, bd.clientHeight-tp.offsetHeight-2)+'px'; }
@@ -3029,7 +3041,7 @@ function build(stu,fs){
       box.removeChild(c); pg=mk(false); pg.querySelector('.qs').appendChild(c);
     }
   });
-  pages.forEach(function(p,i){ p.querySelector('.pn').textContent='Page '+(i+1)+' of '+pages.length; });
+  pages.forEach(function(p,i){ p.querySelector('.pn').innerHTML='<span>Set '+esc(setc)+'</span><span>Page '+(i+1)+' of '+pages.length+'</span><span>'+esc(subj)+'</span>'; });
   return pages.length;
 }
 var FSH=null, FSMIN=4.5;
@@ -3063,14 +3075,30 @@ window.onload=buildAll; if(document.fonts&&document.fonts.ready){document.fonts.
 """
 
 
+def _p5_opts_cls(opts):
+    """Options ki lambai ke hisab se layout: chhote options ek line me (4 / 3), medium 2 column, lambe ek-ek line me."""
+    n = len(opts)
+    L = 0
+    for o in opts:
+        L = max(L, len(" ".join(x.strip() for x in str(o).split("\n") if x.strip())))
+    if n == 4 and L <= 6:
+        return "o4"
+    if n == 3 and L <= 9:
+        return "o3"
+    if n <= 4 and L <= 30:
+        return "o2"
+    return "o1"
+
+
 def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, time_txt, max_marks, font_pt, preview_n=3, meta=None, max_pages=0):
     """students: DataFrame (Form No., Student Name, Father Name). Return (html, key_df).
-    Paper multi-page banta hai (100+ questions bhi poore aate hain) aur har page ke neeche Page No. aata hai."""
+    Paper multi-page banta hai (100+ questions bhi poore aate hain) aur har page ke neeche Set / Page No. aata hai."""
     import html as _h
     meta = meta or {}
     E = lambda x: _h.escape(str(x or ""))
     papers, key_rows = [], []
     _set_cache = {}
+    _is_port = str(meta.get("orient", "")).lower().startswith("p")
     for i, (_, r) in enumerate(students.iterrows()):
         fn, nm, fa = str(r["Form No."]), str(r["Student Name"]), str(r["Father Name"])
         _sl = P5_SETS[i % len(P5_SETS)]
@@ -3082,15 +3110,16 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
             def _opt(o):
                 ls = [x.strip() for x in str(o).split("\n") if x.strip()]
                 return _h.escape(ls[0] + (" (" + " ".join(ls[1:]) + ")" if len(ls) > 1 else "")) if ls else ""
-            oh = "".join(f"<span>{k + 1}. {_opt(o)}</span>" for k, o in enumerate(opts))
-            qtxt = "<br>".join(_h.escape(x.strip()) for x in str(qt).split("\n") if x.strip())
-            rows = (len(opts) + 1) // 2
-            qh.append(f'<div class="q"><b>{n}.</b>{qtxt}' + (f'<div class="o">{oh}</div>' if oh else "") + "</div>")
-        mins = (f'<span>Min. Marks:{E(meta.get("min_marks"))}</span>' if str(meta.get("min_marks") or "").strip() else "<span></span>")
+            oh = "".join(f'<span class="op"><i class="ol">{k + 1}</i><span class="ot">{_opt(o)}</span></span>' for k, o in enumerate(opts))
+            _qls = [x.strip() for x in str(qt).split("\n") if x.strip()]
+            qtxt = "".join(f'<div class="ql{" l2" if j else ""}">{_h.escape(x)}</div>' for j, x in enumerate(_qls))
+            qh.append(f'<div class="q"><div class="qn">{n}.</div><div class="qb">{qtxt}'
+                      + (f'<div class="o {_p5_opts_cls(opts)}">{oh}</div>' if oh else "") + "</div></div>")
+        mins = (f'<span>Min. Marks: {E(meta.get("min_marks"))}</span>' if str(meta.get("min_marks") or "").strip() else "<span></span>")
         hdr = ('<div class="ph">'
-               + f'<div class="tm"><span>Time:{E(time_txt)}</span>{mins}<span>Max.Marks:{E(max_marks)}</span></div>'
+               + f'<div class="tm"><span>Time: {E(time_txt)}</span>{mins}<span>Max. Marks: {E(max_marks)}</span></div>'
                + (f'<div class="qt">{E(meta.get("qtype"))}</div>' if str(meta.get("qtype") or "").strip() else "")
-               + (f'<div class="nt"><span>NOTE:-{E(meta.get("note"))}</span><span>{E(meta.get("marks_line"))}</span></div>'
+               + (f'<div class="nt"><span>NOTE: {E(meta.get("note"))}</span><span>{E(meta.get("marks_line"))}</span></div>'
                   if (str(meta.get("note") or "").strip() or str(meta.get("marks_line") or "").strip()) else "")
                + '</div>')
         def _fl(*cells):
@@ -3110,11 +3139,13 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
               '<td>Marks Obtained (in words)<br>प्राप्तांक (शब्दों में)<div class="bx"></div></td></tr></table></div>'
               '<div class="sg"><div><span class="ln"></span>Signature of Invigilator<br>निरीक्षक के हस्ताक्षर</div>'
               '<div><span class="ln"></span>Signature of Examiner<br>कॉपी जाँचकर्ता के हस्ताक्षर</div></div></div>')
-        papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}" data-maxpages="{int(max_pages or 0)}" data-compact="{1 if max_pages else 0}" data-orient="{"portrait" if str(meta.get("orient", "")).lower().startswith("p") else "landscape"}">'
-                      f'<div class="src"><div class="cn">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR</div>{frm}{bt}{ins}{hdr}{"".join(qh)}</div><div class="pages"></div></section>')
+        papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}" data-maxpages="{int(max_pages or 0)}" data-compact="{1 if max_pages else 0}" data-orient="{"portrait" if _is_port else "landscape"}" data-set="{E(code)}" data-subj="{E(subject)}">'
+                      f'<div class="src"><div class="cn">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR<br><span class="cs">QUESTION PAPER / प्रश्न-पत्र</span></div>{frm}{bt}{ins}{hdr}{"".join(qh)}</div><div class="pages"></div></section>')
         key_rows.append([fn, nm, code] + [(str(P5_OPT_LETTERS.index(x) + 1) + " (" + x + ")") if x in P5_OPT_LETTERS else "" for x in key])
-    _orient = "portrait" if str(meta.get("orient", "")).lower().startswith("p") else "landscape"
-    html = (_P5_PAPER_HTML.replace("__PSIZE__", _orient).replace("__PAPERS__", "".join(papers)).replace("__N__", str(len(papers)))
+    _orient = "portrait" if _is_port else "landscape"
+    _pw, _ph = ("196mm", "283mm") if _is_port else ("283mm", "196mm")
+    html = (_P5_PAPER_HTML.replace("__PSIZE__", _orient).replace("__PW__", _pw).replace("__PH__", _ph)
+            .replace("__PAPERS__", "".join(papers)).replace("__N__", str(len(papers)))
             .replace("__PREV__", str(min(preview_n, len(papers)))))
     key_df = pd.DataFrame(key_rows, columns=["Form No.", "Student Name", "Set Code"] + [f"Q{n}" for n in range(1, len(qs) + 1)])
     return html, key_df
@@ -4581,15 +4612,44 @@ async function mkpdf(){
                 p67_export_block(_p4, _p4_title, f"attendance_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p4_excel_download", sign=True, show_date=False, landscape=False)
 
         elif current_panel_id == "P5":
-            st.header(f"📝 {get_panel_title('P5')}")
-            st.caption("100 objective questions डालें → हर student को उसी के Form No. के हिसाब से अलग क्रम (ऊपर-नीचे) में प्रश्न मिलेंगे, ताकि चीटिंग न हो। A4 Portrait या Landscape (आपकी पसंद) में print, कई pages और हर page पर Page No.।")
+            st.markdown("""
+<style>
+.p5-hero{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:22px 28px;border-radius:18px;
+  background:linear-gradient(135deg,#0F2A4A 0%,#1D4A7A 70%,#2A63A0 100%);border-bottom:4px solid #C9973F;box-shadow:0 8px 24px rgba(15,42,74,.25);margin:0 0 16px 0;}
+.p5-hero .t{margin:0;color:#fff;font-size:26px;font-weight:800;line-height:1.25;}
+.p5-hero .s{margin:6px 0 0 0;color:#C9D6E8;font-size:13.5px;line-height:1.5;max-width:760px;}
+.p5-hero .tag{padding:8px 18px;border-radius:999px;font-weight:800;font-size:13px;color:#0F2A4A;background:linear-gradient(135deg,#F3D9A0,#C9973F);white-space:nowrap;}
+.p5-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin:0 0 18px 0;}
+.p5-stat{background:#fff;border:1px solid #DCE3EC;border-left:5px solid #C9973F;border-radius:12px;padding:12px 16px;box-shadow:0 2px 10px rgba(15,42,74,.08);}
+.p5-stat .v{font-size:27px;font-weight:800;color:#0F2A4A;line-height:1.1;}
+.p5-stat .l{font-size:12.5px;color:#5b6675;margin-top:4px;}
+.p5-sec{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:800;color:#0F2A4A;margin:2px 0 10px 0;}
+.p5-sec:after{content:"";flex:1;height:2px;background:linear-gradient(90deg,#C9973F,transparent);}
+.p5-chips{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 10px 0;}
+.p5-chips span{padding:6px 14px;border-radius:999px;background:#E8F0FA;border:1px solid #C5D5EA;color:#0F2A4A;font-weight:700;font-size:13px;}
+.p5-note{font-size:13px;color:#5b6675;margin:6px 0 4px 0;}
+</style>""", unsafe_allow_html=True)
             _p5_qs = p5_questions_load()
+            _p5_stu = p67_students()
+            _p5_title = str(get_panel_title('P5')).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            _p5_nans = sum(1 for _q in _p5_qs if _q.get("ans"))
+            st.markdown(
+                f'<div class="p5-hero"><div><div class="t">📝 {_p5_title}</div>'
+                f'<div class="s">Objective questions डालें → हर student को उसके Set (A–H) के हिसाब से अलग क्रम में प्रश्न मिलते हैं, ताकि नकल न हो। '
+                f'साफ़-सुथरा A4 paper, पढ़ने में आसान questions और हर page पर Set व Page No.</div></div>'
+                f'<span class="tag">A4 • Portrait / Landscape</span></div>'
+                f'<div class="p5-stats">'
+                f'<div class="p5-stat"><div class="v">{len(_p5_qs)}</div><div class="l">📚 Saved Questions</div></div>'
+                f'<div class="p5-stat"><div class="v">{len(_p5_stu)}</div><div class="l">👥 Students (P8 Master)</div></div>'
+                f'<div class="p5-stat"><div class="v">{len(P5_SETS)}</div><div class="l">🅰️ Sets (A से H)</div></div>'
+                f'<div class="p5-stat"><div class="v">{_p5_nans}</div><div class="l">🔑 Answers के साथ Questions</div></div>'
+                f'</div>', unsafe_allow_html=True)
             _p5_t1, _p5_t2 = st.tabs(["① Questions डालें", "② Papers बनाएँ / Print"])
 
             with _p5_t1:
                 if st.session_state.get("p5_del_msg"):
                     st.success(st.session_state.pop("p5_del_msg"))
-                st.markdown(f"**📚 अभी Save किए हुए questions: {len(_p5_qs)}**")
+                st.markdown('<div class="p5-sec"><span>✍️</span> Questions जोड़ें</div>', unsafe_allow_html=True)
                 _p5_mode = st.radio("Questions कैसे डालेंगे?", ["✍️ Text paste करें", "📤 Excel / CSV upload करें"], horizontal=True, key="p5_mode")
                 _p5_new = None
                 if _p5_mode.startswith("✍️"):
@@ -4662,46 +4722,54 @@ async function mkpdf(){
                             st.rerun()
 
             with _p5_t2:
-                _p5_stu = p67_students()
                 if not _p5_qs:
                     st.info("पहले ① Questions डालें और Save करें।")
                 elif _p5_stu.empty:
                     st.info("📋 P8 Master Database में अभी कोई student नहीं है।")
                 else:
                     _p5_exam = ""   # Exam का नाम paper में नहीं छपता
-                    _p5_sub = st.text_input("📖 Subject", key="p5_subject")
                     _p5_date = ""   # Date, Name, Form No., Father Name paper में खाली छपते हैं (हाथ से भरेंगे); सिर्फ़ Set भरा आता है
-                    st.caption("🅰️ Papers में सिर्फ़ 8 Set (A से H) बनते हैं; students को क्रम से Set A, B, C … H मिलते हैं (पास-पास वालों का Set अलग)।")
-                    _h1, _h2, _h3, _h4 = st.columns(4)
-                    _p5_time = _h1.text_input("⏱️ Time", value="1 Hour", key="p5_time")
-                    _p5_max = _h2.text_input("🎯 Max Marks", value=str(len(_p5_qs)), key="p5_max")
-                    _p5_seed = _h3.text_input("🔑 Set / Seed", value="SET1", key="p5_seed",
-                                              help="यही रखेंगे तो दोबारा print करने पर हर student का वही order आएगा। बदलेंगे तो सबका order बदल जाएगा।")
-                    _p5_font = _h4.slider("🔠 Font (pt)", 6.0, 12.0, 9.0, 0.1, key="p5_font2",
-                                          help="Questions ज़्यादा हों तो paper अपने आप अगले page पर चला जाता है (कोई question कटता नहीं)।")
-                    _k3, _k4 = st.columns(2)
-                    _p5_code = ""    # Paper Code paper में नहीं छपता
-                    _p5_paper = ""   # PAPER-I paper में नहीं छपता
-                    _p5_min = _k3.text_input("✅ Min. Marks", value="", key="p5_min")
-                    _p5_qtype = _k4.text_input("🧾 Question type", value="Objective Type Questions", key="p5_qtype")
-                    _n1, _n2 = st.columns([3, 1])
-                    _p5_note = _n1.text_input("📌 NOTE", value="Attempt All Questions.", key="p5_note")
-                    _p5_mline = _n2.text_input("🧮 Marks line", value=f"{len(_p5_qs)}x1={len(_p5_qs)}", key=f"p5_mline_{len(_p5_qs)}")
-                    _p5_instr = st.text_area("📋 निर्देश / Instructions (optional — हर line अलग; खाली छोड़ेंगे तो box नहीं आएगा)", value="", height=80, key="p5_instr")
-                    _p5_shopt = st.checkbox("🔀 Options (A/B/C/D) भी हर student के लिए आपस में बदलें", value=False, key="p5_shopt",
-                                            help="बंद रखने पर सिर्फ़ questions ऊपर-नीचे होंगे, options वैसे ही रहेंगे।")
-                    _p5_pg_opts = {"♾️ कोई limit नहीं (जितने pages लगें, Font slider के हिसाब से)": 0,
-                                   "📄 सिर्फ़ 1 page": 1, "📄 सिर्फ़ 2 pages": 2, "📄 सिर्फ़ 3 pages": 3}
-                    _p5_pg_sel = st.selectbox("📑 Pages की limit", list(_p5_pg_opts.keys()), index=0, key="p5_pg_limit",
-                                              help="limit चुनने पर font अपने आप छोटा होता है ताकि paper उतने pages में आ जाए (सबसे छोटा 4.5pt)। 'कोई limit नहीं' में Font slider जितना बड़ा font और ज़रूरत के हिसाब से pages बनेंगे।")
-                    _p5_maxpg = _p5_pg_opts[_p5_pg_sel]
-                    _p5_orient = st.radio("📐 Paper Orientation", ["↔️ Landscape (आड़ा)", "↕️ Portrait (सीधा)"], horizontal=True, key="p5_orient")
-                    _p5_all = st.checkbox("सभी students के papers बनाएँ", value=True, key="p5_all")
+                    _p5_code = ""   # Paper Code paper में नहीं छपता
+                    _p5_paper = ""  # PAPER-I paper में नहीं छपता
+                    with st.container(border=True):
+                        st.markdown('<div class="p5-sec"><span>📄</span> Paper की जानकारी</div>', unsafe_allow_html=True)
+                        _p5_sub = st.text_input("📖 Subject", key="p5_subject")
+                        _h1, _h2, _h3 = st.columns(3)
+                        _p5_time = _h1.text_input("⏱️ Time", value="1 Hour", key="p5_time")
+                        _p5_max = _h2.text_input("🎯 Max Marks", value=str(len(_p5_qs)), key="p5_max")
+                        _p5_min = _h3.text_input("✅ Min. Marks", value="", key="p5_min")
+                        _q1, _q2, _q3 = st.columns([2, 2, 1])
+                        _p5_qtype = _q1.text_input("🧾 Question type", value="Objective Type Questions", key="p5_qtype")
+                        _p5_note = _q2.text_input("📌 NOTE", value="Attempt All Questions.", key="p5_note")
+                        _p5_mline = _q3.text_input("🧮 Marks line", value=f"{len(_p5_qs)}x1={len(_p5_qs)}", key=f"p5_mline_{len(_p5_qs)}")
+                        _p5_instr = st.text_area("📋 निर्देश / Instructions (optional — हर line अलग; खाली छोड़ेंगे तो box नहीं आएगा)", value="", height=80, key="p5_instr")
+                    with st.container(border=True):
+                        st.markdown('<div class="p5-sec"><span>🔀</span> Set और Questions का क्रम</div>', unsafe_allow_html=True)
+                        st.markdown('<div class="p5-note">🅰️ Papers में सिर्फ़ 8 Set (A से H) बनते हैं; students को क्रम से Set A, B, C … H मिलते हैं (पास-पास वालों का Set अलग)।</div>', unsafe_allow_html=True)
+                        _sd1, _sd2 = st.columns([1, 2])
+                        _p5_seed = _sd1.text_input("🔑 Set / Seed", value="SET1", key="p5_seed",
+                                                   help="यही रखेंगे तो दोबारा print करने पर हर student का वही order आएगा। बदलेंगे तो सबका order बदल जाएगा।")
+                        _p5_shopt = _sd2.checkbox("🔀 Options (1/2/3/4) भी हर student के लिए आपस में बदलें", value=False, key="p5_shopt",
+                                                  help="बंद रखने पर सिर्फ़ questions ऊपर-नीचे होंगे, options वैसे ही रहेंगे।")
+                    with st.container(border=True):
+                        st.markdown('<div class="p5-sec"><span>🖨️</span> Print Layout</div>', unsafe_allow_html=True)
+                        _p5_orient = st.radio("📐 Paper Orientation", ["↔️ Landscape (आड़ा) — 3 column", "↕️ Portrait (सीधा) — 2 column"], horizontal=True, key="p5_orient")
+                        _lc1, _lc2 = st.columns(2)
+                        _p5_font = _lc1.slider("🔠 Font (pt) — बड़ा font = पढ़ने में आसान", 6.0, 12.0, 9.5, 0.1, key="p5_font3",
+                                               help="Questions ज़्यादा हों तो paper अपने आप अगले page पर चला जाता है (कोई question कटता नहीं)।")
+                        _p5_pg_opts = {"♾️ कोई limit नहीं (जितने pages लगें, Font slider के हिसाब से)": 0,
+                                       "📄 सिर्फ़ 1 page": 1, "📄 सिर्फ़ 2 pages": 2, "📄 सिर्फ़ 3 pages": 3}
+                        _p5_pg_sel = _lc2.selectbox("📑 Pages की limit", list(_p5_pg_opts.keys()), index=0, key="p5_pg_limit",
+                                                    help="limit चुनने पर font अपने आप छोटा होता है ताकि paper उतने pages में आ जाए (सबसे छोटा 4.5pt)। 'कोई limit नहीं' में Font slider जितना बड़ा font और ज़रूरत के हिसाब से pages बनेंगे।")
+                        _p5_maxpg = _p5_pg_opts[_p5_pg_sel]
                     _p5_use = _p5_stu
-                    if not _p5_all:
-                        _lab = {f"{r['Form No.']} — {r['Student Name']}": r["Form No."] for _, r in _p5_stu.iterrows()}
-                        _pick = st.multiselect("Students चुनें", list(_lab.keys()), key="p5_pick")
-                        _p5_use = _p5_stu[_p5_stu["Form No."].isin([_lab[x] for x in _pick])]
+                    with st.container(border=True):
+                        st.markdown('<div class="p5-sec"><span>👥</span> Students</div>', unsafe_allow_html=True)
+                        _p5_all = st.checkbox("सभी students के papers बनाएँ", value=True, key="p5_all")
+                        if not _p5_all:
+                            _lab = {f"{r['Form No.']} — {r['Student Name']}": r["Form No."] for _, r in _p5_stu.iterrows()}
+                            _pick = st.multiselect("Students चुनें", list(_lab.keys()), key="p5_pick")
+                            _p5_use = _p5_stu[_p5_stu["Form No."].isin([_lab[x] for x in _pick])]
                     if _p5_use.empty:
                         st.info("कम से कम एक student चुनें।")
                     else:
@@ -4711,9 +4779,11 @@ async function mkpdf(){
                                                              "note": _p5_note, "marks_line": _p5_mline, "instr": _p5_instr,
                                                              "orient": "portrait" if "Portrait" in _p5_orient else "landscape"},
                                                        max_pages=_p5_maxpg)
-                        st.markdown(f"**👥 Papers: {len(_p5_use)} | ❓ हर paper में questions: {len(_p5_qs)}**")
-                        components.html(_html, height=900, scrolling=True)
-                        st.caption("🖨️ Print dialog में Paper = A4, Scale = 100%, One-sided रखें। सारे questions अपने आप कई pages में बँटते हैं और हर page के नीचे Page No. आता है।")
+                        st.markdown('<div class="p5-sec"><span>👁️</span> Preview और Print</div>', unsafe_allow_html=True)
+                        st.markdown(f'<div class="p5-chips"><span>👥 Papers: {len(_p5_use)}</span><span>❓ हर paper में questions: {len(_p5_qs)}</span>'
+                                    f'<span>📐 {"Portrait" if "Portrait" in _p5_orient else "Landscape"}</span><span>🔠 {_p5_font} pt</span></div>', unsafe_allow_html=True)
+                        components.html(_html, height=980, scrolling=True)
+                        st.caption("🖨️ ऊपर के **Print** बटन से print करें। Print dialog में Paper = A4, Scale = 100%, One-sided रखें। सारे questions अपने आप कई pages में बँटते हैं और हर page के नीचे Set व Page No. आता है।")
                         if any(q.get("ans") for q in _p5_qs):
                             _mk = pd.DataFrame([{"No.": i + 1, "Question": q["q"].replace("\n", " / "),
                                                  **{f"Option {k + 1}": o.replace("\n", " ") for k, o in enumerate(q["opts"])},
