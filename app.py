@@ -2546,7 +2546,7 @@ async function mkpdf(){
     if excel:
         _c1, _c2 = st.columns([1, 2])
         with _c1:
-            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=dataframe_to_excel_bytes(_df, title[:28]),
+            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=dataframe_to_excel_bytes(_df.assign(Signature="") if sign else _df, title[:28]),
                                file_name=f"{fname}.xlsx",
                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                key=key, use_container_width=True)
@@ -3882,6 +3882,10 @@ async function mkpdf(){
                               help="Marks list की photo — नंबर अपने आप भर जाएँगे।"):
                     st.session_state["p6_show_upload"] = not st.session_state["p6_show_upload"]
                     st.rerun()
+                _p6_sign = st.session_state.get("p6_sign", False)
+                if st.button("❌ Sign Column हटाएँ" if _p6_sign else "✍️ Sign Column जोड़ें", key="p6_btn_sign"):
+                    st.session_state["p6_sign"] = not _p6_sign
+                    st.rerun()
                 _p6_stu = p67_students()
                 st.caption(f"📚 सूची का स्रोत: {st.session_state.get('p67_source')} — Master में {st.session_state.get('p67_master_rows', 0)} rows | "
                            f"list में आने लायक students: {len(_p6_stu)} | पहले से Save marks: {len(p6_marks_load())}")
@@ -3924,10 +3928,12 @@ async function mkpdf(){
                     _done_n = int(_p6df["Marks Obtained"].notna().sum())
                     st.markdown(f"**👥 कुल:** {len(_p6df)} &nbsp;|&nbsp; **✅ Marks भरे:** {_done_n} &nbsp;|&nbsp; **⏳ बाकी:** {len(_p6df) - _done_n}")
                     _p6df["Percentage"] = [p67_pct_text(_x) for _x in _p6df["Marks Obtained"]]
+                    if st.session_state.get("p6_sign", False):
+                        _p6df["Signature"] = ""
                     if st.session_state["p6_entry_mode"]:
                         _p6ed = st.data_editor(
                             _p6df, hide_index=True, use_container_width=True, num_rows="fixed",
-                            disabled=["Form No.", "Student Name", "Father Name", "Percentage"],
+                            disabled=["Form No.", "Student Name", "Father Name", "Percentage", "Signature"],
                             column_config={"Marks Obtained": st.column_config.NumberColumn(
                                 f"Marks Obtained (/{P6_TOTAL_MARKS})", min_value=0, max_value=P6_TOTAL_MARKS, step=0.5, format="%g")},
                             key=f"p6_editor_{st.session_state['p6_ver']}")
@@ -3960,7 +3966,7 @@ async function mkpdf(){
                     _p6_out = p6_draft_df(_p6_draft)[["Form No.", "Student Name", "Father Name", "Marks Obtained"]].copy()
                     _p6_out["Marks Obtained"] = [("" if pd.isna(_x) else f"{_x:g}") for _x in _p6_out["Marks Obtained"]]
                     p67_export_block(_p6_out, "Marks / Sign List", f"sign_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}",
-                                     "p6_excel_download", sign=True, excel=False)
+                                     "p6_excel_download", sign=st.session_state.get("p6_sign", False), excel=False)
 
         elif current_panel_id == "P7":
             st.header(f"🏆 {get_panel_title('P7')}")
@@ -3973,10 +3979,14 @@ async function mkpdf(){
                 _p7_out = _p7[["Form No.", "Student Name", "Father Name", "Grade"]]
                 _scale = " | ".join(f"{_g}: {_min}%+" for _min, _g in P7_GRADE_SCALE) + f" | {P7_FAIL_GRADE}: {P7_GRADE_SCALE[-1][0]}% से कम"
                 st.caption(f"📋 Grade scale — {_scale}  (जिनके Marks अभी Save नहीं हुए, उनका Grade '—')")
-                st.dataframe(_p7_out, hide_index=True, use_container_width=True)
+                _p7_sign = st.session_state.get("p7_sign", False)
+                if st.button("❌ Sign Column हटाएँ" if _p7_sign else "✍️ Sign Column जोड़ें", key="p7_btn_sign"):
+                    st.session_state["p7_sign"] = not _p7_sign
+                    st.rerun()
+                st.dataframe(_p7_out.assign(Signature="") if _p7_sign else _p7_out, hide_index=True, use_container_width=True)
                 st.markdown("---")
                 st.subheader("📤 Export / Print")
-                p67_export_block(_p7_out, "Result List", f"result_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p7_excel_download")
+                p67_export_block(_p7_out, "Result List", f"result_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p7_excel_download", sign=_p7_sign)
 
         elif current_panel_id in ["P4", "P5"]:
             st.markdown(
