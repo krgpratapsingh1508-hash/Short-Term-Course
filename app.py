@@ -2975,34 +2975,38 @@ _P5_PAPER_HTML = """
  .sg{display:flex;gap:6mm;margin:0 0 .5mm 0;}
  .sg>div{flex:1;text-align:center;font-size:8.5pt;line-height:1.25;}
  .sg .ln{display:block;height:15mm;border-bottom:1px solid #000;margin-bottom:1mm;}
- .p1 .qs{width:calc(50% - 3mm);height:100%;overflow:hidden;columns:auto;column-count:auto;column-width:auto;column-rule:0;border-left:1px solid #888;padding-left:3mm;box-sizing:border-box;margin-left:3mm;}
+ .p1 .qs{width:calc(50% - 3mm);height:100%;overflow:hidden;column-count:1;column-fill:auto;column-rule:0;border-left:1px solid #888;padding-left:3mm;box-sizing:border-box;margin-left:3mm;}
  .cn{text-align:center;font-weight:700;font-size:12pt;line-height:1.25;margin:1mm 0 2mm 0;}
  .p1 .ph{margin-bottom:2mm;} .p1 .ph .code{margin-top:0;font-size:14pt;} .p1 .ph .ex{font-size:11pt;} .p1 .ph .sub{font-size:13pt;}
- .qs{column-count:2;column-gap:6mm;column-rule:1px solid #888;line-height:1.25;}
+ .qs{column-count:2;column-gap:6mm;column-rule:1px solid #888;line-height:1.25;height:100%;column-fill:auto;}
+ .cp .p1 .lp{width:38%;}
+ .cp .p1 .qs{width:calc(62% - 6mm);column-count:2;column-gap:4mm;column-rule:1px solid #bbb;}
+ .cp .qs{column-count:4;column-gap:4mm;column-rule:1px solid #bbb;line-height:1.12;}
+ .cp .q{margin:0 0 .9mm 0;}
+ .cp .o{margin-top:.2mm;}
+ .page.over{outline:3px solid #d33;outline-offset:-3px;}
  .q{break-inside:avoid;margin:0 0 1.6mm 0;}
  .q b{margin-right:.8mm;}
  .o{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:row;gap:0 3mm;padding-left:3.4mm;margin-top:.6mm;}
  .o span{display:block;}
  @media print{ body{background:#fff;} .bar{display:none;} .page{margin:0;box-shadow:none;} }
 </style>
-<div class="bar"><button onclick="doPrint()">🖨️ Print (सभी __N__ papers)</button><span>Preview में पहले __PREV__ papers दिखते हैं; Print में सब आते हैं। सारे questions अपने आप कई pages में बँटते हैं, हर page के नीचे Page No. आता है। Print dialog में A4 / Landscape, Scale 100% रखें।</span></div>
+<div class="bar"><button onclick="doPrint()">🖨️ Print (सभी __N__ papers)</button><span>Preview में पहले __PREV__ papers दिखते हैं; Print में सब आते हैं। सारे questions अपने आप pages में बँटते हैं (Page No. नीचे आता है)। Print dialog में A4 / Landscape, Scale 100% रखें।</span></div>
 <div id="wrap">__PAPERS__</div>
 <script>
-function fits(pg){
-  if(pg.classList.contains('p1pg')){ var q=pg.querySelector('.qs'); return q.scrollHeight<=q.clientHeight+1; }
-  var b=pg.querySelector('.body'); return b.scrollHeight<=b.clientHeight+1;
-}
-function build(stu){
+function fits(pg){ var q=pg.querySelector('.qs'); return q.scrollWidth<=q.clientWidth+2; }
+function build(stu,fs){
   var src=stu.querySelector('.src'), out=stu.querySelector('.pages');
   out.innerHTML='';
-  var fs=parseFloat(stu.getAttribute('data-fs'))||9;
+  var cp=stu.getAttribute('data-compact')==='1';
   var left=[].map.call(src.querySelectorAll('.cn,.ph,.frm,.ins,.bt'),function(n){return n.outerHTML;}).join('');
   var qs=[].slice.call(src.querySelectorAll('.q')), pages=[];
   function mk(first){
-    var pg=document.createElement('div'); pg.className='page'+(first?' p1pg':'');
+    var pg=document.createElement('div'); pg.className='page'+(first?' p1pg':'')+(cp?' cp':'');
+    var st=' style="font-size:'+fs+'pt"';
     pg.innerHTML=first
-      ? '<div class="body"><div class="p1"><div class="lp">'+left+'</div><div class="qs" style="font-size:'+fs+'pt"></div></div></div><div class="pn"></div>'
-      : '<div class="body"><div class="qs" style="font-size:'+fs+'pt"></div></div><div class="pn"></div>';
+      ? '<div class="body"><div class="p1"><div class="lp">'+left+'</div><div class="qs"'+st+'></div></div></div><div class="pn"></div>'
+      : '<div class="body"><div class="qs"'+st+'></div></div><div class="pn"></div>';
     out.appendChild(pg); pages.push(pg); return pg;
   }
   var pg=mk(true);
@@ -3014,10 +3018,30 @@ function build(stu){
     }
   });
   pages.forEach(function(p,i){ p.querySelector('.pn').textContent='Page '+(i+1)+' of '+pages.length; });
+  return pages.length;
+}
+var FSH=null, FSMIN=4.5;
+function layout(stu){
+  var fs0=parseFloat(stu.getAttribute('data-fs'))||9, mp=parseInt(stu.getAttribute('data-maxpages'))||0;
+  if(!mp){ build(stu,fs0); return; }
+  var fs;
+  if(FSH===null){
+    if(build(stu,fs0)<=mp){ fs=fs0; }
+    else{
+      var lo=FSMIN, hi=fs0;
+      for(var i=0;i<8;i++){ var mid=(lo+hi)/2; if(build(stu,mid)<=mp){lo=mid;}else{hi=mid;} }
+      fs=Math.floor(lo*10)/10;
+    }
+    FSH=fs;
+  }else{ fs=Math.min(fs0,FSH); }
+  var n=build(stu,fs);
+  while(n>mp && fs>FSMIN){ fs=Math.round((fs-0.2)*10)/10; n=build(stu,fs); if(fs<FSH){FSH=fs;} }
+  if(n>mp){ stu.querySelectorAll('.page').forEach(function(p,i){ if(i>=mp){p.classList.add('over');} }); }
+  stu.setAttribute('data-usedfs',fs);
 }
 function buildAll(){
   document.querySelectorAll('.stu').forEach(function(s){
-    if(s.offsetParent!==null){ build(s); }
+    if(s.offsetParent!==null){ layout(s); }
   });
 }
 function doPrint(){ document.body.classList.add('showall'); buildAll(); setTimeout(function(){window.print();},300); }
@@ -3027,7 +3051,7 @@ window.onload=buildAll; if(document.fonts&&document.fonts.ready){document.fonts.
 """
 
 
-def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, time_txt, max_marks, font_pt, preview_n=3, meta=None):
+def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, time_txt, max_marks, font_pt, preview_n=3, meta=None, max_pages=0):
     """students: DataFrame (Form No., Student Name, Father Name). Return (html, key_df).
     Paper multi-page banta hai (100+ questions bhi poore aate hain) aur har page ke neeche Page No. aata hai."""
     import html as _h
@@ -3074,7 +3098,7 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
               '<div class="sg"><div><span class="ln"></span>Signature of Student<br>विद्यार्थी के हस्ताक्षर</div>'
               '<div><span class="ln"></span>Signature of Invigilator<br>निरीक्षक के हस्ताक्षर</div>'
               '<div><span class="ln"></span>Signature of Examiner<br>कॉपी जाँचकर्ता के हस्ताक्षर</div></div></div>')
-        papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}">'
+        papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}" data-maxpages="{int(max_pages or 0)}" data-compact="{1 if max_pages else 0}">'
                       f'<div class="src"><div class="cn">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR</div>{hdr}{frm}{ins}{bt}{"".join(qh)}</div><div class="pages"></div></section>')
         key_rows.append([fn, nm, code] + [(str(P5_OPT_LETTERS.index(x) + 1) + " (" + x + ")") if x in P5_OPT_LETTERS else "" for x in key])
     html = (_P5_PAPER_HTML.replace("__PAPERS__", "".join(papers)).replace("__N__", str(len(papers)))
@@ -4653,6 +4677,8 @@ async function mkpdf(){
                     _p5_instr = st.text_area("📋 निर्देश / Instructions (optional — हर line अलग; खाली छोड़ेंगे तो box नहीं आएगा)", value="", height=80, key="p5_instr")
                     _p5_shopt = st.checkbox("🔀 Options (A/B/C/D) भी हर student के लिए आपस में बदलें", value=False, key="p5_shopt",
                                             help="बंद रखने पर सिर्फ़ questions ऊपर-नीचे होंगे, options वैसे ही रहेंगे।")
+                    _p5_2pg = st.checkbox("📄 पूरा paper सिर्फ़ 2 pages में लाएँ (font अपने आप छोटा होगा)", value=True, key="p5_2pg",
+                                          help="चालू रहने पर 100 questions भी 2 pages में आ जाते हैं; font ज़रूरत के हिसाब से अपने आप छोटा होता है (सबसे छोटा 4.5pt)। बंद करने पर Font slider जितना बड़ा font और ज़्यादा pages।")
                     _p5_all = st.checkbox("सभी students के papers बनाएँ", value=True, key="p5_all")
                     _p5_use = _p5_stu
                     if not _p5_all:
@@ -4665,7 +4691,8 @@ async function mkpdf(){
                         _html, _key_df = p5_build_html(_p5_qs, _p5_use, _p5_seed.strip() or "SET1", _p5_shopt, _p5_exam.strip(), _p5_sub.strip(),
                                                        _p5_date.strip(), _p5_time.strip(), _p5_max.strip(), _p5_font,
                                                        meta={"code": _p5_code, "paper": _p5_paper, "min_marks": _p5_min, "qtype": _p5_qtype,
-                                                             "note": _p5_note, "marks_line": _p5_mline, "instr": _p5_instr})
+                                                             "note": _p5_note, "marks_line": _p5_mline, "instr": _p5_instr},
+                                                       max_pages=(2 if _p5_2pg else 0))
                         st.markdown(f"**👥 Papers: {len(_p5_use)} | ❓ हर paper में questions: {len(_p5_qs)}**")
                         components.html(_html, height=900, scrolling=True)
                         st.caption("🖨️ Print dialog में Paper = A4, Scale = 100%, One-sided रखें। सारे questions अपने आप कई pages में बँटते हैं और हर page के नीचे Page No. आता है।")
