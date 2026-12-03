@@ -2778,12 +2778,16 @@ def p5_parse_text(txt):
     if cur:
         blocks.append(cur)
     out = []
+    _pg_re = re.compile(r"^\s*[-–—]*\s*(?:(?:page|pg|पृष्ठ|पेज)\.?\s*(?:no\.?)?\s*)?\d{1,3}(?:\s*(?:of|/)\s*\d{1,3})?\s*[-–—]*\s*$", re.I)
     for b in blocks:
-        ans, body = "", []
+        ans, body, after_ans = "", [], False
         for l in b:
             m = _P5_ANS_RE.match(l)
             if m:
                 ans = _p5_letter(m.group(1) or m.group(2))
+                after_ans = True
+            elif _pg_re.match(l) and (after_ans or re.search(r"page|pg|पृष्ठ|पेज|[-–—]", l, re.I)):
+                continue
             else:
                 body.append(l.strip())
         text = "\n".join(body)
@@ -2871,7 +2875,7 @@ _P5_PAPER_HTML = """
  .qs{column-count:2;column-gap:6mm;column-rule:1px solid #888;line-height:1.25;}
  .q{break-inside:avoid;margin:0 0 1.6mm 0;}
  .q b{margin-right:.8mm;}
- .o{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;gap:0 3mm;padding-left:3.4mm;margin-top:.6mm;}
+ .o{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:row;gap:0 3mm;padding-left:3.4mm;margin-top:.6mm;}
  .o span{display:block;}
  @media print{ body{background:#fff;} .bar{display:none;} .page{margin:0;box-shadow:none;} }
 </style>
@@ -2930,7 +2934,7 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
             oh = "".join(f"<span>{k + 1}. {_opt(o)}</span>" for k, o in enumerate(opts))
             qtxt = "<br>".join(_h.escape(x.strip()) for x in str(qt).split("\n") if x.strip())
             rows = (len(opts) + 1) // 2
-            qh.append(f'<div class="q"><b>{n}.</b>{qtxt}' + (f'<div class="o" style="grid-template-rows:repeat({rows},auto)">{oh}</div>' if oh else "") + "</div>")
+            qh.append(f'<div class="q"><b>{n}.</b>{qtxt}' + (f'<div class="o">{oh}</div>' if oh else "") + "</div>")
         mins = (f'<span>Min. Marks:{E(meta.get("min_marks"))}</span>' if str(meta.get("min_marks") or "").strip() else "<span></span>")
         hdr = ('<div class="ph">'
                + (f'<div class="code">{E(meta.get("code"))}</div>' if str(meta.get("code") or "").strip() else "")
@@ -4512,7 +4516,16 @@ async function mkpdf(){
                         components.html(_html, height=900, scrolling=True)
                         st.caption("🖨️ Print dialog में Paper = A4, Scale = 100%, One-sided रखें। सारे questions अपने आप कई pages में बँटते हैं और हर page के नीचे Page No. आता है।")
                         if any(q.get("ans") for q in _p5_qs):
-                            st.download_button("🔑 Answer Key (हर student का अलग क्रम) — Excel",
+                            _mk = pd.DataFrame([{"No.": i + 1, "Question": q["q"].replace("\n", " / "),
+                                                 **{f"Option {k + 1}": o.replace("\n", " ") for k, o in enumerate(q["opts"])},
+                                                 "Answer": (str(P5_OPT_LETTERS.index(q["ans"]) + 1) if q.get("ans") in P5_OPT_LETTERS else ""),
+                                                 "Answer (A-D)": q.get("ans", "")} for i, q in enumerate(_p5_qs)])
+                            st.download_button("👩‍🏫 Teacher Answer Key (Question-wise: No. / Answer) — Excel",
+                                               data=dataframe_to_excel_bytes(_mk, "Teacher Key"),
+                                               file_name=f"teacher_answer_key_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
+                                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                               key="p5_master_key_download")
+                            st.download_button("🔑 Student-wise Answer Key (हर student का अलग क्रम) — Excel",
                                                data=dataframe_to_excel_bytes(_key_df, "Answer Key"),
                                                file_name=f"answer_key_{(_p5_seed.strip() or 'SET1')}_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
                                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
