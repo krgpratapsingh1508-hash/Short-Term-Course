@@ -2706,16 +2706,17 @@ def p67_excel_bytes(df_out, title, sign=False, show_date=True, landscape=True, s
     for _r, (_txt, _font) in enumerate([
         (P67_COLLEGE_HI, Font(bold=True, size=14, color="0F2A4A")),
         (P67_COLLEGE_EN, Font(bold=True, size=11, color="A97A25")),
-        (f"{title} — {pd.Timestamp.now().strftime('%d-%m-%Y')}" if show_date else str(title), Font(size=10, color="555555"))], start=1):
+        ((str(subtitle), Font(bold=True, size=11, color="0F2A4A")) if subtitle else
+         (f"{title} — {pd.Timestamp.now().strftime('%d-%m-%Y')}" if show_date else str(title), Font(size=10, color="555555")))], start=1):
         ws.merge_cells(f"A{_r}:{_last}{_r}")
         ws[f"A{_r}"] = _txt
         ws[f"A{_r}"].font = _font
         ws[f"A{_r}"].alignment = Alignment(horizontal="center", vertical="center")
         ws.row_dimensions[_r].height = 24
-    if subtitle:   # 🟢 Course | Duration ki line (title ke neeche, bina label ke)
+    if subtitle:   # 🟢 Course | Duration (row 3, bina label ke) ke baad title (row 4)
         ws.merge_cells(f"A4:{_last}4")
-        ws["A4"] = str(subtitle)
-        ws["A4"].font = Font(bold=True, size=11, color="0F2A4A")
+        ws["A4"] = (f"{title} — {pd.Timestamp.now().strftime('%d-%m-%Y')}" if show_date else str(title))
+        ws["A4"].font = Font(size=10, color="555555")
         ws["A4"].alignment = Alignment(horizontal="center", vertical="center")
         ws.row_dimensions[4].height = 24
     _hdr = 5
@@ -2814,8 +2815,8 @@ async function mkpdf(){
     _lg_l, _lg_r = p67_logos()
     _hdr_html = ('<div class="hd">' + (f'<img class="logo" src="{_lg_l}">' if _lg_l else '<div class="logo" style="border:none"></div>')
                  + f'<div class="ttl"><div class="hi">{P67_COLLEGE_HI}</div><div class="en">{P67_COLLEGE_EN}</div>'
-                 + f'<div class="sub">{_h.escape(title)}</div>'
-                 + (f'<div class="sub">{_h.escape(subtitle)}</div>' if subtitle else "") + '</div>'
+                 + (f'<div class="sub">{_h.escape(subtitle)}</div>' if subtitle else "")
+                 + f'<div class="sub">{_h.escape(title)}</div></div>'
                  + (f'<img class="logo" src="{_lg_r}">' if _lg_r else '<div class="logo" style="border:none"></div>') + '</div>')
     _html = (_html.replace("__HEADER__", _hdr_html).replace("__TITLE__", _h.escape(title)).replace("__ORIENT__", "landscape" if landscape else "portrait").replace("__W__", "1062" if landscape else "740").replace("__DATELINE__", f"Date: {_stamp}" if show_date else "")
                   .replace("__HEAD__", _head).replace("__BODY__", _body).replace("__FNAME__", fname))
@@ -2884,9 +2885,10 @@ def p4_att_excel_bytes(df_out, title, dates, session="", subtitle=""):
         _hrows = [
             (P67_COLLEGE_HI, Font(bold=True, size=14, color="0F2A4A")),
             (P67_COLLEGE_EN, Font(bold=True, size=11, color="A97A25")),
-            (str(title), Font(size=10, color="555555"))]
-        if subtitle:   # 🟢 Course | Duration ki line (bina label ke)
+            ]
+        if subtitle:   # 🟢 Course | Duration ki line (bina label ke) — title se pehle
             _hrows.append((str(subtitle), Font(bold=True, size=11, color="0F2A4A")))
+        _hrows.append((str(title), Font(size=10, color="555555")))
         _hrows += [
             (p4_att_month_line(_chunk, session), Font(bold=True, size=12, color="0F2A4A")),
             ("P = Present (उपस्थित)     A = Absent (अनुपस्थित)", Font(size=10, color="0F2A4A"))]
@@ -2968,8 +2970,8 @@ def p4_att_print_html(df_out, title, dates, fname, session="", subtitle=""):
                 '<div class="pg"><div class="hd">'
                 + ('<img class="logo l">' if _lg_l else '<div class="logo none"></div>')
                 + f'<div class="ttl"><div class="hi">{P67_COLLEGE_HI}</div><div class="en">{P67_COLLEGE_EN}</div>'
-                + f'<div class="sub">{_h.escape(title)}</div>'
-                + (f'<div class="sub">{_h.escape(subtitle)}</div>' if subtitle else "") + '</div>'
+                + (f'<div class="sub">{_h.escape(subtitle)}</div>' if subtitle else "")
+                + f'<div class="sub">{_h.escape(title)}</div></div>'
                 + ('<img class="logo r">' if _lg_r else '<div class="logo none"></div>') + '</div>'
                 + f'<div class="mon">{_h.escape(p4_att_month_line(_chunk, session))}</div>'
                 + f'<div class="d"><span>Date: {_chunk[0]:%d-%m-%Y} से {_chunk[-1]:%d-%m-%Y} तक</span>'
