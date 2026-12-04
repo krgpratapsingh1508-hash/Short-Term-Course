@@ -592,14 +592,14 @@ DEFAULT_PANELS = {
 
 # 🎨 Panel design metadata (icon + chhota description) — sidebar aur panel banner me dikhta hai
 PANEL_META = {
-    "P1": ("📝", "Admission form ki entry yahan bharein"),
-    "P2": ("📷", "Form ki photo upload karke entry banayein"),
-    "P3": ("📊", "Saari admission entries — Excel view, edit aur download"),
-    "P4": ("📋", "Attendance list — A4 me print, signature column ke saath"),
-    "P5": ("📝", "Paper design — har student ke liye alag question order, A4 ek side me print"),
-    "P6": ("🧮", "Marks ki entry aur management"),
-    "P7": ("🏆", "Result aur marksheet"),
-    "P8": ("🛠️", "Super-Admin control — branding, panels, master database"),
+    "P1": ("📝", "आवेदन फ़ॉर्म की एंट्री यहाँ भरें — हर Short Term Course के लिए"),
+    "P2": ("📷", "फ़ॉर्म की फ़ोटो अपलोड करें, एंट्री अपने-आप तैयार"),
+    "P3": ("📊", "सभी आवेदन एक जगह — देखें, सुधारें, Excel में डाउनलोड करें"),
+    "P4": ("📋", "उपस्थिति सूची — A4 में प्रिंट, हस्ताक्षर कॉलम के साथ"),
+    "P5": ("🧾", "प्रश्न-पत्र डिज़ाइन — हर विद्यार्थी का अलग क्रम, A4 एक तरफ़"),
+    "P6": ("🧮", "अंकों की एंट्री और प्रबंधन"),
+    "P7": ("🏆", "परिणाम और अंक-पत्र (Marksheet)"),
+    "P8": ("🛠️", "सुपर-एडमिन — ब्रांडिंग, पैनल और मास्टर डेटाबेस"),
 }
 def panel_icon(pid): return PANEL_META.get(pid, ("📂", ""))[0]
 def panel_desc(pid): return PANEL_META.get(pid, ("📂", ""))[1]
@@ -2216,6 +2216,198 @@ st.markdown(f"""
     </style>
 """, unsafe_allow_html=True)
 
+
+
+# ==========================================================
+# 🎓 SHORT TERM COURSE — PREMIUM THEME v2
+# Login + sabhi andar ke panels ke liye ek jaisa, saaf aur sundar design.
+# Sirf look badalta hai — kisi panel ka logic/data nahi chhua gaya.
+# ==========================================================
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap');
+
+:root{
+  --stc-ink:#0B2240;          /* gehra neela — text / sidebar */
+  --stc-navy:#0F2A4A;
+  --stc-blue:#1D4A7A;
+  --stc-teal:#0E7C86;         /* skill / growth accent */
+  --stc-gold:#C9973F;
+  --stc-gold-soft:#F6E9CC;
+  --stc-paper:#FBF8F1;        /* certificate paper */
+  --stc-bg:#F3F6FA;
+  --stc-line:#DCE3EC;
+  --stc-muted:#5B6B80;
+  --stc-ok:#1F8A5B;
+  --stc-radius:14px;
+}
+
+html, body, [data-testid="stAppViewContainer"], .main{
+  font-family:'Inter','Noto Sans Devanagari',-apple-system,'Segoe UI',sans-serif !important;
+}
+[data-testid="stAppViewContainer"]{
+  background:
+    radial-gradient(1000px 420px at 100% -10%, rgba(14,124,134,.07), transparent 60%),
+    radial-gradient(900px 400px at -10% 0%, rgba(201,151,63,.08), transparent 60%),
+    var(--stc-bg) !important;
+}
+h1,h2,h3,h4,.pg-hero-title{font-family:'Poppins','Noto Sans Devanagari',sans-serif !important;}
+
+/* ---------- Content width + spacing ---------- */
+.block-container{max-width:1280px !important;padding-top:1.4rem !important;padding-bottom:3rem !important;}
+
+/* ---------- Buttons ---------- */
+.stButton > button, .stDownloadButton > button{
+  border-radius:10px !important;font-weight:600 !important;letter-spacing:.1px;
+  padding:.6rem 1.25rem !important;min-height:2.7rem;
+}
+.stButton > button[kind="primary"]{
+  background:linear-gradient(135deg,var(--stc-navy),var(--stc-blue)) !important;
+  box-shadow:0 2px 0 rgba(201,151,63,.9), 0 8px 18px rgba(15,42,74,.22) !important;
+}
+.stButton > button[kind="primary"]:hover{box-shadow:0 2px 0 var(--stc-gold),0 12px 24px rgba(15,42,74,.3) !important;}
+.stButton > button:focus-visible, .stDownloadButton > button:focus-visible,
+.stTextInput input:focus-visible{outline:3px solid rgba(14,124,134,.45) !important;outline-offset:2px;}
+
+/* ---------- Inputs ---------- */
+.stTextInput input,.stNumberInput input,.stTextArea textarea,.stDateInput input,
+.stSelectbox div[data-baseweb="select"] > div,.stMultiSelect div[data-baseweb="select"] > div{
+  border-radius:10px !important;border:1.5px solid var(--stc-line) !important;background:#fff !important;
+  min-height:2.7rem;transition:border-color .15s, box-shadow .15s;
+}
+.stTextInput input:focus,.stNumberInput input:focus,.stTextArea textarea:focus{
+  border-color:var(--stc-teal) !important;box-shadow:0 0 0 3px rgba(14,124,134,.16) !important;
+}
+label[data-testid="stWidgetLabel"] p{font-weight:600 !important;color:var(--stc-ink) !important;font-size:.9rem !important;}
+
+/* ---------- Forms / expanders / tabs = saaf card ---------- */
+[data-testid="stForm"]{
+  background:#fff;border:1px solid var(--stc-line) !important;border-radius:var(--stc-radius);
+  padding:1.2rem 1.3rem !important;box-shadow:0 6px 22px rgba(15,42,74,.06);
+}
+details{background:#fff;border:1px solid var(--stc-line) !important;border-radius:12px !important;}
+details summary{font-weight:600;color:var(--stc-navy);}
+div[data-baseweb="tab-list"]{gap:6px;border-bottom:1px solid var(--stc-line);}
+button[data-baseweb="tab"]{border-radius:10px 10px 0 0 !important;padding:.55rem 1rem !important;}
+button[data-baseweb="tab"][aria-selected="true"]{background:#fff;border-bottom:3px solid var(--stc-gold) !important;}
+
+/* ---------- Tables ---------- */
+div[data-testid="stDataFrame"],div[data-testid="stDataEditor"]{
+  border-radius:12px !important;box-shadow:0 6px 20px rgba(15,42,74,.07) !important;
+}
+div[data-testid="stDataFrame"] [role="columnheader"],div[data-testid="stDataEditor"] [role="columnheader"]{
+  background:linear-gradient(180deg,var(--stc-navy),#143A63) !important;
+}
+
+/* ---------- Metrics ---------- */
+div[data-testid="stMetric"]{
+  background:#fff;border:1px solid var(--stc-line);border-left:5px solid var(--stc-gold);
+  border-radius:12px;padding:.9rem 1.1rem;box-shadow:0 4px 14px rgba(15,42,74,.06);
+}
+div[data-testid="stMetricValue"]{font-family:'Poppins',sans-serif;color:var(--stc-navy);}
+
+/* ---------- Alerts ---------- */
+div[data-testid="stAlert"]{border-radius:12px !important;border:1px solid var(--stc-line) !important;box-shadow:0 2px 10px rgba(15,42,74,.05);}
+
+/* ---------- Panel hero (andar ke sabhi panels ka upar ka banner) ---------- */
+.pg-hero{
+  border-radius:20px !important;padding:22px 28px !important;
+  background:
+    linear-gradient(120deg,rgba(11,34,64,.97) 0%,rgba(15,42,74,.95) 55%,rgba(14,124,134,.92) 130%),
+    var(--stc-navy) !important;
+  border:1px solid rgba(233,201,137,.35);
+}
+.pg-hero .pg-hero-icon{width:66px !important;height:66px !important;border-radius:18px !important;}
+.pg-hero-badge{letter-spacing:1px !important;}
+.pg-hero-title{font-size:26px !important;}
+.pg-hero-desc{font-size:14px !important;max-width:70ch;font-family:'Inter','Noto Sans Devanagari',sans-serif !important;}
+
+/* ---------- Top session bar (post-login) ---------- */
+.stc-session{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  background:#fff;border:1px solid var(--stc-line);border-radius:14px;padding:10px 16px;margin-bottom:14px;
+  box-shadow:0 4px 14px rgba(15,42,74,.05);
+}
+.stc-session .dot{width:10px;height:10px;border-radius:50%;background:var(--stc-ok);box-shadow:0 0 0 4px rgba(31,138,91,.18);}
+.stc-session b{color:var(--stc-navy);font-family:'Poppins',sans-serif;}
+.stc-chip{display:inline-block;padding:3px 12px;border-radius:999px;font:600 12px 'Inter',sans-serif;
+  background:var(--stc-gold-soft);color:#7A5A16;border:1px solid #E7CF98;}
+
+/* ---------- Notice board ---------- */
+.notice-board{
+  background:var(--stc-paper) !important;border:1px solid #E7DCC2 !important;border-left:6px solid var(--stc-gold) !important;
+  border-radius:14px !important;padding:16px 20px !important;
+}
+.notice-board p{margin:.35rem 0;line-height:1.7;}
+.notice-title{font-family:'Poppins','Noto Sans Devanagari',sans-serif;color:var(--stc-navy) !important;}
+
+/* ---------- Sidebar polish ---------- */
+[data-testid="stSidebar"]{background:linear-gradient(185deg,#0B2240 0%,#0A1B33 70%,#082A3A 100%) !important;}
+[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked){
+  background:linear-gradient(135deg,#F1DBA5,#C9973F) !important;
+}
+
+/* ============================================================
+   🎓 LOGIN SCREEN
+   ============================================================ */
+.stc-login-hero{
+  position:relative;overflow:hidden;border-radius:26px;padding:38px 40px 34px;color:#fff;
+  background:
+    radial-gradient(520px 260px at 92% 8%, rgba(233,201,137,.30), transparent 65%),
+    radial-gradient(420px 260px at 0% 100%, rgba(14,124,134,.55), transparent 70%),
+    linear-gradient(140deg,#0B2240 0%,#0F2A4A 55%,#17507F 100%);
+  box-shadow:0 22px 50px rgba(11,34,64,.30);border:1px solid rgba(233,201,137,.35);
+}
+.stc-login-hero::before{ /* certificate ka double-line frame */
+  content:"";position:absolute;inset:12px;border-radius:18px;pointer-events:none;
+  border:1px solid rgba(233,201,137,.55);box-shadow:inset 0 0 0 4px rgba(11,34,64,.35),inset 0 0 0 5px rgba(233,201,137,.25);
+}
+.stc-brand{display:flex;align-items:center;gap:16px;position:relative;z-index:1;}
+.stc-logo{flex-shrink:0;border-radius:16px;overflow:hidden;background:#fff;border:3px solid var(--stc-gold);
+  box-shadow:0 8px 22px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;}
+.stc-mantra{font:700 15px 'Poppins','Noto Sans Devanagari',sans-serif;color:#F1DBA5;letter-spacing:.3px;margin:0;}
+.stc-sys{font:600 15px 'Inter','Noto Sans Devanagari',sans-serif;color:rgba(255,255,255,.82);margin:2px 0 0;}
+.stc-h1{position:relative;z-index:1;margin:30px 0 14px;font:800 40px/1.15 'Poppins','Noto Sans Devanagari',sans-serif;color:#fff;
+  letter-spacing:-.4px;max-width:16ch;}
+.stc-sub{position:relative;z-index:1;font:400 16px/1.7 'Inter','Noto Sans Devanagari',sans-serif;color:rgba(255,255,255,.82);max-width:46ch;margin:0 0 24px;}
+.stc-feats{position:relative;z-index:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.stc-feat{display:flex;gap:11px;align-items:flex-start;padding:12px 14px;border-radius:14px;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(3px);}
+.stc-feat .ic{flex-shrink:0;width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;
+  background:linear-gradient(135deg,#F1DBA5,#C9973F);}
+.stc-feat b{display:block;font:600 14px 'Poppins','Noto Sans Devanagari',sans-serif;color:#fff;}
+.stc-feat span{display:block;font:400 12.5px/1.45 'Inter','Noto Sans Devanagari',sans-serif;color:rgba(255,255,255,.74);margin-top:1px;}
+.stc-seal{position:absolute;right:36px;top:34px;z-index:1;width:92px;height:92px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;text-align:center;
+  font:700 10.5px/1.25 'Poppins',sans-serif;color:#0B2240;letter-spacing:.4px;
+  background:radial-gradient(circle at 35% 30%,#FFF3CF,#E9C989 45%,#B98428 100%);
+  box-shadow:0 8px 20px rgba(0,0,0,.35),inset 0 0 0 3px rgba(255,255,255,.35),inset 0 0 0 6px rgba(11,34,64,.18);
+  transform:rotate(-8deg);}
+@media(max-width:900px){.stc-h1{font-size:30px}.stc-feats{grid-template-columns:1fr}.stc-seal{display:none}.stc-login-hero{padding:28px 22px}}
+
+/* login card (st.container key="stc_login_card") */
+.st-key-stc_login_card{
+  background:#fff;border:1px solid var(--stc-line);border-radius:24px;padding:30px 30px 24px !important;
+  box-shadow:0 22px 50px rgba(15,42,74,.14);position:relative;
+}
+.st-key-stc_login_card::before{content:"";position:absolute;left:30px;right:30px;top:0;height:4px;border-radius:0 0 6px 6px;
+  background:linear-gradient(90deg,var(--stc-gold),#F1DBA5,var(--stc-teal));}
+.stc-card-title{font:700 24px 'Poppins','Noto Sans Devanagari',sans-serif;color:var(--stc-navy);margin:6px 0 2px;border:none !important;}
+.stc-card-sub{font:400 14px/1.6 'Inter','Noto Sans Devanagari',sans-serif;color:var(--stc-muted);margin:0 0 14px;}
+.stc-secure{display:flex;align-items:center;gap:8px;font:500 12.5px 'Inter','Noto Sans Devanagari',sans-serif;color:var(--stc-muted);margin-top:10px;}
+.stc-secure i{font-style:normal;color:var(--stc-ok);}
+
+/* syllabus section (bina login ke) */
+.stc-sec-head{display:flex;align-items:center;gap:12px;margin:26px 0 6px;}
+.stc-sec-head .ic{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:21px;
+  background:linear-gradient(135deg,var(--stc-gold-soft),#F1DBA5);border:1px solid #E7CF98;}
+.stc-sec-head h3{margin:0 !important;border:none !important;font-size:20px !important;}
+.stc-sec-head p{margin:0;color:var(--stc-muted);font-size:13.5px;}
+
+@media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important;}}
+@media print{.stc-login-hero,.stc-session{display:none !important;}}
+</style>
+""", unsafe_allow_html=True)
 
 # ==========================================================
 # 📝 P1 / P3: "Application For Admission" (Short Term Vocational / Skill Based Certificate Course)
@@ -3983,24 +4175,64 @@ if st.session_state.user_role is None:
     mantra_font_px = int(st.session_state.pre_login_config.get("header_mantra_font_size", 24))  # 🟢 FONT SIZE OPTION
     title_font_px = int(st.session_state.pre_login_config.get("header_title_font_size", 32))    # 🟢 FONT SIZE OPTION
     
-    if show_header:
-        img_base64 = get_image_base64(logo_file_path)
-        
-        # 🎨 यहाँ लोगो पर 'box-shadow' बॉर्डर और मंत्र को 'font-weight: bold' किया गया है
-        header_html = f"""
-        <div style="display: flex; align-items: center; gap: 20px; margin-bottom: 20px; font-family: 'Poppins','Inter',sans-serif; background: linear-gradient(135deg, #FFFFFF 0%, #F5F7FA 100%); border: 1px solid #DCE3EC; border-radius: 12px; padding: 16px 20px;">
-            <div style="flex-shrink: 0; width: {logo_w}px; height: {logo_h}px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 10px; box-shadow: 0 4px 12px rgba(15,42,74,0.18); border: 2px solid #C9973F;">
-                {"<img src='" + img_base64 + "' style='width: 100%; height: 100%; object-fit: " + logo_fit + "; display: block;'>" if img_base64 else "<h1 style='margin: 0;'>🏛️</h1>"}
-            </div>
-            <div style="display: flex; flex-direction: column; justify-content: center;">
-                <h3 style="margin: 0 !important; padding: 0 !important; color: #A97A25; font-weight: 700 !important; font-size: {mantra_font_px}px; letter-spacing: 0.5px;">{mantra}</h3>
-                <h1 style="margin: 5px 0 0 0 !important; padding: 0 !important; color: #0F2A4A; font-size: {title_font_px}px; font-weight: 700; border: none !important;">{sys_title}</h1>
-            </div>
-        </div>
-        <hr style="margin-top: 10px; margin-bottom: 25px; border: 0; border-top: 1px solid #DCE3EC;">
-        """
-        st.markdown(header_html, unsafe_allow_html=True)
+    _stc_logo_uri = get_image_base64(logo_file_path)
+    _stc_logo_html = (
+        f"<img src='{_stc_logo_uri}' alt='logo' style='width:100%;height:100%;object-fit:{logo_fit};display:block;'>"
+        if _stc_logo_uri else "<span style='font-size:38px'>🎓</span>"
+    )
+    _stc_lw, _stc_lh = min(int(logo_w), 96), min(int(logo_h), 96)
 
+    # 🎓 LOGIN: left = Short Term Course ka parichay, right = Secure login card
+    _stc_left, _stc_right = st.columns([1.15, 0.85], gap="large")
+    with _stc_left:
+        st.markdown(f"""
+        <div class="stc-login-hero">
+            <div class="stc-brand">
+                <div class="stc-logo" style="width:{_stc_lw}px;height:{_stc_lh}px;">{_stc_logo_html}</div>
+                <div>
+                    {f'<p class="stc-mantra">{mantra}</p>' if show_header else ''}
+                    <p class="stc-sys">{sys_title}</p>
+                </div>
+            </div>
+            <h1 class="stc-h1">Short Term Certificate Courses</h1>
+            <p class="stc-sub">सीखें आज, काम में लगाएँ कल। कम समय के रोज़गारपरक और कौशल-आधारित प्रमाण-पत्र पाठ्यक्रमों के आवेदन, उपस्थिति और परिणाम का पूरा प्रबंधन एक ही जगह।</p>
+            <div class="stc-feats">
+                <div class="stc-feat"><div class="ic">📝</div><div><b>आवेदन एंट्री</b><span>फ़ॉर्म भरें या फ़ोटो से अपने-आप एंट्री</span></div></div>
+                <div class="stc-feat"><div class="ic">📋</div><div><b>उपस्थिति सूची</b><span>A4 में प्रिंट, हस्ताक्षर कॉलम के साथ</span></div></div>
+                <div class="stc-feat"><div class="ic">🧮</div><div><b>अंक और परिणाम</b><span>अंक-पत्र और परिणाम तुरंत तैयार</span></div></div>
+                <div class="stc-feat"><div class="ic">🔒</div><div><b>सुरक्षित डेटा</b><span>केवल अधिकृत यूज़र को प्रवेश</span></div></div>
+            </div>
+            <div class="stc-seal">CERTIFIED<br>SKILL<br>COURSE</div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with _stc_right:
+        _stc_card = st.container(key="stc_login_card")
+
+        with _stc_card:
+            st.markdown("""
+                <h2 class="stc-card-title">स्वागत है 👋</h2>
+                <p class="stc-card-sub">अपना खाता चुनें और पासवर्ड डालकर पैनल में प्रवेश करें।</p>
+            """, unsafe_allow_html=True)
+
+            user_list_options = list(st.session_state.credentials.keys())
+            def get_lbl(uid): return st.session_state.credentials[uid].get("label", uid)
+            user_input = st.selectbox("👤 यूज़र खाता (User ID)", options=user_list_options, format_func=get_lbl, key="stc_login_user")
+            password_input = st.text_input("🔑 पासवर्ड", type="password", placeholder="अपना पासवर्ड यहाँ लिखें", key="stc_login_pass")
+
+            if st.button("🔓 लॉगिन करें", type="primary", use_container_width=True, key="stc_login_btn"):
+                if user_input in st.session_state.credentials and st.session_state.credentials[user_input]["password"] == password_input:
+                    st.session_state.user_role = st.session_state.credentials[user_input]["role"]
+                    st.session_state.logged_username = user_input
+                    st.session_state.show_login_form = False
+                    st.success("✅ क्रेडेंशियल स्वीकृत! पैनल में प्रवेश किया जा रहा है...")
+                    st.rerun()
+                else:
+                    st.error("❌ पासवर्ड गलत है। कृपया दोबारा जाँचकर लिखें।")
+
+            st.markdown('<div class="stc-secure"><i>●</i> कनेक्शन सुरक्षित है — केवल अधिकृत यूज़र ही प्रवेश कर सकते हैं।</div>', unsafe_allow_html=True)
+
+    st.markdown('<div style="height:18px"></div>', unsafe_allow_html=True)
     # 📢 कॉलेज सूचना पटल (Official Notice Board)
     # 🟢 FIX: ab har line ke andar agar koi link (http/https/www) hai to use HTML-escape karne
     # ke baad clickable <a> tag me convert kar dete hain — Notice Board par click/touch karte hi
@@ -4008,7 +4240,7 @@ if st.session_state.user_role is None:
     formatted_notice = "".join([f"<p>{linkify_notice_line(line.strip())}</p>" for line in st.session_state.notice_text.split('\n') if line.strip()])
     st.markdown(f"""
         <div class="notice-board">
-            <div class="notice-title">📢 कॉलेज सूचना पटल (Official Notice Board)</div>
+            <div class="notice-title">📢 सूचना पटल — Notice Board</div>
             {formatted_notice}
         </div>
     """, unsafe_allow_html=True)
@@ -4028,14 +4260,18 @@ if st.session_state.user_role is None:
         if any(k != "__mode__" for k in yrs)
     ])
     if _p_syllabus_subjects:
-        st.markdown("---")
-        st.markdown("### 📚 अपना Syllabus देखें (Check Your Syllabus)")
-        st.caption("नीचे अपना Subject और Year/Semester चुनें — Syllabus File या Link तुरंत यहीं मिल जाएगी।")
+        st.markdown("""
+            <div class="stc-sec-head">
+                <div class="ic">📚</div>
+                <div><h3>अपना Syllabus देखें</h3>
+                <p>अपना कोर्स और वर्ष चुनें — Syllabus की फ़ाइल या लिंक तुरंत यहीं मिलेगी। लॉगिन की ज़रूरत नहीं।</p></div>
+            </div>
+        """, unsafe_allow_html=True)
 
         _p_col_subj, _p_col_year = st.columns(2)
         with _p_col_subj:
             _p_sel_subject = st.selectbox(
-                "📘 अपना Subject चुनें:",
+                "📘 अपना कोर्स / Subject चुनें",
                 options=_p_syllabus_subjects,
                 key="p_public_syllabus_subject_select"
             )
@@ -4049,7 +4285,7 @@ if st.session_state.user_role is None:
             ]
             if _p_subj_years_available:
                 _p_sel_year = st.selectbox(
-                    "🗓️ अपना Year/Semester चुनें:",
+                    "🗓️ Year / Semester चुनें",
                     options=_p_subj_years_available,
                     key="p_public_syllabus_year_select"
                 )
@@ -4084,40 +4320,6 @@ if st.session_state.user_role is None:
             else:
                 st.info("इस Subject/Year के लिए अभी Syllabus उपलब्ध नहीं है।")
 
-    if not st.session_state.show_login_form:
-        if st.button("🔐 Click Here to Open Secure Login System", type="primary", use_container_width=True):
-            st.session_state.show_login_form = True
-            st.rerun()
-            
-    if st.session_state.show_login_form:
-        st.markdown("---")
-        st.subheader("🔒 Enter Secure Gateway Credentials")
-        col_l1, col_l2 = st.columns(2)
-        
-        with col_l1:
-            user_list_options = list(st.session_state.credentials.keys())
-            def get_lbl(uid): return st.session_state.credentials[uid].get("label", uid)
-            user_input = st.selectbox("👤 Select Your User ID / Panel Account:", options=user_list_options, format_func=get_lbl)
-            
-        with col_l2:
-            password_input = st.text_input("🔑 Enter Secure Password:", type="password")
-            
-        c_btn1, c_btn2 = st.columns(2)
-        with c_btn1:
-            if st.button("🔓 Verify & Access System", type="primary", use_container_width=True):
-                if user_input in st.session_state.credentials and st.session_state.credentials[user_input]["password"] == password_input:
-                    st.session_state.user_role = st.session_state.credentials[user_input]["role"]
-                    st.session_state.logged_username = user_input
-                    st.session_state.show_login_form = False
-                    st.success("✅ क्रेडेंशियल स्वीकृत! पैनल में प्रवेश किया जा रहा है...")
-                    st.rerun()
-                else:
-                    st.error("❌ गलत पासवर्ड दर्ज किया गया है!")
-                    
-        with c_btn2:
-            if st.button("❌ Close Login Windows", type="secondary", use_container_width=True):
-                st.session_state.show_login_form = False
-                st.rerun()
 
 # ==========================================================
 # 🧭 स्टेप 6: पोस्ट-लॉगिन वर्कस्पेस और पैनल राउटिंग इंजन
@@ -4126,52 +4328,45 @@ else:
     role = st.session_state.user_role
     username = st.session_state.logged_username
     
-    # 🏛️ हर पैनल के ऊपर भी इमेज जैसा हॉरिजॉन्टल हेडर दिखाएं
+    # 🏛️ Post-login: chhota brand header + session bar (logout ke saath)
     show_header = st.session_state.pre_login_config.get("show_header_text", True)
     mantra = st.session_state.pre_login_config.get("header_mantra", "ॐ श्री गुरवे नमः")
     sys_title = st.session_state.pre_login_config.get("system_title", "Permanent Shared Live Database System")
     logo_file_path = st.session_state.pre_login_config.get("logo_path", "logo pratap.png")
-    logo_w = st.session_state.pre_login_config.get("logo_width", 110)
-    logo_h = st.session_state.pre_login_config.get("logo_height", 110)
     logo_fit = st.session_state.pre_login_config.get("logo_fit_mode", "contain")
-    # 🟢 FONT SIZE OPTION: panel ke andar header thoda chhota rehta hai, isliye yahan
-    # Part-2 me set kiye gaye size ka ~75% le rahe hain (login page jaisa bada nahi, lekin
-    # ratio bana rehta hai — jitna bada Mantra/Title font Part-2 me set karoge, utna hi
-    # yahan bhi proportionally bada/chhota dikhega).
-    mantra_font_px = max(10, int(round(int(st.session_state.pre_login_config.get("header_mantra_font_size", 24)) * 0.75)))
-    title_font_px = max(10, int(round(int(st.session_state.pre_login_config.get("header_title_font_size", 32)) * 0.75)))
-    
+
     if show_header:
-        img_base64 = get_image_base64(logo_file_path)
-        
-        # 🎨 पैनल के अंदर प्रीमियम शैडो बॉर्डर और बोल्ड लुक
-        panel_header_html = f"""
-        <div class="print-hide" style="display: flex; align-items: center; gap: 15px; margin-bottom: 15px; font-family: 'Poppins','Inter',sans-serif; background: linear-gradient(135deg, #FFFFFF 0%, #F5F7FA 100%); border: 1px solid #DCE3EC; border-radius: 10px; padding: 12px 16px;">
-            <div style="flex-shrink: 0; width: {logo_w}px; height: {logo_h}px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 8px; box-shadow: 0 3px 8px rgba(15,42,74,0.15); border: 2px solid #C9973F;">
-                {"<img src='" + img_base64 + "' style='width: 100%; height: 100%; object-fit: " + logo_fit + "; display: block;'>" if img_base64 else "<h2 style='margin: 0;'>🏛️</h2>"}
+        _stc_img = get_image_base64(logo_file_path)
+        st.markdown(f"""
+        <div class="print-hide" style="display:flex;align-items:center;gap:14px;margin:0 0 12px;">
+            <div style="width:56px;height:56px;flex-shrink:0;border-radius:14px;overflow:hidden;background:#fff;border:2.5px solid #C9973F;
+                        box-shadow:0 6px 16px rgba(15,42,74,.22);display:flex;align-items:center;justify-content:center;">
+                {"<img src='" + _stc_img + "' style='width:100%;height:100%;object-fit:" + logo_fit + ";display:block;'>" if _stc_img else "<span style='font-size:26px'>🎓</span>"}
             </div>
-            <div style="display: flex; flex-direction: column; justify-content: center;">
-                <h4 style="margin: 0 !important; padding: 0 !important; color: #A97A25; font-weight: 700 !important; font-size: {mantra_font_px}px;">{mantra}</h4>
-                <h2 style="margin: 3px 0 0 0 !important; padding: 0 !important; color: #0F2A4A; font-size: {title_font_px}px; font-weight: 700; border: none !important;">{sys_title}</h2>
+            <div style="min-width:0;">
+                <div style="font:700 13px 'Poppins','Noto Sans Devanagari',sans-serif;color:#A97A25;">{mantra}</div>
+                <div style="font:700 20px 'Poppins','Noto Sans Devanagari',sans-serif;color:#0F2A4A;line-height:1.2;">{sys_title}</div>
             </div>
         </div>
-        <div class="print-hide"><hr style="margin-top: 5px; margin-bottom: 15px; border: 0; border-top: 1px solid #DCE3EC;"></div>
-        """
-        st.markdown(panel_header_html, unsafe_allow_html=True)
+        """, unsafe_allow_html=True)
 
-    # 🚪 सक्रिय सत्र और लॉगआउट ब्लॉक
+    # 🚪 सक्रिय सत्र और लॉगआउट
     st.markdown('<div class="print-hide">', unsafe_allow_html=True)
-    col_top1, col_top2 = st.columns(2)
+    col_top1, col_top2 = st.columns([3, 1])
     with col_top1:
-        st.success(f"🔑 सक्रिय सत्र: {username.upper()} | भूमिका अधिकार: {role.upper()}")
+        st.markdown(
+            f"""<div class="stc-session"><span class="dot"></span>
+                <span>सक्रिय सत्र: <b>{username.upper()}</b></span>
+                <span class="stc-chip">भूमिका · {role.replace('_',' ').upper()}</span></div>""",
+            unsafe_allow_html=True,
+        )
     with col_top2:
-        if st.button("🔒 Secure Logout / Exit System", type="primary", use_container_width=True):
+        if st.button("🔒 लॉगआउट", type="primary", use_container_width=True, key="stc_logout_btn"):
             st.session_state.user_role = None
             st.session_state.logged_username = None
             st.session_state.cce_foil_generated = False
             st.rerun()
     st.markdown('</div>', unsafe_allow_html=True)
-    st.markdown("---")
 
     allowed_panels = list(DEFAULT_PANELS.keys()) if role == "full_admin" else []
 
