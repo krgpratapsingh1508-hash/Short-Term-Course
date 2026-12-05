@@ -4210,6 +4210,11 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
 """ % (PAGE_H, fs, LINE_H, fs + 1, fs + 1, fs + 1, FOOT_H + 6, FOOT_H)
     return css, "".join(out)
 
+def _stc_clean_html(s):
+    """Markdown ko HTML ko 'code block' samajhne se rokta hai: khali lines aur aage ki indentation hata deta hai."""
+    return "\n".join(l.strip() for l in str(s).splitlines() if l.strip())
+
+
 # ==========================================================
 # 🛑स्टेप 5: सुरक्षित लॉगिन ऑथेंटिकेशन गेटवे (Bold Mantra & Shadow Border Added)
 # ==========================================================
@@ -4234,7 +4239,7 @@ if st.session_state.user_role is None:
     # 🎓 LOGIN: left = Short Term Course ka parichay, right = Secure login card
     _stc_left, _stc_right = st.columns([1.15, 0.85], gap="large")
     with _stc_left:
-        st.markdown(f"""
+        st.markdown(_stc_clean_html(f"""
         <div class="stc-login-hero">
             <div class="stc-brand">
                 <div class="stc-logo" style="width:{_stc_lw}px;height:{_stc_lh}px;">{_stc_logo_html}</div>
@@ -4271,7 +4276,7 @@ if st.session_state.user_role is None:
                 </div>
             </div>
         </div>
-        """, unsafe_allow_html=True)
+        """), unsafe_allow_html=True)
 
     with _stc_right:
         _stc_card = st.container(key="stc_login_card")
