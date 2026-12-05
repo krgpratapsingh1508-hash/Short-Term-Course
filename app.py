@@ -2404,6 +2404,55 @@ div[data-testid="stAlert"]{border-radius:12px !important;border:1px solid var(--
 .stc-sec-head h3{margin:0 !important;border:none !important;font-size:20px !important;}
 .stc-sec-head p{margin:0;color:var(--stc-muted);font-size:13.5px;}
 
+
+/* ---------- 🎫 Course ticket (login) ---------- */
+.stc-ticket{position:relative;z-index:1;display:flex;margin:0 0 22px;border-radius:18px;overflow:hidden;
+  background:var(--stc-paper);color:var(--stc-ink);box-shadow:0 14px 30px rgba(0,0,0,.35);
+  -webkit-mask:radial-gradient(circle 11px at calc(100% - 128px) 0,transparent 98%,#000) top/100% 51% no-repeat,
+               radial-gradient(circle 11px at calc(100% - 128px) 100%,transparent 98%,#000) bottom/100% 51% no-repeat;
+          mask:radial-gradient(circle 11px at calc(100% - 128px) 0,transparent 98%,#000) top/100% 51% no-repeat,
+               radial-gradient(circle 11px at calc(100% - 128px) 100%,transparent 98%,#000) bottom/100% 51% no-repeat;}
+.stc-ticket-main{flex:1;min-width:0;padding:18px 22px;border-left:8px solid var(--stc-teal);}
+.stc-ticket-tag{font:600 12.5px 'Noto Sans Devanagari','Inter',sans-serif;color:var(--stc-teal);margin-bottom:4px;}
+.stc-ticket-name{font:700 21px/1.3 'Poppins','Noto Sans Devanagari',sans-serif;color:var(--stc-navy);}
+.stc-ticket-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px;}
+.stc-ticket-chips span{font:600 12px 'Noto Sans Devanagari','Inter',sans-serif;padding:4px 11px;border-radius:999px;
+  background:#fff;border:1px solid #E7DCC2;color:#6B4E12;}
+.stc-ticket-stub{width:128px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  border-left:2px dashed #D9C79A;background:linear-gradient(160deg,#FFF3CF,#E9C989);padding:10px;}
+.stc-ticket-num{font:800 52px/1 'Poppins',sans-serif;color:var(--stc-navy);}
+.stc-ticket-unit{font:600 12.5px 'Noto Sans Devanagari','Inter',sans-serif;color:#5A430F;margin-top:4px;text-align:center;}
+
+/* ---------- 🧭 Course journey (login) ---------- */
+.stc-journey{position:relative;z-index:1;}
+.stc-j-title{font:600 13.5px 'Noto Sans Devanagari','Inter',sans-serif;color:#F1DBA5;margin-bottom:10px;}
+.stc-j-row{display:flex;align-items:flex-start;justify-content:space-between;position:relative;}
+.stc-j-row::before{content:"";position:absolute;left:8%;right:8%;top:21px;height:2px;
+  background:repeating-linear-gradient(90deg,rgba(233,201,137,.7) 0 8px,transparent 8px 14px);}
+.stc-j{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;}
+.stc-j i{font-style:normal;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:19px;
+  background:linear-gradient(135deg,#F1DBA5,#C9973F);box-shadow:0 0 0 5px rgba(11,34,64,.9);}
+.stc-j b{font:600 13px 'Noto Sans Devanagari','Inter',sans-serif;color:#fff;}
+@media(max-width:900px){.stc-ticket{flex-direction:column;-webkit-mask:none;mask:none}.stc-ticket-stub{width:auto;flex-direction:row;gap:10px;border-left:0;border-top:2px dashed #D9C79A}
+  .stc-ticket-name{font-size:18px}.stc-j b{font-size:11.5px}.stc-j i{width:36px;height:36px}.stc-j-row::before{top:18px}}
+
+/* ---------- 🪧 Panel banner: course chips + stage stepper ---------- */
+.pg-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+.pg-chip{font:600 12px 'Noto Sans Devanagari','Inter',sans-serif;padding:4px 12px;border-radius:999px;color:#fff;
+  background:rgba(255,255,255,.13);border:1px solid rgba(233,201,137,.45);}
+.pg-chip.alt{background:linear-gradient(135deg,#F1DBA5,#C9973F);color:#0B2240;border:none;}
+.pg-steps{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap;}
+.pg-st{display:flex;align-items:center;gap:7px;padding:5px 12px 5px 6px;border-radius:999px;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);}
+.pg-st span{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font:700 11px 'Poppins',sans-serif;background:rgba(255,255,255,.16);color:#fff;}
+.pg-st em{font:500 12.5px 'Noto Sans Devanagari','Inter',sans-serif;font-style:normal;color:rgba(255,255,255,.72);}
+.pg-st.done span{background:var(--stc-teal);}
+.pg-st.done em{color:rgba(255,255,255,.9);}
+.pg-st.now{background:linear-gradient(135deg,#F1DBA5,#C9973F);border-color:#F3DDAA;box-shadow:0 4px 14px rgba(0,0,0,.3);}
+.pg-st.now span{background:#0B2240;color:#F1DBA5;}
+.pg-st.now em{color:#0B2240;font-weight:700;}
+
 @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important;}}
 @media print{.stc-login-hero,.stc-session{display:none !important;}}
 </style>
@@ -4194,15 +4243,33 @@ if st.session_state.user_role is None:
                     <p class="stc-sys">{sys_title}</p>
                 </div>
             </div>
-            <h1 class="stc-h1">Short Term Certificate Courses</h1>
-            <p class="stc-sub">सीखें आज, काम में लगाएँ कल। कम समय के रोज़गारपरक और कौशल-आधारित प्रमाण-पत्र पाठ्यक्रमों के आवेदन, उपस्थिति और परिणाम का पूरा प्रबंधन एक ही जगह।</p>
-            <div class="stc-feats">
-                <div class="stc-feat"><div class="ic">📝</div><div><b>आवेदन एंट्री</b><span>फ़ॉर्म भरें या फ़ोटो से अपने-आप एंट्री</span></div></div>
-                <div class="stc-feat"><div class="ic">📋</div><div><b>उपस्थिति सूची</b><span>A4 में प्रिंट, हस्ताक्षर कॉलम के साथ</span></div></div>
-                <div class="stc-feat"><div class="ic">🧮</div><div><b>अंक और परिणाम</b><span>अंक-पत्र और परिणाम तुरंत तैयार</span></div></div>
-                <div class="stc-feat"><div class="ic">🔒</div><div><b>सुरक्षित डेटा</b><span>केवल अधिकृत यूज़र को प्रवेश</span></div></div>
+            <h1 class="stc-h1">Short Term Certificate Course</h1>
+            <p class="stc-sub">कम समय, पक्का हुनर। रोज़गारपरक और कौशल-आधारित प्रमाण-पत्र पाठ्यक्रम — आवेदन से परिणाम तक सब कुछ एक ही जगह।</p>
+
+            <div class="stc-ticket">
+                <div class="stc-ticket-main">
+                    <div class="stc-ticket-tag">🎓 चालू पाठ्यक्रम</div>
+                    <div class="stc-ticket-name">{P1_DEFAULT_COURSE}</div>
+                    <div class="stc-ticket-chips">
+                        <span>🛠️ कौशल-आधारित</span><span>🏅 प्रमाण-पत्र</span><span>💼 रोज़गारपरक</span>
+                    </div>
+                </div>
+                <div class="stc-ticket-stub">
+                    <div class="stc-ticket-num">{''.join(ch for ch in str(P1_DEFAULT_DURATION).split()[0] if ch.isdigit()) or P1_DEFAULT_DURATION}</div>
+                    <div class="stc-ticket-unit">घंटे की अवधि</div>
+                </div>
             </div>
-            <div class="stc-seal">CERTIFIED<br>SKILL<br>COURSE</div>
+
+            <div class="stc-journey">
+                <div class="stc-j-title">पाठ्यक्रम की यात्रा</div>
+                <div class="stc-j-row">
+                    <div class="stc-j"><i>📝</i><b>आवेदन</b></div>
+                    <div class="stc-j"><i>📋</i><b>उपस्थिति</b></div>
+                    <div class="stc-j"><i>🧾</i><b>परीक्षा</b></div>
+                    <div class="stc-j"><i>🧮</i><b>अंक</b></div>
+                    <div class="stc-j"><i>🏆</i><b>परिणाम</b></div>
+                </div>
+            </div>
         </div>
         """, unsafe_allow_html=True)
 
@@ -4480,6 +4547,15 @@ else:
         selected_tab_ui = st.sidebar.radio("🧭 Navigate Active Modules:", options=_nav_options, key="main_nav_choice", format_func=_nav_fmt, label_visibility="collapsed")
         current_panel_id = selected_tab_ui.split(" : ")[0]
 
+        _stc_stages = ["आवेदन", "सूची", "उपस्थिति", "प्रश्न-पत्र", "अंक", "परिणाम"]
+        _stc_stage_of = {"P1": 0, "P2": 0, "P3": 1, "P4": 2, "P5": 3, "P6": 4, "P7": 5}
+        _stc_cur = _stc_stage_of.get(current_panel_id, -1)
+        _stc_steps = "".join(
+            f'<div class="pg-st {"done" if _i < _stc_cur else ("now" if _i == _stc_cur else "")}"><span>{"✓" if _i < _stc_cur else _i + 1}</span><em>{_n}</em></div>'
+            for _i, _n in enumerate(_stc_stages)
+        )
+        _stc_stage_note = (f'<span class="pg-chip alt">पड़ाव {_stc_cur + 1} / {len(_stc_stages)}</span>' if _stc_cur >= 0
+                           else '<span class="pg-chip alt">एडमिन नियंत्रण</span>')
         st.markdown(
             f"""<div class="pg-hero print-hide">
                 <div class="pg-hero-icon">{panel_icon(current_panel_id)}</div>
@@ -4487,6 +4563,12 @@ else:
                     <span class="pg-hero-badge">MODULE {current_panel_id}</span>
                     <div class="pg-hero-title">{get_panel_title(current_panel_id)}</div>
                     <div class="pg-hero-desc">{panel_desc(current_panel_id)}</div>
+                    <div class="pg-chips">
+                        <span class="pg-chip">📘 {P1_DEFAULT_COURSE}</span>
+                        <span class="pg-chip">⏱️ {P1_DEFAULT_DURATION}</span>
+                        {_stc_stage_note}
+                    </div>
+                    <div class="pg-steps">{_stc_steps}</div>
                 </div>
             </div>""",
             unsafe_allow_html=True,
