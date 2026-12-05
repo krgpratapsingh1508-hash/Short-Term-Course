@@ -2363,10 +2363,11 @@ div[data-testid="stAlert"]{border-radius:12px !important;border:1px solid var(--
   border:1px solid rgba(233,201,137,.55);box-shadow:inset 0 0 0 4px rgba(11,34,64,.35),inset 0 0 0 5px rgba(233,201,137,.25);
 }
 .stc-brand{display:flex;align-items:center;gap:16px;position:relative;z-index:1;}
-.stc-logo{flex-shrink:0;border-radius:16px;overflow:hidden;background:#fff;border:3px solid var(--stc-gold);
+.stc-logo{flex-shrink:0;border-radius:16px;overflow:hidden;background:#0B2240;border:3px solid var(--stc-gold);
   box-shadow:0 8px 22px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;}
 .stc-mantra{font:700 15px 'Poppins','Noto Sans Devanagari',sans-serif;color:#F1DBA5;letter-spacing:.3px;margin:0;}
 .stc-sys{font:600 15px 'Inter','Noto Sans Devanagari',sans-serif;color:rgba(255,255,255,.82);margin:2px 0 0;}
+.stc-login-hero .stc-h1,.stc-login-hero h1{color:#fff !important;-webkit-text-fill-color:#fff !important;}
 .stc-h1{position:relative;z-index:1;margin:30px 0 14px;font:800 40px/1.15 'Poppins','Noto Sans Devanagari',sans-serif;color:#fff;
   letter-spacing:-.4px;max-width:16ch;}
 .stc-sub{position:relative;z-index:1;font:400 16px/1.7 'Inter','Noto Sans Devanagari',sans-serif;color:rgba(255,255,255,.82);max-width:46ch;margin:0 0 24px;}
@@ -2452,6 +2453,14 @@ div[data-testid="stAlert"]{border-radius:12px !important;border:1px solid var(--
 .pg-st.now{background:linear-gradient(135deg,#F1DBA5,#C9973F);border-color:#F3DDAA;box-shadow:0 4px 14px rgba(0,0,0,.3);}
 .pg-st.now span{background:#0B2240;color:#F1DBA5;}
 .pg-st.now em{color:#0B2240;font-weight:700;}
+
+/* hero ke andar ka text hamesha saaf dikhe (Streamlit ke global rang se na dabe) */
+.stc-login-hero p,.stc-login-hero span,.stc-login-hero b,.stc-login-hero div{-webkit-font-smoothing:antialiased;}
+.stc-login-hero .stc-mantra{color:#F1DBA5 !important;}
+.stc-login-hero .stc-sys{color:rgba(255,255,255,.86) !important;}
+.stc-login-hero .stc-sub{color:rgba(255,255,255,.88) !important;}
+.stc-login-hero .stc-feat b{color:#fff !important;}
+.stc-login-hero .stc-feat span{color:rgba(255,255,255,.76) !important;}
 
 @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important;}}
 @media print{.stc-login-hero,.stc-session{display:none !important;}}
@@ -4231,7 +4240,7 @@ if st.session_state.user_role is None:
     
     _stc_logo_uri = get_image_base64(logo_file_path)
     _stc_logo_html = (
-        f"<img src='{_stc_logo_uri}' alt='logo' style='width:100%;height:100%;object-fit:{logo_fit};display:block;'>"
+        f"<img src='{_stc_logo_uri}' alt='logo' style='height:100%;width:auto;max-width:150px;display:block;'>"
         if _stc_logo_uri else "<span style='font-size:38px'>🎓</span>"
     )
     _stc_lw, _stc_lh = min(int(logo_w), 96), min(int(logo_h), 96)
@@ -4242,7 +4251,7 @@ if st.session_state.user_role is None:
         st.markdown(_stc_clean_html(f"""
         <div class="stc-login-hero">
             <div class="stc-brand">
-                <div class="stc-logo" style="width:{_stc_lw}px;height:{_stc_lh}px;">{_stc_logo_html}</div>
+                <div class="stc-logo" style="height:{_stc_lh}px;min-width:{_stc_lh}px;">{_stc_logo_html}</div>
                 <div>
                     {f'<p class="stc-mantra">{mantra}</p>' if show_header else ''}
                     <p class="stc-sys">{sys_title}</p>
@@ -4411,9 +4420,9 @@ else:
         _stc_img = get_image_base64(logo_file_path)
         st.markdown(f"""
         <div class="print-hide" style="display:flex;align-items:center;gap:14px;margin:0 0 12px;">
-            <div style="width:56px;height:56px;flex-shrink:0;border-radius:14px;overflow:hidden;background:#fff;border:2.5px solid #C9973F;
+            <div style="height:56px;min-width:56px;flex-shrink:0;border-radius:14px;overflow:hidden;background:#0B2240;border:2.5px solid #C9973F;
                         box-shadow:0 6px 16px rgba(15,42,74,.22);display:flex;align-items:center;justify-content:center;">
-                {"<img src='" + _stc_img + "' style='width:100%;height:100%;object-fit:" + logo_fit + ";display:block;'>" if _stc_img else "<span style='font-size:26px'>🎓</span>"}
+                {"<img src='" + _stc_img + "' style='height:100%;width:auto;max-width:110px;display:block;'>" if _stc_img else "<span style='font-size:26px'>🎓</span>"}
             </div>
             <div style="min-width:0;">
                 <div style="font:700 13px 'Poppins','Noto Sans Devanagari',sans-serif;color:#A97A25;">{mantra}</div>
