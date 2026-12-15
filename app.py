@@ -605,9 +605,9 @@ def panel_icon(pid): return PANEL_META.get(pid, ("📂", ""))[0]
 def panel_desc(pid): return PANEL_META.get(pid, ("📂", ""))[1]
 
 DEFAULT_COLUMNS = [
-    "Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number",
+    "Admission Year", "Admission Session", "Eligibility Name", "Photo", "Admission Application Number",
     "Admission Date", "Unique ID", "Roll No.", "Application Enrollment No.",
-    "Enrollment No.", "Student Name", "Photo", "Father Name", "Mother Name", "Date of Birth",
+    "Enrollment No.", "Student Name", "Father Name", "Mother Name", "Date of Birth",
     "Category", "Subject Code", "Subject", "Duration", "Mobile Number", "Email ID", "Address", "Status",
     "Current Year", "Application Number", "Student Abc Id", "Gender", "Admission Category", "Degree",
     "Branch", "Minor Subjects", "Vocational Subjects", "MDC Subjects", "PW/Ap/CE Subjects",
@@ -2473,10 +2473,10 @@ div[data-testid="stAlert"]{border-radius:12px !important;border:1px solid var(--
 # ==========================================================
 P1_FORM_FILE = "p1_admission_form_entries.csv"
 P1_FORM_COLUMNS = [
-    "Form No.", "Session", "Category", "Class Studying",
+    "Photo", "Form No.", "Session", "Category", "Class Studying",
     "Last Exam Year", "Last Exam Class", "Last Exam Marks Obtained", "Last Exam Marks Total", "Last Exam Percentage",
     "Applied Certificate Course", "Duration", "Date of Birth",
-    "Applicant Name (Hindi)", "Applicant Name (English)", "Photo",
+    "Applicant Name (Hindi)", "Applicant Name (English)",
     "Father Name", "Father Occupation", "Father Occupation Type",
     "Mother Name", "Mother Occupation", "Mother Occupation Type",
     "Permanent Address", "Mobile No.", "Email ID", "Form Date", "Place", "Entry Timestamp",
