@@ -607,7 +607,7 @@ def panel_desc(pid): return PANEL_META.get(pid, ("📂", ""))[1]
 DEFAULT_COLUMNS = [
     "Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number",
     "Admission Date", "Unique ID", "Roll No.", "Application Enrollment No.",
-    "Enrollment No.", "Student Name", "Father Name", "Mother Name", "Date of Birth",
+    "Enrollment No.", "Student Name", "Photo", "Father Name", "Mother Name", "Date of Birth",
     "Category", "Subject Code", "Subject", "Duration", "Mobile Number", "Email ID", "Address", "Status",
     "Current Year", "Application Number", "Student Abc Id", "Gender", "Admission Category", "Degree",
     "Branch", "Minor Subjects", "Vocational Subjects", "MDC Subjects", "PW/Ap/CE Subjects",
@@ -1956,7 +1956,7 @@ def p3s_colsearch(df, prefix, title="🔎 कॉलम-वार सर्च"):
 _P15_P3_FROM_MASTER = {
     "Form No.": "Admission Application Number", "Session": "Admission Session", "Category": "Category",
     "Applied Certificate Course": "Subject", "Duration": "Duration", "Date of Birth": "Date of Birth",
-    "Applicant Name (English)": "Student Name", "Father Name": "Father Name", "Mother Name": "Mother Name",
+    "Applicant Name (English)": "Student Name", "Photo": "Photo", "Father Name": "Father Name", "Mother Name": "Mother Name",
     "Permanent Address": "Address", "Mobile No.": "Mobile Number", "Email ID": "Email ID", "Form Date": "Admission Date",
 }
 
@@ -2476,7 +2476,7 @@ P1_FORM_COLUMNS = [
     "Form No.", "Session", "Category", "Class Studying",
     "Last Exam Year", "Last Exam Class", "Last Exam Marks Obtained", "Last Exam Marks Total", "Last Exam Percentage",
     "Applied Certificate Course", "Duration", "Date of Birth",
-    "Applicant Name (Hindi)", "Applicant Name (English)",
+    "Applicant Name (Hindi)", "Applicant Name (English)", "Photo",
     "Father Name", "Father Occupation", "Father Occupation Type",
     "Mother Name", "Mother Occupation", "Mother Occupation Type",
     "Permanent Address", "Mobile No.", "Email ID", "Form Date", "Place", "Entry Timestamp",
@@ -2546,6 +2546,7 @@ def _p1_to_master_record(r):
         "Admission Year": _ym.group(1) if _ym else "",
         "Admission Date": g("Form Date"),
         "Student Name": g("Applicant Name (English)") or g("Applicant Name (Hindi)"),
+        "Photo": g("Photo"),
         "Father Name": g("Father Name"),
         "Mother Name": g("Mother Name"),
         "Date of Birth": g("Date of Birth"),
@@ -3799,7 +3800,7 @@ def p5_build_answer_html(qs, students, seed, shuffle_opts, exam, subject, label_
 """ + "".join(pages))
 
 
-P2_OCR_FIELDS = [c for c in P1_FORM_COLUMNS if c != "Entry Timestamp"]
+P2_OCR_FIELDS = [c for c in P1_FORM_COLUMNS if c not in ("Entry Timestamp", "Photo")]
 
 def p2_image_to_data_url(file_bytes, mime):
     """Upload ki gayi photo ko (zarurat par chhota karke) data-URL me badalta hai."""
@@ -4031,7 +4032,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
     TOTAL_W = 1062 - SNO_W
     CH = 6.9                                       # ek akshar ka andaza (px) — Hindi/English dono ke liye surakshit
     # PDF/Print me ye columns nahi aate (Excel me rehte hain)
-    cols = [c for c in cols if c not in ("Entry Timestamp", "Place", "Form Date")]
+    cols = [c for c in cols if c not in ("Entry Timestamp", "Place", "Form Date", "Photo")]
     # Course / Session / Duration header me likhe jate hain; sirf tab table me rakhte hain jab list me ek se zyada alag-alag value ho
     def _uniq(col):
         if col not in df_view.columns:
@@ -4759,6 +4760,7 @@ else:
                         "Applied Certificate Course": p1_default_course_duration(p1_course, p1_duration)[0], "Duration": p1_default_course_duration(p1_course, p1_duration)[1],
                         "Date of Birth": p1_dob.strftime("%d/%m/%Y") if p1_dob else "",
                         "Applicant Name (Hindi)": p1_name_hi.strip(), "Applicant Name (English)": p1_name_en.strip().upper(),
+                        "Photo": "",
                         "Father Name": p1_father.strip(), "Father Occupation": p1_father_occ.strip(), "Father Occupation Type": p1_father_type,
                         "Mother Name": p1_mother.strip(), "Mother Occupation": p1_mother_occ.strip(), "Mother Occupation Type": p1_mother_type,
                         "Permanent Address": p1_address.strip(), "Mobile No.": p1_mobile.strip(), "Email ID": p1_email.strip(),
@@ -4851,6 +4853,8 @@ else:
                         _hit = _cur.index[_cur["Form No."].astype(str).str.strip() == _fn]
                         if len(_hit):
                             if _p2_over:
+                                if not _rec.get("Photo"):
+                                    _rec["Photo"] = str(_cur.at[_hit[0], "Photo"])
                                 _cur.loc[_hit[0], P1_FORM_COLUMNS] = pd.Series(_rec)[P1_FORM_COLUMNS]
                                 _updated += 1
                             else:
@@ -5070,7 +5074,7 @@ else:
 .st-key-p3_excel_download button:hover{filter:brightness(1.08);transform:translateY(-1px);border:0;}
 .st-key-p3_excel_download button p,.st-key-p3_excel_download button span{color:#fff !important;font-weight:700;font-size:15px;}
 </style>""", unsafe_allow_html=True)
-                _p3_print_options = [c for c in P1_FORM_COLUMNS if c not in ("Entry Timestamp", "Place", "Form Date")]
+                _p3_print_options = [c for c in P1_FORM_COLUMNS if c not in ("Entry Timestamp", "Place", "Form Date", "Photo")]
                 _p3_default_print = [c for c in ["Form No.", "Applicant Name (English)", "Applicant Name (Hindi)",
                                                  "Father Name", "Father Occupation", "Father Occupation Type",
                                                  "Mother Name", "Mother Occupation", "Mother Occupation Type",
