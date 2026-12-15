@@ -3752,6 +3752,53 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
     return html, key_df
 
 
+def p5_build_answer_html(qs, students, seed, shuffle_opts, exam, subject, label_style="abcd"):
+    """Answer-key PDF/print page: har Set alag page par, sirf 'No. (a) option-text' (question nahi).
+    Sets wahi aate hain jo selected students ko mile hain (A, B, C ...), order paper jaisa hi (seed + Set se fixed)."""
+    import html as _h
+    E = lambda x: _h.escape(str(x or ""))
+    n_sets = min(len(students), len(P5_SETS))
+    pages = []
+    for sl in P5_SETS[:max(n_sets, 1)]:
+        items, key, code = p5_student_paper(qs, sl, seed, shuffle_opts)
+        rows = []
+        for (n, qt, opts), a in zip(items, key):
+            if a in P5_OPT_LETTERS and P5_OPT_LETTERS.index(a) < len(opts):
+                _k = P5_OPT_LETTERS.index(a)
+                lab = a.lower() if label_style == "abcd" else str(_k + 1)
+                _ls = [x.strip() for x in str(opts[_k]).split("\n") if x.strip()]
+                txt = _ls[0] + (" (" + " ".join(_ls[1:]) + ")" if len(_ls) > 1 else "") if _ls else ""
+                ans = f'<b>({E(lab)})</b> {E(txt)}'
+            else:
+                ans = '<span class="na">—</span>'
+            rows.append(f'<div class="r"><span class="n">{n}.</span><span class="a">{ans}</span></div>')
+        pages.append(f'<section class="pg"><div class="cn">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR<br>'
+                     f'<span class="cs">ANSWER KEY / उत्तर-कुंजी</span></div>'
+                     f'<div class="meta"><span>{E(exam)}</span><span>{E(subject)}</span><span class="st">SET {E(code)}</span></div>'
+                     f'<div class="rows">{"".join(rows)}</div></section>')
+    return ("""<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+ @page{size:A4 portrait;margin:10mm;}
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box;}
+ body{margin:0;font-family:"Noto Sans Devanagari","Segoe UI",Arial,sans-serif;background:#dde3ec;color:#000;}
+ .bar{position:sticky;top:0;z-index:5;background:linear-gradient(135deg,#0F2A4A,#1D4A7A);padding:8px 12px;display:flex;gap:14px;align-items:center;border-bottom:3px solid #C9973F;}
+ .bar button{height:40px;padding:0 24px;border:0;border-radius:10px;color:#0F2A4A;font-size:15px;font-weight:700;cursor:pointer;background:linear-gradient(135deg,#F3D9A0,#C9973F);font-family:inherit;}
+ .bar span{font-size:12.5px;color:#D5E0EE;}
+ .pg{width:190mm;min-height:270mm;margin:10px auto;background:#fff;padding:6mm 8mm;box-shadow:0 3px 14px rgba(15,42,74,.35);page-break-after:always;break-after:page;}
+ .pg:last-child{page-break-after:auto;break-after:auto;}
+ .cn{text-align:center;font-weight:700;font-size:12.5pt;line-height:1.3;margin:0 0 2.5mm;padding:0 0 1.6mm;border-bottom:1.1mm double #000;}
+ .cn .cs{display:inline-block;margin-top:1.4mm;padding:.5mm 5mm;border:.35mm solid #000;border-radius:5mm;font-size:9.5pt;letter-spacing:1.2px;background:#f1f1f1;}
+ .meta{display:flex;justify-content:space-between;align-items:center;border:.4mm solid #000;border-radius:1.4mm;background:#f1f1f1;padding:1.2mm 3.5mm;font-size:10.5pt;font-weight:700;margin:0 0 3mm;}
+ .meta .st{border:.4mm solid #000;border-radius:1mm;padding:0 3mm;background:#fff;}
+ .r{display:flex;gap:2.5mm;font-size:11pt;line-height:1.3;padding:.9mm 1mm;border-bottom:.2mm dotted #999;break-inside:avoid;}
+ .r .n{flex:0 0 10mm;font-weight:700;text-align:right;}
+ .r .a{flex:1;} .r .na{color:#999;}
+ @media print{body{background:#fff;} .bar{display:none;} .pg{margin:0;box-shadow:none;width:auto;min-height:0;padding:0;}}
+</style>
+<div class="bar"><button onclick="window.print()">🖨️ Print / Save as PDF (Answer Key)</button><span>हर Set अलग page पर। Print dialog में Destination = Save as PDF चुनें।</span></div>
+""" + "".join(pages))
+
+
 P2_OCR_FIELDS = [c for c in P1_FORM_COLUMNS if c != "Entry Timestamp"]
 
 def p2_image_to_data_url(file_bytes, mime):
@@ -5563,6 +5610,12 @@ async function mkpdf(){
                                                  **{f"Option {k + 1}": o.replace("\n", " ") for k, o in enumerate(q["opts"])},
                                                  "Answer": (str(P5_OPT_LETTERS.index(q["ans"]) + 1) if q.get("ans") in P5_OPT_LETTERS else ""),
                                                  "Answer (A-D)": q.get("ans", "")} for i, q in enumerate(_p5_qs)])
+                            with st.expander("📄 Answer Key PDF (सभी Sets एक-एक करके — सिर्फ़ answers, questions नहीं)", expanded=False):
+                                _ak_style = st.radio("Answer का निशान", ["(a) (b) (c) (d)", "(1) (2) (3) (4) — paper के options जैसा"], horizontal=True, key="p5_ak_style")
+                                _ak_html = p5_build_answer_html(_p5_qs, _p5_use, _p5_seed.strip() or "SET1", _p5_shopt, _p5_exam.strip(), _p5_sub.strip(),
+                                                                "abcd" if _ak_style.startswith("(a)") else "num")
+                                components.html(_ak_html, height=700, scrolling=True)
+                                st.caption("ऊपर **Print / Save as PDF** दबाएँ → Destination: *Save as PDF*। जितने students हैं उतने (अधिकतम 8) Sets A, B, C… क्रम से आएँगे।")
                             st.download_button("👩‍🏫 Teacher Answer Key (Question-wise: No. / Answer) — Excel",
                                                data=dataframe_to_excel_bytes(_mk, "Teacher Key"),
                                                file_name=f"teacher_answer_key_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
