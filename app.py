@@ -209,6 +209,251 @@ def _p7_f7_ocr_image(data_url, n_papers):
 st.set_page_config(layout="wide", page_title="Permanent Shared Live Database")
 
 # ==========================================================
+# 📸 P1 APPLICANT PHOTO — (1) Photo Upload   (2) Camera se photo
+#    • Computer par: QR dikhta hai -> Google Lens / phone camera se scan -> phone me camera page khulta hai
+#      -> photo kheench kar "Computer par bhejein" -> photo P1 form me apne aap lag jati hai.
+#    • Phone par (P1 seedha phone se chalaya): QR nahi banta, phone ka camera seedha khulta hai.
+#    Photo server ke chhote folder `p1_cam_inbox` me sirf kuch minute rakhi jati hai, fir hat jati hai.
+# ==========================================================
+_P1C_TTL = 20 * 60      # QR / token 20 minute chalta hai
+
+
+def _p1c_dir():
+    try:
+        _b = os.path.dirname(os.path.abspath(__file__))
+    except NameError:
+        _b = os.getcwd()
+    _d = os.path.join(_b, "p1_cam_inbox")
+    os.makedirs(_d, exist_ok=True)
+    return _d
+
+
+def _p1c_valid_token(tok):
+    return bool(tok) and re.fullmatch(r"[A-Za-z0-9_-]{8,40}", str(tok)) is not None
+
+
+def p1_photo_prepare(file_bytes, as_bytes=False):
+    """Photo ko seedha karke (EXIF), chhota (passport size jaisa) JPEG banata hai. Return: data-URL (ya bytes). Fail -> ''/None."""
+    try:
+        from PIL import Image, ImageOps
+        _im = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes))).convert("RGB")
+        _im.thumbnail((480, 600))
+        _buf = io.BytesIO()
+        _im.save(_buf, format="JPEG", quality=85, optimize=True)
+        _raw = _buf.getvalue()
+        if as_bytes:
+            return _raw
+        return "data:image/jpeg;base64," + base64.b64encode(_raw).decode()
+    except Exception:
+        return None if as_bytes else ""
+
+
+def p1_cam_new_token():
+    import secrets as _sec
+    _d = _p1c_dir()
+    _now = time.time()
+    for _fn in os.listdir(_d):                       # purani (expire) files saaf
+        _fp = os.path.join(_d, _fn)
+        try:
+            if _now - os.path.getmtime(_fp) > _P1C_TTL:
+                os.remove(_fp)
+        except Exception:
+            pass
+    _tok = _sec.token_urlsafe(9)
+    with open(os.path.join(_d, _tok + ".pending"), "w") as _fh:
+        _fh.write(str(_now))
+    return _tok
+
+
+def p1_cam_token_ok(tok):
+    if not _p1c_valid_token(tok):
+        return False
+    _d = _p1c_dir()
+    for _ext in (".pending", ".jpg"):
+        _fp = os.path.join(_d, str(tok) + _ext)
+        try:
+            if os.path.exists(_fp) and time.time() - os.path.getmtime(_fp) <= _P1C_TTL:
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def p1_cam_save(tok, file_bytes):
+    """Phone se aayi photo ko token ke naam se rakhta hai. Return: True/False."""
+    if not p1_cam_token_ok(tok) or not file_bytes or len(file_bytes) > 25 * 1024 * 1024:
+        return False
+    _raw = p1_photo_prepare(file_bytes, as_bytes=True)
+    if not _raw:
+        return False
+    _d = _p1c_dir()
+    _tmp = os.path.join(_d, str(tok) + ".tmp")
+    with open(_tmp, "wb") as _fh:
+        _fh.write(_raw)
+    os.replace(_tmp, os.path.join(_d, str(tok) + ".jpg"))
+    return True
+
+
+def p1_cam_fetch(tok):
+    """Desktop: phone se photo aa gayi ho to data-URL lautata hai (aur server se hata deta hai), nahi to ''."""
+    if not _p1c_valid_token(tok):
+        return ""
+    _d = _p1c_dir()
+    _fp = os.path.join(_d, str(tok) + ".jpg")
+    if not os.path.exists(_fp):
+        return ""
+    try:
+        with open(_fp, "rb") as _fh:
+            _raw = _fh.read()
+        for _ext in (".jpg", ".pending"):
+            try:
+                os.remove(os.path.join(_d, str(tok) + _ext))
+            except Exception:
+                pass
+        return "data:image/jpeg;base64," + base64.b64encode(_raw).decode()
+    except Exception:
+        return ""
+
+
+def p1_is_mobile():
+    """True = phone/tablet, False = computer, None = pata nahi chala."""
+    try:
+        _ua = str(st.context.headers.get("User-Agent", "")).lower()
+    except Exception:
+        return None
+    if not _ua:
+        return None
+    return bool(re.search(r"android|iphone|ipod|mobile|opera mini|iemobile", _ua))
+
+
+def p1_app_base_url():
+    """App ka public URL (QR ke liye). Streamlit Cloud par apne aap sahi aata hai."""
+    try:
+        _h = st.context.headers
+        _host = str(_h.get("X-Forwarded-Host") or _h.get("Host") or "").split(",")[0].strip()
+        _proto = str(_h.get("X-Forwarded-Proto") or "").split(",")[0].strip()
+        if not _proto:
+            _proto = "http" if re.match(r"(localhost|127\.|0\.0\.0\.0|192\.168\.|10\.)", _host) else "https"
+        if _host:
+            return f"{_proto}://{_host}"
+    except Exception:
+        pass
+    return ""
+
+
+def p1_qr_png(url):
+    """URL ka QR (PNG bytes). `qrcode` package na ho to None."""
+    try:
+        import qrcode
+        _qr = qrcode.QRCode(box_size=8, border=2, error_correction=qrcode.constants.ERROR_CORRECT_M)
+        _qr.add_data(url)
+        _qr.make(fit=True)
+        _img = _qr.make_image(fill_color="black", back_color="white").convert("RGB")
+        _buf = io.BytesIO()
+        _img.save(_buf, format="PNG")
+        return _buf.getvalue()
+    except Exception:
+        return None
+
+
+def p1_cam_phone_page(tok):
+    """QR scan karke phone me khulne wala chhota page — sirf photo kheenchna / chunna aur bhejna."""
+    st.markdown(
+        "<style>[data-testid='stSidebar'],[data-testid='collapsedControl'],[data-testid='stSidebarCollapsedControl'],"
+        "header[data-testid='stHeader']{display:none !important}"
+        ".block-container{padding-top:1.2rem !important;max-width:560px !important}</style>",
+        unsafe_allow_html=True,
+    )
+    st.title("📸 Applicant Photo")
+    if not p1_cam_token_ok(tok):
+        st.error("⚠️ यह QR पुराना / गलत है (या फोटो पहले ही कंप्यूटर पर पहुँच चुकी है)। कंप्यूटर पर नया QR बनाएँ।")
+        return
+    st.caption("फोटो खींचें → नीचे '✅ कंप्यूटर पर भेजें' दबाएँ। पहली बार browser camera की permission माँगे तो 'Allow' करें।")
+    _shot = st.camera_input("📷 आवेदक की फोटो खींचें", key="p1_phone_cam_shot")
+    _pick = st.file_uploader("या फोन से फोटो चुनें / खींचें", type=["jpg", "jpeg", "png", "webp"], key="p1_phone_cam_pick")
+    _src = _shot if _shot is not None else _pick
+    if _src is not None:
+        if st.button("✅ कंप्यूटर पर भेजें", type="primary", use_container_width=True, key="p1_phone_cam_send"):
+            if p1_cam_save(tok, _src.getvalue()):
+                st.success("✅ फोटो कंप्यूटर पर भेज दी गई। अब आप यह पेज बंद कर सकते हैं।")
+                st.balloons()
+            else:
+                st.error("फोटो भेजी नहीं जा सकी — QR पुराना हो गया हो सकता है, कंप्यूटर पर नया QR बनाएँ।")
+
+
+def p1_photo_camera_ui(kf, gen):
+    """P1 ke "Camera se Photo" tab ka andar ka hissa (phone = seedha camera, computer = QR)."""
+    _mobile = p1_is_mobile()
+    with st.expander("⚙️ डिवाइस गलत पहचाना गया हो तो यहाँ बदलें", expanded=False):
+        _m = st.radio("मैं अभी इस पर हूँ:", ["Auto", "📱 Phone", "💻 Computer"], horizontal=True, key=kf("cam_mode"))
+    _is_phone = (_m == "📱 Phone") or (_m == "Auto" and bool(_mobile))
+
+    if _is_phone:
+        st.caption("📱 फोन का camera खुलेगा — पहली बार browser permission माँगे तो 'Allow' करें। "
+                   "(अगर front camera खुले तो '📤 Photo Upload' टैब में फोटो चुनते समय 'Take Photo' से back camera भी चल जाता है।)")
+        _shot = st.camera_input("📷 आवेदक की फोटो खींचें", key=kf("cam_shot") + f"_{gen}")
+        if _shot is not None:
+            _u = p1_photo_prepare(_shot.getvalue())
+            if _u:
+                st.session_state["p1_photo_url"] = _u
+                st.rerun()
+            st.error("फोटो पढ़ी नहीं जा सकी, दोबारा खींचें।")
+        return
+
+    # 💻 Computer: QR
+    _tok = st.session_state.get("p1_cam_token")
+    if not _tok or not p1_cam_token_ok(_tok):
+        _tok = p1_cam_new_token()
+        st.session_state["p1_cam_token"] = _tok
+    _auto = p1_app_base_url()
+    with st.expander("🔗 QR काम न करे तो App का URL जाँचें", expanded=not _auto):
+        _base = st.text_input("App का पता (URL)", value=_auto, placeholder="https://aapka-app.streamlit.app", key=kf("cam_base")).strip().rstrip("/")
+        st.caption("लोकल (localhost) पर चलाने पर यहाँ कंप्यूटर का नेटवर्क पता डालें, जैसे http://192.168.1.5:8501 (फोन उसी WiFi पर हो)।")
+    if not _base:
+        st.warning("App का URL पता नहीं चला — ऊपर URL भरें।")
+        return
+    _url = f"{_base}/?p1cam={_tok}"
+    _png = p1_qr_png(_url)
+    q1, q2 = st.columns([1, 2])
+    if _png:
+        q1.image(_png, width=220)
+    else:
+        q1.warning("QR बनाने के लिए requirements.txt में `qrcode[pil]` जोड़ें। तब तक नीचे का लिंक फोन में खोलें।")
+    q2.markdown("**📱 फोन से फोटो लें:**\n\n1. फोन में **Google Lens** (या camera) से यह QR स्कैन करें\n"
+                "2. खुले पेज में फोटो खींचकर **'कंप्यूटर पर भेजें'** दबाएँ\n3. फोटो यहाँ अपने आप लग जाएगी")
+    q2.code(_url, language=None)
+
+    if hasattr(st, "fragment"):
+        @st.fragment(run_every=2)
+        def _p1_cam_poll():
+            _got = p1_cam_fetch(_tok)
+            if _got:
+                st.session_state["p1_photo_url"] = _got
+                st.rerun()
+            st.caption("⏳ फोन से फोटो का इंतज़ार… (हर 2 सेकंड में अपने आप जाँचता है)")
+        _p1_cam_poll()
+    b1, b2 = st.columns(2)
+    if b1.button("🔄 फोटो आ गई? जाँचें", key=kf("cam_check") + f"_{gen}", use_container_width=True):
+        _got = p1_cam_fetch(_tok)
+        if _got:
+            st.session_state["p1_photo_url"] = _got
+            st.rerun()
+        st.info("अभी फोटो नहीं आई।")
+    if b2.button("♻️ नया QR बनाएँ", key=kf("cam_newqr") + f"_{gen}", use_container_width=True):
+        st.session_state.pop("p1_cam_token", None)
+        st.rerun()
+
+
+# 📲 QR scan karke phone me khulne par: sirf camera page dikhao (login / sidebar / baaki app nahi)
+try:
+    _p1c_qp = st.query_params.get("p1cam")
+except Exception:
+    _p1c_qp = None
+if _p1c_qp:
+    p1_cam_phone_page(str(_p1c_qp))
+    st.stop()
+
+# ==========================================================
 # 🔄 UNIVERSAL UPLOAD CONVERTER: XLS / XLSX  ->  CSV  ->  DataFrame
 # Kisi bhi panel me file upload ho: agar Excel (.xls/.xlsx) hai to pehle use
 # CSV me convert kiya jata hai, fir bilkul CSV ki tarah hi aage process hota hai.
@@ -4839,6 +5084,32 @@ else:
             p1_form_date = d1.date_input("दिनांक / Date", value=pd.Timestamp.now().date(), format="DD/MM/YYYY", key=_k("form_date"))
             p1_place = d2.text_input("स्थान / Place", key=_k("place"))
 
+            # 📸 Applicant Photo: (1) Upload  (2) Camera se (computer par QR / phone par seedha camera)
+            st.markdown("**📸 आवेदक की फोटो / Applicant Photo**")
+            _p1_gen = st.session_state.get("p1_photo_gen", 0)
+            _p1_photo_url = st.session_state.get("p1_photo_url", "")
+            if _p1_photo_url:
+                _ph1, _ph2 = st.columns([1, 4])
+                _ph1.image(_p1_photo_url, width=120)
+                _ph2.success("✅ फोटो जुड़ गई — 'Save Entry' दबाते ही फॉर्म के साथ सेव होगी।")
+                if _ph2.button("🗑️ फोटो हटाएँ / दोबारा लें", key=_k("photo_remove")):
+                    st.session_state["p1_photo_url"] = ""
+                    st.session_state.pop("p1_cam_token", None)
+                    st.session_state["p1_photo_gen"] = _p1_gen + 1
+                    st.rerun()
+            else:
+                _p1_tab_up, _p1_tab_cam = st.tabs(["📤 Photo Upload", "📷 Camera से Photo"])
+                with _p1_tab_up:
+                    _p1_up = st.file_uploader("आवेदक की फोटो चुनें (JPG / PNG)", type=["jpg", "jpeg", "png", "webp"], key=_k("photo_upload") + f"_{_p1_gen}")
+                    if _p1_up is not None:
+                        _p1_u = p1_photo_prepare(_p1_up.getvalue())
+                        if _p1_u:
+                            st.session_state["p1_photo_url"] = _p1_u
+                            st.rerun()
+                        st.error("फोटो पढ़ी नहीं जा सकी — दूसरी फोटो चुनें।")
+                with _p1_tab_cam:
+                    p1_photo_camera_ui(_k, _p1_gen)
+
             p1_submit = st.button("💾 Save Entry", type="primary", use_container_width=True, key="p1_save_entry_btn")
 
             if p1_submit:
@@ -4867,7 +5138,7 @@ else:
                         "Applied Certificate Course": p1_default_course_duration(p1_course, p1_duration)[0], "Duration": p1_default_course_duration(p1_course, p1_duration)[1],
                         "Date of Birth": p1_dob.strftime("%d/%m/%Y") if p1_dob else "",
                         "Applicant Name (Hindi)": p1_name_hi.strip(), "Applicant Name (English)": p1_name_en.strip().upper(),
-                        "Photo": "",
+                        "Photo": st.session_state.get("p1_photo_url", ""),
                         "Father Name": p1_father.strip(), "Father Occupation": p1_father_occ.strip(), "Father Occupation Type": p1_father_type,
                         "Mother Name": p1_mother.strip(), "Mother Occupation": p1_mother_occ.strip(), "Mother Occupation Type": p1_mother_type,
                         "Permanent Address": p1_address.strip(), "Mobile No.": p1_mobile.strip(), "Email ID": p1_email.strip(),
@@ -4875,6 +5146,9 @@ else:
                         "Entry Timestamp": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
                     }
                     p1_form_save(pd.concat([_p1_df, pd.DataFrame([_new])], ignore_index=True))
+                    st.session_state["p1_photo_url"] = ""                # अगली एंट्री के लिए फोटो भी खाली
+                    st.session_state.pop("p1_cam_token", None)
+                    st.session_state["p1_photo_gen"] = st.session_state.get("p1_photo_gen", 0) + 1
                     st.session_state["p1_form_round"] = _n + 1          # सारे fields खाली
                     st.session_state["p1_saved_msg"] = f"✅ Form No. {_new['Form No.']} सेव हो गया। (कुल एंट्रियाँ: {len(_p1_df) + 1})"
                     st.rerun()
