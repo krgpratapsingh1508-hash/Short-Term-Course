@@ -1707,16 +1707,24 @@ thead tr.f input:focus{border-color:#C9973F;box-shadow:0 0 0 2px rgba(201,151,63
 tbody tr:nth-child(even) td{background:#FAFBFD}
 tbody tr:nth-child(even) td.n{background:#F5F7FA}
 tbody tr:hover td{background:#FFF6E3}
-</style></head>
+td.ph{padding:0 4px;text-align:center;vertical-align:middle}
+img.pimg{display:inline-block;height:__PH__px;width:auto;max-width:100%;object-fit:cover;border-radius:4px;border:1px solid #DCE3EC;vertical-align:middle;cursor:zoom-in;transition:box-shadow .15s}
+img.pimg:hover{box-shadow:0 0 0 2px #C9973F}
+#zoom{display:none;position:fixed;z-index:9999;padding:5px;background:#fff;border:2px solid #C9973F;border-radius:10px;box-shadow:0 10px 30px rgba(15,42,74,.35);pointer-events:none}
+#zoom img{display:block;border-radius:6px}
+</style><style id="rhs"></style></head>
 <body>
 <div id="bar"><span id="cnt"></span><button id="clr" type="button">🧹 सर्च साफ़ करें</button></div>
+<div id="zoom"><img id="zimg" alt=""></div>
 <div id="wrap"><table id="tbl"><colgroup id="cg"></colgroup><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
 <script>
 (function(){
 var D = __DATA__;
 var H = D.headers, R = D.rows, W = D.widths;
 var N = R.length, C = H.length;
-var RH = 35, BUF = 10, HEAD_H = 36, FILT_H = 40;
+var HAS_PH = (H.indexOf('Photo') >= 0);
+var RH = HAS_PH ? 56 : 35, BUF = 10, HEAD_H = 36, FILT_H = 40;
+document.getElementById('rhs').textContent = 'td{height:' + RH + 'px}';
 var wrap = document.getElementById('wrap');
 var thead = document.getElementById('thead');
 var tbody = document.getElementById('tbody');
@@ -1768,7 +1776,7 @@ function render(){
       html += '<tr><td class="n">' + (p + 1) + '</td>';
       for (var c = 0; c < C; c++) {
         var v = row[c];
-        if (v.indexOf('data:image/') === 0) { html += '<td><img src="' + v + '" style="height:30px;width:auto;vertical-align:middle;border-radius:3px"></td>'; continue; }
+        if (v.indexOf('data:image/') === 0) { html += '<td class="ph"><img class="pimg" src="' + v + '"></td>'; continue; }
         html += (v.length > 18) ? '<td title="' + esc(v) + '">' + esc(v) + '</td>' : '<td>' + esc(v) + '</td>';
       }
       html += '</tr>';
@@ -1845,6 +1853,43 @@ wrap.addEventListener('scroll', function(){
 });
 window.addEventListener('resize', render);
 
+// Photo par mouse le jao / touch karo -> badi dikhe; hatate hi ya dobara touch karne par wapas normal
+var zoom = document.getElementById('zoom'), zimg = document.getElementById('zimg'), zTimer = null;
+function zoomHide(){ zoom.style.display = 'none'; clearTimeout(zTimer); }
+function zoomShow(th){
+  var nw = th.naturalWidth || th.width || 100, nh = th.naturalHeight || th.height || 130;
+  var maxW = Math.min(260, window.innerWidth - 30), maxH = Math.min(340, window.innerHeight - 30);
+  var sc = Math.min(maxW / nw, maxH / nh);
+  var w = Math.round(nw * sc), h = Math.round(nh * sc);
+  zimg.src = th.src; zimg.style.width = w + 'px'; zimg.style.height = h + 'px';
+  var r = th.getBoundingClientRect(), pw = w + 14, ph = h + 14;
+  var left = r.right + 10;
+  if (left + pw > window.innerWidth - 5) left = r.left - pw - 10;
+  if (left < 5) left = Math.max(5, (window.innerWidth - pw) / 2);
+  var top = Math.min(Math.max(5, r.top - ph / 3), Math.max(5, window.innerHeight - ph - 5));
+  zoom.style.left = left + 'px'; zoom.style.top = top + 'px'; zoom.style.display = 'block';
+}
+var lastTouch = 0;
+tbody.addEventListener('mouseover', function(ev){
+  if (Date.now() - lastTouch < 700) return;
+  var t = ev.target; if (t && t.classList && t.classList.contains('pimg')) zoomShow(t);
+});
+tbody.addEventListener('mouseout', function(ev){
+  if (Date.now() - lastTouch < 700) return;
+  var t = ev.target; if (t && t.classList && t.classList.contains('pimg')) zoomHide();
+});
+tbody.addEventListener('touchstart', function(ev){
+  lastTouch = Date.now();
+  var t = ev.target;
+  if (t && t.classList && t.classList.contains('pimg')) {
+    clearTimeout(zTimer); zoomShow(t); zTimer = setTimeout(zoomHide, 2500);
+  } else { zoomHide(); }
+}, {passive: true});
+document.addEventListener('touchstart', function(ev){
+  if (!(ev.target && ev.target.classList && ev.target.classList.contains('pimg'))) zoomHide();
+}, {passive: true});
+wrap.addEventListener('scroll', zoomHide);
+
 recompute();
 })();
 </script></body></html>"""
@@ -1862,13 +1907,13 @@ def render_inline_filter_table(df, height=520):
     for i, h in enumerate(headers):
         longest_cell = max([len(v) for v in sample.iloc[:, i].tolist()] or [0])
         w = max(len(h) * 8 + 40, longest_cell * 8 + 26)
-        widths.append(80 if h == "Photo" else int(min(max(w, 100), 340)))
+        widths.append(90 if h == "Photo" else int(min(max(w, 100), 340)))
 
     payload = json.dumps({"headers": headers, "rows": rows, "widths": widths}, ensure_ascii=False)
     # <script> के अंदर सुरक्षित रखने के लिए
     payload = payload.replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
-    html_doc = _INLINE_FILTER_TABLE_HTML.replace("__HEIGHT__", str(int(height))).replace("__DATA__", payload)
+    html_doc = _INLINE_FILTER_TABLE_HTML.replace("__PH__", "46").replace("__HEIGHT__", str(int(height))).replace("__DATA__", payload)
     components.html(html_doc, height=int(height) + 44, scrolling=False)
 
 
