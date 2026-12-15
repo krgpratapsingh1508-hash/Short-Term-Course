@@ -3604,6 +3604,8 @@ _P5_PAPER_HTML = """
  .cp .ol{width:3.4mm;height:3.4mm;margin-top:.3mm;}
  .cp .frm .fl{margin-top:1.2mm;} .cp .frm .vl{min-height:4.2mm;}
  .pt.cp .qs{column-count:3;}
+ .page.oq .qs{column-count:1;column-gap:0;column-rule:none;}
+ .page.oq .q{margin:0 0 2mm 0;}
  .page.over{outline:3px solid #d33;outline-offset:-3px;}
  @media print{ body{background:#fff;} .bar{display:none;} .page{margin:0;box-shadow:none;} }
 </style>
@@ -3615,12 +3617,13 @@ function fits(pg){ var q=pg.querySelector('.qs'); return q.scrollWidth<=q.client
 function build(stu,fs){
   var src=stu.querySelector('.src'), out=stu.querySelector('.pages');
   out.innerHTML='';
+  var oneq=stu.getAttribute('data-oneq')==='1';
   var cp=stu.getAttribute('data-compact')==='1', port=stu.getAttribute('data-orient')==='portrait';
   var setc=stu.getAttribute('data-set')||'', subj=stu.getAttribute('data-subj')||'';
   var left=[].map.call(src.querySelectorAll('.cn,.frm,.bt,.ins,.ph'),function(n){return n.outerHTML;}).join('');
   var qs=[].slice.call(src.querySelectorAll('.q')), pages=[];
   function mk(first){
-    var pg=document.createElement('div'); pg.className='page'+(first?' p1pg':'')+(cp?' cp':'')+(port?' pt':' pl');
+    var pg=document.createElement('div'); pg.className='page'+(first?' p1pg':'')+(cp?' cp':'')+(oneq?' oq':'')+(port?' pt':' pl');
     var st=' style="font-size:'+fs+'pt"';
     var rh='<div class="rh"><span>'+esc(subj)+'</span><span class="rs">SET '+esc(setc)+'</span></div>';
     pg.innerHTML=first
@@ -3632,6 +3635,18 @@ function build(stu,fs){
     return pg;
   }
   var pg=mk(true);
+  if(oneq){
+    // Ek page par sirf ek question. Pehle page par header ke saath pehla question (agar fit ho), warna agle page par.
+    qs.forEach(function(q,i){
+      var c=q.cloneNode(true);
+      if(i===0){
+        var b0=pg.querySelector('.qs'); b0.appendChild(c);
+        if(!fits(pg)){ b0.removeChild(c); pg=mk(false); pg.querySelector('.qs').appendChild(c); }
+      }else{
+        pg=mk(false); pg.querySelector('.qs').appendChild(c);
+      }
+    });
+  }else{
   qs.forEach(function(q){
     var c=q.cloneNode(true);
     var box=pg.querySelector('.qs');
@@ -3640,13 +3655,14 @@ function build(stu,fs){
       box.removeChild(c); pg=mk(false); pg.querySelector('.qs').appendChild(c);
     }
   });
+  }
   pages.forEach(function(p,i){ p.querySelector('.pn').innerHTML='<span>Set '+esc(setc)+'</span><span>Page '+(i+1)+' of '+pages.length+'</span><span>'+esc(subj)+'</span>'; });
   return pages.length;
 }
 var FSH=null, FSMIN=4.5;
 function layout(stu){
   var fs0=parseFloat(stu.getAttribute('data-fs'))||9, mp=parseInt(stu.getAttribute('data-maxpages'))||0;
-  if(!mp){ build(stu,fs0); return; }
+  if(!mp || stu.getAttribute('data-oneq')==='1'){ build(stu,fs0); return; }
   var fs;
   if(FSH===null){
     if(build(stu,fs0)<=mp){ fs=fs0; }
@@ -3689,7 +3705,7 @@ def _p5_opts_cls(opts):
     return "o1"
 
 
-def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, time_txt, max_marks, font_pt, preview_n=3, meta=None, max_pages=0):
+def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, time_txt, max_marks, font_pt, preview_n=3, meta=None, max_pages=0, one_q=False):
     """students: DataFrame (Form No., Student Name, Father Name). Return (html, key_df).
     Paper multi-page banta hai (100+ questions bhi poore aate hain) aur har page ke neeche Set / Page No. aata hai."""
     import html as _h
@@ -3738,7 +3754,7 @@ def p5_build_html(qs, students, seed, shuffle_opts, exam, subject, date_txt, tim
               '<td>Marks Obtained (in words)<br>प्राप्तांक (शब्दों में)<div class="bx"></div></td></tr></table></div>'
               '<div class="sg"><div><span class="ln"></span>Signature of Invigilator<br>निरीक्षक के हस्ताक्षर</div>'
               '<div><span class="ln"></span>Signature of Examiner<br>कॉपी जाँचकर्ता के हस्ताक्षर</div></div></div>')
-        papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}" data-maxpages="{int(max_pages or 0)}" data-compact="{1 if max_pages else 0}" data-orient="{"portrait" if _is_port else "landscape"}" data-set="{E(code)}" data-subj="{E(subject)}">'
+        papers.append(f'<section class="stu{"" if i < preview_n else " np"}" data-fs="{font_pt}" data-maxpages="{0 if one_q else int(max_pages or 0)}" data-compact="{1 if (max_pages and not one_q) else 0}" data-oneq="{1 if one_q else 0}" data-orient="{"portrait" if _is_port else "landscape"}" data-set="{E(code)}" data-subj="{E(subject)}">'
                       f'<div class="src"><div class="cn">GOVERNMENT KAMLA RAJA GIRLS POST GRADUATE (AUTONOMOUS) COLLEGE, GWALIOR<br><span class="cs">QUESTION PAPER / प्रश्न-पत्र</span></div>{frm}{bt}{ins}{hdr}{"".join(qh)}</div><div class="pages"></div></section>')
         key_rows.append([fn, nm, code] + [(str(P5_OPT_LETTERS.index(x) + 1) + " (" + x + ")") if x in P5_OPT_LETTERS else "" for x in key])
     _orient = "portrait" if _is_port else "landscape"
@@ -5533,6 +5549,10 @@ async function mkpdf(){
                         _p5_pg_sel = _lc2.selectbox("📑 Pages की limit", list(_p5_pg_opts.keys()), index=0, key="p5_pg_limit",
                                                     help="limit चुनने पर font अपने आप छोटा होता है ताकि paper उतने pages में आ जाए (सबसे छोटा 4.5pt)। 'कोई limit नहीं' में Font slider जितना बड़ा font और ज़रूरत के हिसाब से pages बनेंगे।")
                         _p5_maxpg = _p5_pg_opts[_p5_pg_sel]
+                        _p5_oneq_sel = st.selectbox("📄 हर page पर कितने questions", ["📚 Auto — page भरने तक कई questions", "1️⃣ हर page पर सिर्फ़ 1 question"],
+                                                    index=0, key="p5_oneq",
+                                                    help="'सिर्फ़ 1 question' चुनने पर हर question नए page पर आएगा (पहले page पर header के साथ पहला question)। इस मोड में 'Pages की limit' लागू नहीं होती।")
+                        _p5_oneq = _p5_oneq_sel.startswith("1")
                     _p5_use = _p5_stu
                     with st.container(border=True):
                         st.markdown('<div class="p5-sec"><span>👥</span> Students</div>', unsafe_allow_html=True)
@@ -5549,7 +5569,7 @@ async function mkpdf(){
                                                        meta={"code": _p5_code, "paper": _p5_paper, "min_marks": _p5_min, "qtype": _p5_qtype,
                                                              "note": _p5_note, "marks_line": _p5_mline, "instr": _p5_instr,
                                                              "orient": "portrait" if "Portrait" in _p5_orient else "landscape"},
-                                                       max_pages=_p5_maxpg)
+                                                       max_pages=_p5_maxpg, one_q=_p5_oneq)
                         st.markdown('<div class="p5-sec"><span>👁️</span> Preview और Print</div>', unsafe_allow_html=True)
                         st.markdown(f'<div class="p5-chips"><span>👥 Papers: {len(_p5_use)}</span><span>❓ हर paper में questions: {len(_p5_qs)}</span>'
                                     f'<span>📐 {"Portrait" if "Portrait" in _p5_orient else "Landscape"}</span><span>🔠 {_p5_font} pt</span></div>', unsafe_allow_html=True)
