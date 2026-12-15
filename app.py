@@ -352,6 +352,26 @@ def dataframe_to_excel_bytes(df_out, sheet_name="Sheet1"):
             longest = max([len(str(col_name))] + [len(str(v)) for v in df_out.iloc[:, idx - 1].head(500)])
             ws.column_dimensions[get_column_letter(idx)].width = min(max(longest + 2, 8), 45)
         ws.freeze_panes = "A2"
+        # 🖼️ Photo column me base64 text ki jagah asli chhoti image
+        if "Photo" in df_out.columns:
+            try:
+                import base64 as _b64
+                from openpyxl.drawing.image import Image as _XlImg
+                _pc = list(df_out.columns).index("Photo") + 1
+                _any = False
+                for _ri, _v in enumerate(df_out["Photo"].astype(str).tolist(), start=2):
+                    _m = re.match(r"data:image/[A-Za-z0-9.+-]+;base64,(.*)", _v, re.S)
+                    if not _m:
+                        continue
+                    _img = _XlImg(io.BytesIO(_b64.b64decode(_m.group(1))))
+                    _img.width, _img.height = 70, 90
+                    ws.cell(row=_ri, column=_pc).value = None
+                    ws.add_image(_img, f"{get_column_letter(_pc)}{_ri}")
+                    ws.row_dimensions[_ri].height = 70
+                    _any = True
+                ws.column_dimensions[get_column_letter(_pc)].width = 14 if _any else 8
+            except Exception:
+                pass
     return buf.getvalue()
 
 
@@ -1748,6 +1768,7 @@ function render(){
       html += '<tr><td class="n">' + (p + 1) + '</td>';
       for (var c = 0; c < C; c++) {
         var v = row[c];
+        if (v.indexOf('data:image/') === 0) { html += '<td><img src="' + v + '" style="height:30px;width:auto;vertical-align:middle;border-radius:3px"></td>'; continue; }
         html += (v.length > 18) ? '<td title="' + esc(v) + '">' + esc(v) + '</td>' : '<td>' + esc(v) + '</td>';
       }
       html += '</tr>';
@@ -1841,7 +1862,7 @@ def render_inline_filter_table(df, height=520):
     for i, h in enumerate(headers):
         longest_cell = max([len(v) for v in sample.iloc[:, i].tolist()] or [0])
         w = max(len(h) * 8 + 40, longest_cell * 8 + 26)
-        widths.append(int(min(max(w, 100), 340)))
+        widths.append(80 if h == "Photo" else int(min(max(w, 100), 340)))
 
     payload = json.dumps({"headers": headers, "rows": rows, "widths": widths}, ensure_ascii=False)
     # <script> के अंदर सुरक्षित रखने के लिए
@@ -3815,6 +3836,45 @@ def p2_image_to_data_url(file_bytes, mime):
     except Exception:
         return f"data:{mime};base64," + _b64.b64encode(file_bytes).decode()
 
+def p1_photo_colcfg():
+    """Photo column ko tables me base64 text ki jagah chhoti image ki tarah dikhane ke liye."""
+    try:
+        return {"Photo": st.column_config.ImageColumn("Photo", width="small")}
+    except Exception:
+        return {}
+
+
+def p2_crop_applicant_photo(data_url, box):
+    """Form ki image me se applicant ki passport photo ko crop karke chhota data-URL banata hai.
+    box = [ymin, xmin, ymax, xmax] (0-1000 scale). Box galat / bahut bada-chhota ho to "" (photo nahi mili)."""
+    import base64 as _b64
+    try:
+        _b = [float(x) for x in list(box)[:4]]
+        if len(_b) != 4:
+            return ""
+        _y0, _x0, _y1, _x1 = [min(max(v, 0.0), 1000.0) for v in _b]
+        if _y1 <= _y0 or _x1 <= _x0:
+            return ""
+        _area = ((_y1 - _y0) / 1000.0) * ((_x1 - _x0) / 1000.0)
+        if _area < 0.004 or _area > 0.35:          # photo form ka chhota hissa hota hai
+            return ""
+        from PIL import Image
+        _m = re.match(r"data:image/[A-Za-z0-9.+-]+;base64,(.*)", str(data_url), re.S)
+        if not _m:
+            return ""
+        _im = Image.open(io.BytesIO(_b64.b64decode(_m.group(1)))).convert("RGB")
+        _w, _h = _im.size
+        _c = _im.crop((int(_x0 / 1000 * _w), int(_y0 / 1000 * _h), int(_x1 / 1000 * _w), int(_y1 / 1000 * _h)))
+        if _c.width < 20 or _c.height < 20:
+            return ""
+        _c.thumbnail((180, 230))
+        _buf = io.BytesIO()
+        _c.save(_buf, format="JPEG", quality=80)
+        return "data:image/jpeg;base64," + _b64.b64encode(_buf.getvalue()).decode()
+    except Exception:
+        return ""
+
+
 def p2_clean_hindi(txt):
     """Hindi naam se faltu cheezein (box lines, English letters, digits, symbols) hatata hai; sirf Devanagari + space rakhta hai."""
     import unicodedata as _ud
@@ -3927,6 +3987,7 @@ def p2_ocr_form_image(data_url):
         "no digits, no box lines or punctuation). If the handwriting is unclear, give the standard Devanagari spelling of the English name.\n"
         "- 'Father Occupation Type' / 'Mother Occupation Type': 'Govt' or 'Non Govt' (whichever is indicated), else \"\".\n"
         "- 'Mobile No.': digits only.\n"
+        "- ALSO add one extra key 'Photo Box': the bounding box of the APPLICANT'S PASSPORT-SIZE PHOTO pasted on the form (the small square/rectangle photo area, usually top-right) as [ymin, xmin, ymax, xmax] with every number on a 0-1000 scale relative to the full image. If no photo is pasted/visible, use [].\n"
         "- Do NOT copy the printed labels; only the filled values. If a value is empty or you cannot read it with certainty use \"\" - never guess.\n"
         'Return ONLY valid JSON, no markdown, in the shape {"rows":[{...}]} with exactly one object in rows.'
     )
@@ -3967,6 +4028,7 @@ def p2_ocr_form_image(data_url):
     _r = _rows[0] if isinstance(_rows[0], dict) else {}
     _out = {c: str(_r.get(c, "") or "").strip() for c in P2_OCR_FIELDS}
     _out["Applied Certificate Course"], _out["Duration"] = p1_default_course_duration(_out.get("Applied Certificate Course"), _out.get("Duration"))
+    _out = {"Photo": p2_crop_applicant_photo(data_url, _r.get("Photo Box") or []), **_out}   # form me se applicant ki photo
     _out["Applicant Name (English)"] = _out["Applicant Name (English)"].upper()
     _out["Applicant Name (Hindi)"] = p2_clean_hindi(_out["Applicant Name (Hindi)"])
     _out["Mobile No."] = re.sub(r"\D", "", _out["Mobile No."])[-10:] if _out["Mobile No."] else ""
@@ -4776,10 +4838,10 @@ else:
             st.subheader(f"📋 अब तक की एंट्रियाँ ({len(_p1_df)})")
             if _p1_df.empty:
                 st.info("अभी कोई एंट्री नहीं है।")
-                st.dataframe(_p1_df, hide_index=True, use_container_width=True)
+                st.dataframe(_p1_df, hide_index=True, use_container_width=True, column_config=p1_photo_colcfg())
             else:
                 st.caption("गलती सुधारने के लिए सेल पर डबल-क्लिक करें; रो हटाने के लिए उसे चुनकर Delete दबाएँ; फिर नीचे 'Save Changes' दबाएँ।")
-                _p1_edit = st.data_editor(_p1_df, num_rows="dynamic", use_container_width=True, hide_index=True, key="p1_entries_editor")
+                _p1_edit = st.data_editor(_p1_df, num_rows="dynamic", use_container_width=True, hide_index=True, key="p1_entries_editor", column_config=p1_photo_colcfg())
                 if st.button("💾 Save Changes", key="p1_entries_save_changes"):
                     p1_form_save(_p1_edit.fillna("").astype(str))
                     st.success("✅ बदलाव सेव हो गए।")
@@ -4825,7 +4887,7 @@ else:
             if _p2_df is not None and not _p2_df.empty:
                 st.subheader(f"✅ पढ़ा गया डेटा ({len(_p2_df)}) — ज़रूरत हो तो सुधारें")
                 st.caption("हाथ की लिखावट में गलती हो सकती है, इसलिए Save से पहले एक बार मिलान कर लें। Form No. खाली न रहे।")
-                _p2_edit = st.data_editor(_p2_df, use_container_width=True, hide_index=True, num_rows="dynamic", key="p2_review_editor")
+                _p2_edit = st.data_editor(_p2_df, use_container_width=True, hide_index=True, num_rows="dynamic", key="p2_review_editor", column_config=p1_photo_colcfg())
                 if st.button("🔤 Hindi naam English naam se theek karo", key="p2_fix_hindi_btn",
                              help="English naam badla ho ya Hindi naam galat laga ho to dabayein."):
                     _recs = _p2_edit.fillna("").astype(str).to_dict("records")
@@ -5013,7 +5075,7 @@ else:
             if _p3_editing:
                 st.info("✏️ सेल पर डबल-क्लिक करके बदलें। रो हटाने के लिए उसे चुनकर Delete दबाएँ (Delete सिर्फ़ तब, जब सभी Search खाली हों)। फिर 'Save Changes' दबाएँ।")
                 _p3_edit = st.data_editor(_p3_view, num_rows="fixed" if _p3_filtered else "dynamic",
-                                          use_container_width=True, hide_index=True, key="p3_editor")
+                                          use_container_width=True, hide_index=True, key="p3_editor", column_config=p1_photo_colcfg())
                 if st.button("💾 Save Changes", type="primary", key="p3_save_changes"):
                     _full = _p3_df.copy()
                     _ed = _p3_edit.fillna("").astype(str)
@@ -5041,7 +5103,7 @@ else:
                 _p3_src.insert(0, "_row_id", list(_p3_view.index))
                 _p3_event = st.dataframe(
                     _p3_src, use_container_width=True, hide_index=True,
-                    column_order=[c for c in _p3_src.columns if c != "_row_id"],
+                    column_order=[c for c in _p3_src.columns if c != "_row_id"], column_config=p1_photo_colcfg(),
                     on_select="rerun", selection_mode="multi-row", key=f"p3_delete_selector_{_p3_ver}")
                 _p3_pos = list(_p3_event.selection.rows) if _p3_event and _p3_event.selection else []
                 _p3_marked = _p3_src.iloc[_p3_pos] if _p3_pos else _p3_src.iloc[0:0]
