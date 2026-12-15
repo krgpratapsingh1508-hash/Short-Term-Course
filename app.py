@@ -4273,6 +4273,33 @@ def _stc_clean_html(s):
     return "\n".join(l.strip() for l in str(s).splitlines() if l.strip())
 
 
+# 🔍 Logo par click karne se logo poori screen jitna bada ho jaata hai; dobara click (ya Esc) par pehle jaisa normal.
+components.html("""
+<script>
+(function(){
+  var P = window.parent, D = P.document;
+  if (P.__stcLogoZoom) return;  P.__stcLogoZoom = true;
+  var st = D.createElement('style');
+  st.textContent = 'img[alt="logo"]{cursor:zoom-in !important;}' +
+    '#stc-logo-zoom{position:fixed;inset:0;z-index:2147483647;background:rgba(8,16,30,.94);display:flex;align-items:center;justify-content:center;cursor:zoom-out;}' +
+    '#stc-logo-zoom img{width:100vw;height:100vh;object-fit:contain;cursor:zoom-out !important;}';
+  D.head.appendChild(st);
+  function close(){ var o = D.getElementById('stc-logo-zoom'); if (o) o.remove(); }
+  D.addEventListener('click', function(e){
+    if (D.getElementById('stc-logo-zoom')) { close(); return; }
+    var t = e.target;
+    if (t && t.tagName === 'IMG' && t.getAttribute('alt') === 'logo') {
+      var o = D.createElement('div'); o.id = 'stc-logo-zoom';
+      var im = D.createElement('img'); im.src = t.src; o.appendChild(im);
+      D.body.appendChild(o);
+    }
+  }, true);
+  D.addEventListener('keydown', function(e){ if (e.key === 'Escape') close(); });
+})();
+</script>
+""", height=0)
+
+
 # ==========================================================
 # 🛑स्टेप 5: सुरक्षित लॉगिन ऑथेंटिकेशन गेटवे (Bold Mantra & Shadow Border Added)
 # ==========================================================
@@ -4471,7 +4498,7 @@ else:
         <div class="print-hide" style="display:flex;align-items:center;gap:14px;margin:0 0 12px;">
             <div style="height:56px;min-width:56px;flex-shrink:0;border-radius:14px;overflow:hidden;background:#0B2240;border:2.5px solid #C9973F;
                         box-shadow:0 6px 16px rgba(15,42,74,.22);display:flex;align-items:center;justify-content:center;">
-                {"<img src='" + _stc_img + "' style='height:100%;width:auto;max-width:110px;display:block;'>" if _stc_img else "<span style='font-size:26px'>🎓</span>"}
+                {"<img alt='logo' src='" + _stc_img + "' style='height:100%;width:auto;max-width:110px;display:block;'>" if _stc_img else "<span style='font-size:26px'>🎓</span>"}
             </div>
             <div style="min-width:0;">
                 <div style="font:700 13px 'Poppins','Noto Sans Devanagari',sans-serif;color:#A97A25;">{mantra}</div>
