@@ -5550,7 +5550,7 @@ async function mkpdf(){
                                                     help="limit चुनने पर font अपने आप छोटा होता है ताकि paper उतने pages में आ जाए (सबसे छोटा 4.5pt)। 'कोई limit नहीं' में Font slider जितना बड़ा font और ज़रूरत के हिसाब से pages बनेंगे।")
                         _p5_maxpg = _p5_pg_opts[_p5_pg_sel]
                         _p5_oneq_sel = st.selectbox("📄 हर page पर कितने questions", ["📚 Auto — page भरने तक कई questions", "1️⃣ हर page पर सिर्फ़ 1 question"],
-                                                    index=0, key="p5_oneq",
+                                                    index=1, key="p5_oneq_v2",
                                                     help="'सिर्फ़ 1 question' चुनने पर हर question नए page पर आएगा (पहले page पर header के साथ पहला question)। इस मोड में 'Pages की limit' लागू नहीं होती।")
                         _p5_oneq = _p5_oneq_sel.startswith("1")
                     _p5_use = _p5_stu
