@@ -233,11 +233,12 @@ def _p1c_valid_token(tok):
 
 
 def p1_photo_prepare(file_bytes, as_bytes=False):
-    """Photo ko seedha karke (EXIF), chhota (passport size jaisa) JPEG banata hai. Return: data-URL (ya bytes). Fail -> ''/None."""
+    """Photo ko seedha karke (EXIF) PASSPORT SIZE (35 x 45 mm = 7:9, 413 x 531 px) me crop + resize karke JPEG banata hai.
+    Crop beech se hota hai, thoda upar ki taraf (chehra upar hota hai). Return: data-URL (ya bytes). Fail -> ''/None."""
     try:
         from PIL import Image, ImageOps
         _im = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes))).convert("RGB")
-        _im.thumbnail((480, 600))
+        _im = ImageOps.fit(_im, (413, 531), method=Image.LANCZOS, centering=(0.5, 0.4))
         _buf = io.BytesIO()
         _im.save(_buf, format="JPEG", quality=85, optimize=True)
         _raw = _buf.getvalue()
@@ -460,7 +461,7 @@ def p1_cam_phone_page(tok):
     if not p1_cam_token_ok(tok):
         st.error("⚠️ यह QR पुराना / गलत है (या फोटो पहले ही कंप्यूटर पर पहुँच चुकी है)। कंप्यूटर पर नया QR बनाएँ।")
         return
-    st.caption("पहले कैमरा चुनें (पीछे वाला / सामने वाला) → फोटो खींचें → '✅ कंप्यूटर पर भेजें' दबाएँ।")
+    st.caption("पहले कैमरा चुनें (पीछे वाला / सामने वाला) → फोटो खींचें (चेहरा बीच में, पासपोर्ट साइज़ में अपने आप कटेगी) → '✅ कंप्यूटर पर भेजें' दबाएँ।")
     _src = p1_phone_capture("p1_phone_cam", "📷 आवेदक की फोटो — कैमरा चुनकर खींचें")
     if _src is not None:
         if st.button("✅ कंप्यूटर पर भेजें", type="primary", use_container_width=True, key="p1_phone_cam_send"):
@@ -5175,11 +5176,12 @@ else:
 
             # 📸 Applicant Photo: (1) Upload  (2) Camera se (computer par QR / phone par seedha camera)
             st.markdown("**📸 आवेदक की फोटो / Applicant Photo**")
+            st.caption("फोटो अपने आप **पासपोर्ट साइज़ (35 × 45 mm)** में कट जाती है — खींचते समय चेहरा बीच में रखें और थोड़ा ऊपर तक का हिस्सा आने दें।")
             _p1_gen = st.session_state.get("p1_photo_gen", 0)
             _p1_photo_url = st.session_state.get("p1_photo_url", "")
             if _p1_photo_url:
                 _ph1, _ph2 = st.columns([1, 4])
-                _ph1.image(_p1_photo_url, width=120)
+                _ph1.image(_p1_photo_url, width=140)
                 _ph2.success("✅ फोटो जुड़ गई — 'Save Entry' दबाते ही फॉर्म के साथ सेव होगी।")
                 if _ph2.button("🗑️ फोटो हटाएँ / दोबारा लें", key=_k("photo_remove")):
                     st.session_state["p1_photo_url"] = ""
