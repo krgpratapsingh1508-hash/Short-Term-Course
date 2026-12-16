@@ -356,24 +356,96 @@ def p1_qr_png(url):
         return None
 
 
-def p1_phone_capture(kp, label="📷 फोटो खींचें (दबाते ही camera खुलेगा)"):
-    """Phone par camera चुनने (Back / Selfie) का option देता है. Phone का अपना camera खुलता है (capture attribute),
-    isliye back camera bhi milta hai. Return: uploaded file ya None."""
+_P1C_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#0F2A4A}
+.row{display:flex;gap:10px}
+.btn{flex:1;display:block;text-align:center;padding:16px 8px;border-radius:12px;font-size:16px;font-weight:700;
+     background:#0F2A4A;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.btn.front{background:#C9973F}
+.btn:active{opacity:.8}
+input{display:none}
+#msg{margin:10px 0 4px;font-size:13px;color:#555}
+#pv{display:none;max-width:100%;max-height:300px;border-radius:10px;border:2px solid #C9973F;margin-top:6px}
+</style></head><body>
+<div class="row">
+  <label class="btn">📷 पीछे वाला कैमरा<input id="b" type="file" accept="image/*" capture="environment"></label>
+  <label class="btn front">🤳 सामने वाला (Selfie)<input id="f" type="file" accept="image/*" capture="user"></label>
+</div>
+<div id="msg">ऊपर के बटन से कैमरा चुनें — फोन का कैमरा खुलेगा।</div>
+<img id="pv" alt="">
+<script>
+function send(type, data){ window.parent.postMessage(Object.assign({isStreamlitMessage:true, type:type}, data), "*"); }
+function height(h){ send("streamlit:setFrameHeight", {height:h}); }
+send("streamlit:componentReady", {apiVersion:1});
+height(120);
+var counter = 0;
+function done(canvas){
+  var url = canvas.toDataURL("image/jpeg", 0.85);
+  var pv = document.getElementById("pv");
+  pv.src = url; pv.style.display = "block";
+  document.getElementById("msg").textContent = "✅ फोटो ली गई। दूसरी लेनी हो तो ऊपर के बटन फिर दबाएँ।";
+  height(document.body.scrollHeight + 340);
+  counter += 1;
+  send("streamlit:setComponentValue", {value:{data:url, n:counter}, dataType:"json"});
+}
+function draw(src, w, h){
+  var sc = Math.min(1, 600/w, 800/h);
+  var c = document.createElement("canvas");
+  c.width = Math.round(w*sc); c.height = Math.round(h*sc);
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  done(c);
+}
+function handle(file){
+  if(!file) return;
+  document.getElementById("msg").textContent = "⏳ फोटो तैयार हो रही है…";
+  if(window.createImageBitmap){
+    createImageBitmap(file, {imageOrientation:"from-image"}).then(function(bm){ draw(bm, bm.width, bm.height); })
+      .catch(function(){ viaImg(file); });
+  } else { viaImg(file); }
+}
+function viaImg(file){
+  var r = new FileReader();
+  r.onload = function(){ var im = new Image(); im.onload = function(){ draw(im, im.naturalWidth, im.naturalHeight); }; im.src = r.result; };
+  r.readAsDataURL(file);
+}
+document.getElementById("b").addEventListener("change", function(e){ handle(e.target.files[0]); e.target.value=""; });
+document.getElementById("f").addEventListener("change", function(e){ handle(e.target.files[0]); e.target.value=""; });
+</script></body></html>"""
+
+
+def _p1c_component():
+    """Chhota custom component (index.html) — phone ke camera ko seedha kholta hai, Back / Selfie dono ke button ke saath."""
     import streamlit.components.v1 as _cmp
-    _f = st.radio("कौन-सा कैमरा इस्तेमाल करना है?", ["📷 पीछे वाला (Back)", "🤳 सामने वाला (Selfie)"],
-                  horizontal=True, key=kp + "_facing")
-    _mode = "environment" if _f.startswith("📷") else "user"
-    _up = st.file_uploader(label, type=["jpg", "jpeg", "png", "webp"], key=kp + "_file")
-    # file-picker ko seedha camera kholne wala banata hai (back = environment, front = user)
-    _cmp.html(
-        "<script>(function(){var m='" + _mode + "';function p(){try{var d=window.parent.document;"
-        "d.querySelectorAll('input[type=file]').forEach(function(i){"
-        "if(i.getAttribute('capture')!==m){i.setAttribute('capture',m);}"
-        "i.setAttribute('accept','image/*');});}catch(e){}}"
-        "p();setInterval(p,400);})();</script>",
-        height=0,
-    )
-    return _up
+    _d = os.path.join(_p1c_dir(), "_component")
+    os.makedirs(_d, exist_ok=True)
+    _fp = os.path.join(_d, "index.html")
+    try:
+        _old = open(_fp, encoding="utf-8").read() if os.path.exists(_fp) else ""
+    except Exception:
+        _old = ""
+    if _old != _P1C_HTML:
+        with open(_fp, "w", encoding="utf-8") as _fh:
+            _fh.write(_P1C_HTML)
+    return _cmp.declare_component("p1_cam_capture", path=_d)
+
+
+def p1_phone_capture(kp, label=""):
+    """Phone par 'पीछे वाला' / 'सामने वाला (Selfie)' dono ke button. Button dabate hi us side ka camera khulta hai.
+    Return: kheenchi hui photo ke JPEG bytes, ya None."""
+    if label:
+        st.markdown(f"**{label}**")
+    try:
+        _val = _p1c_component()(key=kp + "_cam", default=None)
+    except Exception as _e:
+        st.error(f"Camera component nahi chal paya: {_e}")
+        return None
+    if isinstance(_val, dict) and str(_val.get("data", "")).startswith("data:image/"):
+        try:
+            return base64.b64decode(_val["data"].split(",", 1)[1])
+        except Exception:
+            return None
+    return None
 
 
 def p1_cam_phone_page(tok):
@@ -389,11 +461,10 @@ def p1_cam_phone_page(tok):
         st.error("⚠️ यह QR पुराना / गलत है (या फोटो पहले ही कंप्यूटर पर पहुँच चुकी है)। कंप्यूटर पर नया QR बनाएँ।")
         return
     st.caption("पहले कैमरा चुनें (पीछे वाला / सामने वाला) → फोटो खींचें → '✅ कंप्यूटर पर भेजें' दबाएँ।")
-    _src = p1_phone_capture("p1_phone_cam", "📷 आवेदक की फोटो खींचें (यहाँ दबाएँ)")
+    _src = p1_phone_capture("p1_phone_cam", "📷 आवेदक की फोटो — कैमरा चुनकर खींचें")
     if _src is not None:
-        st.image(_src.getvalue(), width=200, caption="आपकी खींची हुई फोटो")
         if st.button("✅ कंप्यूटर पर भेजें", type="primary", use_container_width=True, key="p1_phone_cam_send"):
-            if p1_cam_save(tok, _src.getvalue()):
+            if p1_cam_save(tok, _src):
                 st.success("✅ फोटो कंप्यूटर पर भेज दी गई। अब आप यह पेज बंद कर सकते हैं।")
                 st.balloons()
             else:
@@ -408,10 +479,10 @@ def p1_photo_camera_ui(kf, gen):
     _is_phone = (_m == "📱 Phone") or (_m == "Auto" and bool(_mobile))
 
     if _is_phone:
-        st.caption("📱 कैमरा चुनें (पीछे वाला / सामने वाला), फिर नीचे बटन दबाकर फोटो खींचें।")
-        _shot = p1_phone_capture(kf("cam_shot") + f"_{gen}", "📷 आवेदक की फोटो खींचें (यहाँ दबाएँ)")
+        st.caption("📱 नीचे के बटन से कैमरा चुनें (पीछे वाला / सामने वाला) — फोन का कैमरा खुलेगा।")
+        _shot = p1_phone_capture(kf("cam_shot") + f"_{gen}", "📷 आवेदक की फोटो — कैमरा चुनकर खींचें")
         if _shot is not None:
-            _u = p1_photo_prepare(_shot.getvalue())
+            _u = p1_photo_prepare(_shot)
             if _u:
                 st.session_state["p1_photo_url"] = _u
                 st.rerun()
