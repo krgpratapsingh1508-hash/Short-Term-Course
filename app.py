@@ -356,6 +356,26 @@ def p1_qr_png(url):
         return None
 
 
+def p1_phone_capture(kp, label="📷 फोटो खींचें (दबाते ही camera खुलेगा)"):
+    """Phone par camera चुनने (Back / Selfie) का option देता है. Phone का अपना camera खुलता है (capture attribute),
+    isliye back camera bhi milta hai. Return: uploaded file ya None."""
+    import streamlit.components.v1 as _cmp
+    _f = st.radio("कौन-सा कैमरा इस्तेमाल करना है?", ["📷 पीछे वाला (Back)", "🤳 सामने वाला (Selfie)"],
+                  horizontal=True, key=kp + "_facing")
+    _mode = "environment" if _f.startswith("📷") else "user"
+    _up = st.file_uploader(label, type=["jpg", "jpeg", "png", "webp"], key=kp + "_file")
+    # file-picker ko seedha camera kholne wala banata hai (back = environment, front = user)
+    _cmp.html(
+        "<script>(function(){var m='" + _mode + "';function p(){try{var d=window.parent.document;"
+        "d.querySelectorAll('input[type=file]').forEach(function(i){"
+        "if(i.getAttribute('capture')!==m){i.setAttribute('capture',m);}"
+        "i.setAttribute('accept','image/*');});}catch(e){}}"
+        "p();setInterval(p,400);})();</script>",
+        height=0,
+    )
+    return _up
+
+
 def p1_cam_phone_page(tok):
     """QR scan karke phone me khulne wala chhota page — sirf photo kheenchna / chunna aur bhejna."""
     st.markdown(
@@ -368,11 +388,10 @@ def p1_cam_phone_page(tok):
     if not p1_cam_token_ok(tok):
         st.error("⚠️ यह QR पुराना / गलत है (या फोटो पहले ही कंप्यूटर पर पहुँच चुकी है)। कंप्यूटर पर नया QR बनाएँ।")
         return
-    st.caption("फोटो खींचें → नीचे '✅ कंप्यूटर पर भेजें' दबाएँ। पहली बार browser camera की permission माँगे तो 'Allow' करें।")
-    _shot = st.camera_input("📷 आवेदक की फोटो खींचें", key="p1_phone_cam_shot")
-    _pick = st.file_uploader("या फोन से फोटो चुनें / खींचें", type=["jpg", "jpeg", "png", "webp"], key="p1_phone_cam_pick")
-    _src = _shot if _shot is not None else _pick
+    st.caption("पहले कैमरा चुनें (पीछे वाला / सामने वाला) → फोटो खींचें → '✅ कंप्यूटर पर भेजें' दबाएँ।")
+    _src = p1_phone_capture("p1_phone_cam", "📷 आवेदक की फोटो खींचें (यहाँ दबाएँ)")
     if _src is not None:
+        st.image(_src.getvalue(), width=200, caption="आपकी खींची हुई फोटो")
         if st.button("✅ कंप्यूटर पर भेजें", type="primary", use_container_width=True, key="p1_phone_cam_send"):
             if p1_cam_save(tok, _src.getvalue()):
                 st.success("✅ फोटो कंप्यूटर पर भेज दी गई। अब आप यह पेज बंद कर सकते हैं।")
@@ -389,9 +408,8 @@ def p1_photo_camera_ui(kf, gen):
     _is_phone = (_m == "📱 Phone") or (_m == "Auto" and bool(_mobile))
 
     if _is_phone:
-        st.caption("📱 फोन का camera खुलेगा — पहली बार browser permission माँगे तो 'Allow' करें। "
-                   "(अगर front camera खुले तो '📤 Photo Upload' टैब में फोटो चुनते समय 'Take Photo' से back camera भी चल जाता है।)")
-        _shot = st.camera_input("📷 आवेदक की फोटो खींचें", key=kf("cam_shot") + f"_{gen}")
+        st.caption("📱 कैमरा चुनें (पीछे वाला / सामने वाला), फिर नीचे बटन दबाकर फोटो खींचें।")
+        _shot = p1_phone_capture(kf("cam_shot") + f"_{gen}", "📷 आवेदक की फोटो खींचें (यहाँ दबाएँ)")
         if _shot is not None:
             _u = p1_photo_prepare(_shot.getvalue())
             if _u:
