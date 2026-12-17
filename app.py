@@ -2966,7 +2966,7 @@ def p1_form_load():
             for _c in P1_FORM_COLUMNS:
                 if _c not in _d.columns:
                     _d[_c] = ""
-            return p1_fill_course_duration_df(p1_prune_to_master(_d[P1_FORM_COLUMNS]))
+            return p1_fill_course_duration_df(_d[P1_FORM_COLUMNS])
         except Exception:
             pass
     return pd.DataFrame(columns=P1_FORM_COLUMNS)
@@ -3084,7 +3084,8 @@ def p1_fill_course_duration_df(df):
             df[_col] = _v.where(~(_v.eq("") | _v.str.lower().eq("nan")), _dv)
     return df
 
-def p1_form_save(df_to_save, sync=True):
+def p1_form_save(df_to_save, sync=False):
+    # P1/P2/P3 ki entries sirf P1 file (P3 list) me jaati hain. Master (P8) me sirf P3 ke "Save to Master Database" button se jaati hain (sync=True).
     df_to_save = p1_fill_course_duration_df(df_to_save)
     df_to_save[P1_FORM_COLUMNS].to_csv(P1_FORM_FILE, index=False, encoding="utf-8-sig")
     if sync:
@@ -5720,6 +5721,34 @@ else:
                     if st.button("✖️ Edit बंद करें" if _p3_editing else "✏️ Edit करें", key="p3_edit_btn", use_container_width=True):
                         st.session_state["p3_edit_mode"] = not _p3_editing
                         st.rerun()
+            # 💾 P3 -> P8 Master Database: entries yahin se Master me jaati hain (uske baad P6/P7/Attendance sab apne-aap)
+            try:
+                _p3_mdf = load_live_data().fillna("").astype(str)
+                _p3_mids = {p67_row_id(_r) for _, _r in _p3_mdf.iterrows()}
+                _p3_fn_s = _p3_df["Form No."].astype(str).str.strip()
+                _p3_pending = int(((_p3_fn_s != "") & (~_p3_fn_s.isin(_p3_mids))).sum())
+            except Exception:
+                _p3_pending = None
+            with st.container(border=True):
+                _mc1, _mc2 = st.columns([3, 1])
+                with _mc1:
+                    if _p3_pending is None:
+                        st.caption("P8 Master Database की स्थिति अभी पढ़ी नहीं जा सकी।")
+                    elif _p3_pending:
+                        st.markdown(f"🟠 **{_p3_pending} एंट्री** अभी Master Database में नहीं गई है। नीचे का बटन दबाने पर सभी एंट्रियाँ P8 में जाएँगी और P6 / P7 / Attendance आदि में अपने-आप दिखेंगी।")
+                    else:
+                        st.markdown("🟢 सभी एंट्रियाँ Master Database में हैं। (बदलाव करने के बाद बटन फिर दबाएँ, तो Master में अपडेट हो जाएगा।)")
+                with _mc2:
+                    if st.button("💾 Save to Master Database", key="p3_save_master_btn", type="primary", use_container_width=True,
+                                 disabled=_p3_df.empty or _p3_editing,
+                                 help="Edit mode में पहले 💾 Save Changes दबाएँ।" if _p3_editing else "P3 की सभी एंट्रियाँ P8 Master Database में सेव करता है।"):
+                        try:
+                            _ad, _up = p1_sync_to_master(_p3_df[P1_FORM_COLUMNS].fillna("").astype(str))
+                            st.session_state["p3_del_msg"] = f"✅ Master Database में सेव हो गया — {_ad} नई, {_up} अपडेट।"
+                        except Exception as _e:
+                            st.session_state["p3_del_msg"] = f"⚠️ Master में सेव नहीं हो सका: {_e}"
+                        st.rerun()
+
             if _p3_locked:
                 st.markdown('<div class="p3-hint">🔒 अभी list सिर्फ़ देखने के लिए है। Edit, Delete और Form No. बनाने के टूल्स के लिए <b>🔓 Unlock करें</b> दबाएँ।</div>', unsafe_allow_html=True)
             else:
