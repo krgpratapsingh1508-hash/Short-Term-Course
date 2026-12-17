@@ -3046,6 +3046,23 @@ def p1_master_renumber(old_df, new_df):
     save_live_data(master)
 
 
+def p1_master_rename(changes):
+    """Edit me Form No. badalne par Master DB ka number bhi badalta hai. changes = [(purana_no, naam, naya_no)].
+    Pehle sab match hote hain, phir ek saath badlav (isliye do bacchon ke number aapas me badalna bhi chalta hai)."""
+    if not changes:
+        return
+    master = load_live_data()
+    plan = []
+    for o_no, nm, n_no in changes:
+        hit = master.index[(master["Admission Application Number"].astype(str).str.strip() == str(o_no).strip()) &
+                           (master["Student Name"].map(_p1_name_key) == _p1_name_key(nm))]
+        if len(hit):
+            plan.append((hit[0], str(n_no).strip()))
+    for idx, n_no in plan:
+        master.loc[idx, "Admission Application Number"] = n_no
+    save_live_data(master)
+
+
 def p1_default_course_duration(course, duration):
     """Course ka naam / Duration khali ho (type nahi kiya, ya phone se form ki photo me nahi mila) to ye default lagta hai."""
     c = str(course or "").strip()
@@ -4362,6 +4379,10 @@ def p3_edit_colcfg(df_all):
     _cfg = p1_photo_colcfg()
     for _col, _base in _lists.items():
         _cfg[_col] = st.column_config.SelectboxColumn(_col, options=_opts(_col, _base))
+    # Form No.: scroll list me utne hi number jitne bacchon ki entry hain (LAW001 ... LAW<n>), purane/alag number bhi rehte hain
+    _fn_base = [f"LAW{n:03d}" for n in range(1, len(df_all) + 1)]
+    _cfg["Form No."] = st.column_config.SelectboxColumn("Form No.", options=_opts("Form No.", _fn_base),
+                                                        help="List me से नया Form No. चुनें। एक Form No. दो बच्चों का नहीं हो सकता।")
     return _cfg
 
 
@@ -5761,11 +5782,26 @@ else:
                         _full.loc[_ed.index, P1_FORM_COLUMNS] = _ed[P1_FORM_COLUMNS]
                     else:
                         _full = _ed[P1_FORM_COLUMNS].reset_index(drop=True)
-                    p1_form_save(_full)
-                    st.session_state["p3_edit_mode"] = False
-                    st.session_state["p3_locked"] = True
-                    st.success("✅ बदलाव सेव हो गए — P3 फिर से Lock हो गया।")
-                    st.rerun()
+                    _fn_all = _full["Form No."].astype(str).str.strip()
+                    _dups = sorted(set(_fn_all[(_fn_all != "") & _fn_all.duplicated(keep=False)]))
+                    if _dups:
+                        st.error("⚠️ ये Form No. एक से ज़्यादा बच्चों को दिए गए हैं: " + ", ".join(_dups) + " — हर बच्चे का Form No. अलग रखें, फिर Save करें।")
+                    else:
+                        _chg = []
+                        for _i in _ed.index.intersection(_p3_df.index):
+                            _o = str(_p3_df.at[_i, "Form No."]).strip()
+                            _n = str(_ed.at[_i, "Form No."]).strip()
+                            if _o and _n and _o != _n:
+                                _chg.append((_o, _p3_df.at[_i, "Applicant Name (English)"] or _p3_df.at[_i, "Applicant Name (Hindi)"], _n))
+                        try:
+                            p1_master_rename(_chg)     # Master DB (P6/P7) me bhi naya Form No.
+                        except Exception as _e:
+                            st.warning(f"⚠️ Master में Form No. बदलने में समस्या: {_e}")
+                        p1_form_save(_full)
+                        st.session_state["p3_edit_mode"] = False
+                        st.session_state["p3_locked"] = True
+                        st.success("✅ बदलाव सेव हो गए — P3 फिर से Lock हो गया।")
+                        st.rerun()
 
                 # ---------------- 🖼️ फोटो Edit: बदलें / Crop / बिना Crop / Rotate / हटाएँ ----------------
                 with st.container(border=True):
