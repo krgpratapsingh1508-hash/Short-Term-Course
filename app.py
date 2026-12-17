@@ -997,8 +997,8 @@ def panel_desc(pid): return PANEL_META.get(pid, ("📂", ""))[1]
 
 DEFAULT_COLUMNS = [
     # --- P1/P3 form se aane wale columns ---
-    "Admission Application Number", "Admission Session", "Admission Year", "Admission Date",
-    "Student Name", "Photo", "Father Name", "Mother Name", "Date of Birth", "Category",
+    "Admission Application Number", "Photo", "Admission Session", "Admission Year", "Admission Date",
+    "Student Name", "Father Name", "Mother Name", "Date of Birth", "Category",
     "Subject", "Duration", "Mobile Number", "Email ID", "Address",
     # --- baaki panels se banne wale columns ---
     "Marks Obtained",   # P6/P7 ke marks isi column me save hote hain
@@ -2925,7 +2925,7 @@ P1_FORM_FILE = "p1_admission_form_entries.csv"
 P1_FORM_COLUMNS = [
     "Photo", "Form No.", "Session", "Category", "Class Studying",
     "Last Exam Year", "Last Exam Class", "Last Exam Marks Obtained", "Last Exam Marks Total", "Last Exam Percentage",
-    "Applied Certificate Course", "Duration", "Date of Birth",
+    "Applied Certificate Course", "Duration", "Department", "Date of Birth",
     "Applicant Name (Hindi)", "Applicant Name (English)",
     "Father Name", "Father Occupation", "Father Occupation Type",
     "Mother Name", "Mother Occupation", "Mother Occupation Type",
@@ -3135,7 +3135,8 @@ def _p3_sign_norm(lst):
     for i in range(3):
         _d = lst[i] if isinstance(lst, list) and i < len(lst) and isinstance(lst[i], dict) else {}
         out.append({"designation": str(_d.get("designation", P3_SIGN_DEFAULT[i]["designation"]) or "").strip(),
-                    "name": str(_d.get("name", "") or "").strip()})
+                    "name": str(_d.get("name", "") or "").strip(),
+                    "sign": str(_d.get("sign", "") or "").strip()})
     return out
 
 
@@ -3153,6 +3154,19 @@ def p3_sign_load():
 def p3_sign_save(cfg):
     with open(P3_SIGN_FILE, "w", encoding="utf-8") as _f:
         json.dump(cfg, _f, ensure_ascii=False, indent=2)
+
+
+def p3_sign_image_prepare(file_bytes):
+    """Upload ki hui signature image -> chhoti PNG data-URL (safed/transparent background ke saath). Kharab ho to ''."""
+    try:
+        from PIL import Image, ImageOps
+        _im = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes))).convert("RGBA")
+        _im.thumbnail((420, 160))
+        _buf = io.BytesIO()
+        _im.save(_buf, format="PNG", optimize=True)
+        return "data:image/png;base64," + base64.b64encode(_buf.getvalue()).decode()
+    except Exception:
+        return ""
 
 
 def p3_sign_for(cfg, course=""):
@@ -4718,7 +4732,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
     TOTAL_W = 1062 - SNO_W - PHOTO_W
     CH = 6.9                                       # ek akshar ka andaza (px) — Hindi/English dono ke liye surakshit
     # PDF/Print me ye columns nahi aate (Excel me rehte hain)
-    cols = [c for c in cols if c not in ("Entry Timestamp", "Place", "Form Date", "Photo")]
+    cols = [c for c in cols if c not in ("Entry Timestamp", "Place", "Form Date", "Photo", "Department")]
     # Course / Session / Duration header me likhe jate hain; sirf tab table me rakhte hain jab list me ek se zyada alag-alag value ho
     def _uniq(col):
         if col not in df_view.columns:
@@ -4729,6 +4743,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
                 seen.append(v)
         return seen
     _course_u, _sess_u, _dur_u = _uniq("Applied Certificate Course"), _uniq("Session"), _uniq("Duration")
+    _dept_u = _uniq("Department")      # 🏢 Department column ki value -> college ke naam ke niche "Organized by :- ..."
     # 🟢 Course / Duration khali ho to header me default dikhao (blank box nahi)
     if not _course_u:
         _course_u = [P1_DEFAULT_COURSE]
@@ -4924,7 +4939,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
             if pno == n_pages:
                 _sg = p3_sign_for(sign_cfg, _course_u[0] if len(_course_u) == 1 else "")
                 sign = '<div class="sign">' + "".join(
-                    f'<div>' + (f'<b class="sgn">{_esc(x["name"])}</b>' if x["name"] else '') + f'<span class="sgd">{_esc(x["designation"])}</span></div>'
+                    f'<div>' + (f'<img class="sgi" src="{x["sign"]}">' if x.get("sign") else '') + (f'<b class="sgn">{_esc(x["name"])}</b>' if x["name"] else '') + f'<span class="sgd">{_esc(x["designation"])}</span></div>'
                     for x in _sg) + '</div>'
 
             part = f" — Part {gi + 1} of {n_groups}" if n_groups > 1 else ""
@@ -4933,6 +4948,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
                 f'<div class="hd">{logo_html}<div class="ttl">'
                 f'<div class="hi">शासकीय कमलाराजा कन्या स्नातकोत्तर स्वशासी महाविद्यालय ग्वालियर (म.प्र.)</div>'
                 f'<div class="en">Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)</div>'
+                + (f'<div class="org">Organized by :- <b>{_esc(", ".join(_dept_u))}</b></div>' if _dept_u else '') +
                 f'<div class="sub">Short Term Vocational / Skill Based Certificate Course — Admission Form Entries</div></div>'
                 f'{right_logo_html}</div>'
                 f'{strip_html}'
@@ -4978,7 +4994,10 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
  tbody tr:nth-child(even) td{background:#F6F8FC;}
  th.c,td.c{text-align:center;}
  .sign{position:absolute;left:0;right:0;bottom:%dpx;display:flex;justify-content:space-between;padding:0 30px;font-size:11px;color:#333;}
- .sign div{border-top:1px solid #333;padding-top:4px;width:230px;text-align:center;line-height:1.3;}
+ .sign div{position:relative;border-top:1px solid #333;padding-top:4px;width:230px;text-align:center;line-height:1.3;}
+ .sign .sgi{position:absolute;left:50%%;bottom:100%%;transform:translateX(-50%%);max-height:44px;max-width:190px;margin-bottom:1px;}
+ .org{font-size:11.5px;font-weight:700;color:#0F2A4A;margin-top:1px;}
+ .org b{color:#A97A25;}
  .sign .sgn{display:block;font-size:12px;color:#0F2A4A;}
  .sign .sgd{display:block;font-size:10.5px;color:#444;}
  .ft{position:absolute;left:0;right:0;bottom:0;height:%dpx;border-top:1px solid #C9D3E0;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#666;padding:0 4px;}
@@ -4989,6 +5008,92 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
   .stph.none{font-size:9px;color:#999;text-align:center;padding-top:22px;line-height:13px;}
 """
     return css, "".join(out)
+
+def p3_pdf_print_html(css, pages, fname):
+    """📄 PDF डाउनलोड + 🖨️ Print buttons ka component-html (P3 jaisa hi). P8 me use hota hai."""
+    _h = """
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
+<style>
+ body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:transparent;}
+ .bar{display:flex;gap:16px;}
+ .bar button{flex:1;height:46px;border:0;border-radius:10px;color:#fff;font-size:15px;font-weight:700;cursor:pointer;
+   box-shadow:0 3px 8px rgba(0,0,0,.22);transition:all .15s;font-family:inherit;}
+ .bar button:hover{filter:brightness(1.08);transform:translateY(-1px);}
+ .bar button:disabled{opacity:.65;cursor:wait;}
+ #pdfBtn{background:linear-gradient(135deg,#E04B4B,#B02A2A);}
+ #prBtn{background:linear-gradient(135deg,#2F6FDB,#1B4A9C);}
+ #area{position:absolute;left:-12000px;top:0;width:1062px;background:#fff;}
+ __CSS__
+ @media print{ .bar{display:none;} #area{position:static;width:auto;} @page{size:A4 landscape;margin:8mm;} }
+</style>
+<div class="bar">
+  <button id="pdfBtn" onclick="mkpdf()">📄 PDF डाउनलोड</button>
+  <button id="prBtn" onclick="window.print()">🖨️ Print</button>
+</div>
+<div id="area">__PAGES__</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script>
+async function mkpdf(){
+  var b=document.getElementById('pdfBtn');
+  if(!window.html2pdf){alert('PDF library load nahi hui (internet check karein). Tab tak Print -> Save as PDF use karein.');return;}
+  b.disabled=true; b.textContent='⏳ बन रही है...';
+  try{
+    await document.fonts.load('400 14px "Noto Sans Devanagari"','अआइईकखगप्रताप');
+    await document.fonts.load('700 14px "Noto Sans Devanagari"','अआइईकखगप्रताप');
+    await document.fonts.ready;
+  }catch(e){}
+  var el=document.getElementById('area').cloneNode(true);
+  el.removeAttribute('id');
+  el.style.position='static'; el.style.left='0'; el.style.top='0'; el.style.width='1062px';
+  el.style.background='#fff'; el.style.color='#000';
+  html2pdf().set({margin:8,filename:'__FNAME__.pdf',image:{type:'jpeg',quality:0.98},
+    html2canvas:{scale:2,scrollX:0,scrollY:0,windowWidth:1062},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},
+    pagebreak:{mode:['css']}})
+   .from(el).save().then(function(){b.disabled=false;b.textContent='📄 PDF डाउनलोड';});
+}
+</script>
+"""
+    return _h.replace("__CSS__", css).replace("__PAGES__", pages).replace("__FNAME__", fname)
+
+
+def make_password_protected_zip_multi(files, password):
+    """files = {zip ke andar ka path: bytes}. AES-256 password-protected .zip (P8 backup)."""
+    import pyzipper
+    zip_buf = io.BytesIO()
+    with pyzipper.AESZipFile(zip_buf, "w", compression=pyzipper.ZIP_DEFLATED, encryption=pyzipper.WZ_AES) as zf:
+        zf.setpassword(password.encode("utf-8"))
+        for _name, _data in files.items():
+            zf.writestr(_name, _data)
+    return zip_buf.getvalue()
+
+
+def p8_photo_backup_files(p3_view_df):
+    """P8 backup zip ke liye: 'Photo List.xlsx' (S.No., Form No., Naam, Course, Photo) + photos/ folder (Form No._Naam.jpg)."""
+    _d = p3_view_df.fillna("").astype(str).reset_index(drop=True)
+    _lst = pd.DataFrame({
+        "S.No.": range(1, len(_d) + 1),
+        "Form No.": _d["Form No."] if "Form No." in _d.columns else "",
+        "Photo": _d["Photo"] if "Photo" in _d.columns else "",
+        "Applicant Name (English)": _d["Applicant Name (English)"] if "Applicant Name (English)" in _d.columns else "",
+        "Applicant Name (Hindi)": _d["Applicant Name (Hindi)"] if "Applicant Name (Hindi)" in _d.columns else "",
+        "Applied Certificate Course": _d["Applied Certificate Course"] if "Applied Certificate Course" in _d.columns else "",
+    })
+    _files = {"Photo List.xlsx": dataframe_to_excel_bytes(_lst, "Photo List")}
+    _used = set()
+    for _i, _r in _lst.iterrows():
+        _raw = p3_photo_bytes(_r["Photo"])
+        if not _raw:
+            continue
+        _ext = "png" if _raw[:4] == b"\x89PNG" else ("webp" if _raw[:4] == b"RIFF" else "jpg")
+        _base = re.sub(r"[^A-Za-z0-9._-]+", "_", f'{_r["Form No."]}_{_r["Applicant Name (English)"]}').strip("_") or f"photo_{_i + 1}"
+        _nm, _k = _base, 2
+        while _nm in _used:
+            _nm = f"{_base}_{_k}"; _k += 1
+        _used.add(_nm)
+        _files[f"photos/{_nm}.{_ext}"] = _raw
+    return _files
+
 
 def p3_build_report_pages_grouped(df_view, cols, logo_uri="", right_logo_uri="", show_photo=False, sign_cfg=None):
     """Session alag ho ya Course alag ho to uske liye alag page(s) banata hai.
@@ -5472,6 +5577,8 @@ else:
                                        placeholder=P1_DEFAULT_COURSE, help="खाली छोड़ेंगे तो Save पर यही नाम अपने आप लग जाएगा।")
             p1_duration = c2.text_input("अवधि / Duration", key=_k("duration"),
                                         placeholder=P1_DEFAULT_DURATION, help="खाली छोड़ेंगे तो Save पर यही अवधि अपने आप लग जाएगी।")
+            p1_dept = st.text_input("विभाग / Department (Print / PDF में कॉलेज के नाम के नीचे 'Organized by' में आएगा)", key=_k("dept"),
+                                    placeholder="जैसे: Department of Law")
             p1_dob = st.date_input("जन्मतिथि / Date of Birth", value=None, min_value=pd.Timestamp(1970, 1, 1).date(), max_value=pd.Timestamp.now().date(), format="DD/MM/YYYY", key=_k("dob"))
 
             p1_name_hi = st.text_input("1. आवेदक का पूरा नाम (हिन्दी में) / Full Name of Applicant (in Hindi)", key=_k("name_hi"))
@@ -5550,6 +5657,7 @@ else:
                         "Last Exam Marks Obtained": p1_ex_obt.strip(), "Last Exam Marks Total": p1_ex_tot.strip(),
                         "Last Exam Percentage": _pct,
                         "Applied Certificate Course": p1_default_course_duration(p1_course, p1_duration)[0], "Duration": p1_default_course_duration(p1_course, p1_duration)[1],
+                        "Department": p1_dept.strip(),
                         "Date of Birth": p1_dob.strftime("%d/%m/%Y") if p1_dob else "",
                         "Applicant Name (Hindi)": p1_name_hi.strip(), "Applicant Name (English)": p1_name_en.strip().upper(),
                         "Photo": st.session_state.get("p1_photo_url", ""),
@@ -6040,7 +6148,7 @@ else:
 .st-key-p3_excel_download button:hover{filter:brightness(1.08);transform:translateY(-1px);border:0;}
 .st-key-p3_excel_download button p,.st-key-p3_excel_download button span{color:#fff !important;font-weight:700;font-size:15px;}
 </style>""", unsafe_allow_html=True)
-                _p3_print_options = [c for c in P1_FORM_COLUMNS if c not in ("Entry Timestamp", "Place", "Form Date", "Photo")]
+                _p3_print_options = [c for c in P1_FORM_COLUMNS if c not in ("Entry Timestamp", "Place", "Form Date", "Photo", "Department")]
                 _p3_default_print = [c for c in ["Form No.", "Applicant Name (English)", "Applicant Name (Hindi)",
                                                  "Father Name", "Father Occupation", "Father Occupation Type",
                                                  "Mother Name", "Mother Occupation", "Mother Occupation Type",
@@ -6079,7 +6187,25 @@ else:
                             _kn = f"p3_sg_{abs(hash(_sg_sel))}_{_i}_n"
                             _d_ = _x1.text_input(f"पद {_i + 1}", value=_sg_cur[_i]["designation"], key=_kd, label_visibility="collapsed")
                             _n_ = _x2.text_input(f"नाम {_i + 1}", value=_sg_cur[_i]["name"], key=_kn, label_visibility="collapsed", placeholder="नाम लिखें")
-                            _sg_new.append({"designation": _d_.strip(), "name": _n_.strip()})
+                            # ✍️ Signature image upload (PNG / JPG) — Print / PDF me naam ke upar, line ke upar chhapegi
+                            _u1, _u2 = st.columns([2, 1])
+                            _up_ = _u1.file_uploader(f"✍️ हस्ताक्षर {_i + 1} (Signature image upload)", type=["png", "jpg", "jpeg", "webp"],
+                                                     key=f"p3_sg_{abs(hash(_sg_sel))}_{_i}_up")
+                            _old_sign = _sg_cur[_i].get("sign", "")
+                            _rm_ = False
+                            with _u2:
+                                if _up_ is not None:
+                                    _pv = p3_sign_image_prepare(_up_.getvalue())
+                                    if _pv:
+                                        st.image(p3_photo_bytes(_pv), width=110)
+                                elif _old_sign:
+                                    st.image(p3_photo_bytes(_old_sign), width=110)
+                                    _rm_ = st.checkbox("हटाएँ", key=f"p3_sg_{abs(hash(_sg_sel))}_{_i}_rm")
+                            if _up_ is not None:
+                                _sign_val = p3_sign_image_prepare(_up_.getvalue()) or _old_sign
+                            else:
+                                _sign_val = "" if _rm_ else _old_sign
+                            _sg_new.append({"designation": _d_.strip(), "name": _n_.strip(), "sign": _sign_val})
                         _sb1, _sb2 = st.columns(2)
                         with _sb1:
                             if st.button("💾 Signature List सेव करें", key="p3_sg_save", type="primary", use_container_width=True):
@@ -7216,16 +7342,47 @@ setTimeout(fit,400);
                         p15_excel_bytes = dataframe_to_excel_bytes(ordered_db_view, "Master Database")
                         p15_inner_filename = f"master_database_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx"
                         # 🔒 Password-protected .zip (asli, tested AES encryption) — andar wahi .xlsx file hai
-                        p15_zip_bytes = make_password_protected_zip(p15_excel_bytes, p15_inner_filename, "15081999")
+                        # 📦 Backup zip: Master Excel + Photo List (Excel) + photos/ folder (हर फोटो अलग फ़ाइल)
+                        _p8_pv = p3_order_columns(p15_build_p3_style_view(live_db_for_display))
+                        _p8_files = {p15_inner_filename: p15_excel_bytes}
+                        try:
+                            _p8_files.update(p8_photo_backup_files(_p8_pv))
+                        except Exception as _p8_ph_err:
+                            st.warning(f"Photo List / photos बनाने में समस्या: {_p8_ph_err}")
+                        p15_zip_bytes = make_password_protected_zip_multi(_p8_files, "15081999")
                         st.download_button(
-                            label=f"📥 Download Excel File (.zip, password-protected) — कुल {len(ordered_db_display)} रिकॉर्ड्स 🔒",
+                            label=f"📥 Download Backup (.zip: Excel + Photo List + Photos, password-protected) — कुल {len(ordered_db_display)} रिकॉर्ड्स 🔒",
                             data=p15_zip_bytes,
                             file_name=f"master_database_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.zip",
                             mime="application/zip",
                             use_container_width=True,
                             key="p15_master_db_download_excel_btn"
                         )
-                        st.caption("🔒 यह ZIP पासवर्ड-प्रोटेक्टेड है — extract करते समय सही पासवर्ड डालना ज़रूरी होगा, तभी अंदर की Excel फ़ाइल खुलेगी।")
+                        st.caption("🔒 यह ZIP पासवर्ड-प्रोटेक्टेड है — अंदर: Master Excel, Photo List.xlsx और photos/ फ़ोल्डर (हर फोटो Form No._Name से)। extract करते समय सही पासवर्ड ज़रूरी है।")
+
+                        # 🖨️ P8 Print / 📄 PDF — P3 जैसा ही (कॉलेज header, Organized by, signature सहित)
+                        with st.container(border=True):
+                            st.markdown(f"**🖨️ Print / 📄 PDF** — ऊपर की list की `{len(_p8_pv)}` एंट्री (जितनी दिख रही हैं)।")
+                            _p8_opts = [c for c in P1_FORM_COLUMNS if c not in ("Entry Timestamp", "Place", "Form Date", "Photo", "Department")]
+                            _p8_def = [c for c in ["Form No.", "Applicant Name (English)", "Applicant Name (Hindi)", "Father Name", "Father Occupation",
+                                                   "Father Occupation Type", "Mother Name", "Mother Occupation", "Mother Occupation Type",
+                                                   "Category", "Date of Birth", "Mobile No."] if c in _p8_opts]
+                            with st.expander("🖨️ Print / PDF में कौन से columns आएँ"):
+                                _p8_cols = st.multiselect("Print / PDF columns:", _p8_opts, default=_p8_def, key="p8_print_cols")
+                            if not _p8_cols:
+                                _p8_cols = _p8_def
+                            _p8_photo_on = st.session_state.get("p8_print_photo", False)
+                            st.button("❌ Photo column हटाएँ (PDF / Print)" if _p8_photo_on else "📷 Photo column जोड़ें (PDF / Print)",
+                                      key="p8_print_photo_btn", use_container_width=True,
+                                      type="primary" if _p8_photo_on else "secondary",
+                                      on_click=lambda: st.session_state.update(p8_print_photo=not st.session_state.get("p8_print_photo", False)))
+                            _p8_fname = f"master_database_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}"
+                            _p8_css, _p8_pages, _p8_grp = p3_build_report_pages_grouped(
+                                _p8_pv, _p8_cols,
+                                find_college_logo_uri() or get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png")),
+                                find_short_term_logo_uri(), show_photo=_p8_photo_on, sign_cfg=p3_sign_load())
+                            components.html(p3_pdf_print_html(_p8_css, _p8_pages, _p8_fname), height=56)
+                            st.caption("📄 PDF / 🖨️ Print A4 Landscape में बनता है। Signature और Department (Organized by) P3 की सेटिंग से आते हैं।")
                     except Exception as p15_xl_err:
                         st.error(f"Excel फ़ाइल बनाने में समस्या आई: {p15_xl_err} (requirements.txt में `openpyxl` और `pyzipper` जोड़ें)")
 
@@ -7242,7 +7399,7 @@ setTimeout(fit,400);
                         # लॉक मोड: केवल डेटा व्यू करने के लिए (Read-Only) — हेडर और पहली रो के बीच सर्च बॉक्स के साथ
                         st.caption("🔒 लिस्ट अभी **Locked** है — रो Delete/Edit करने के लिए ऊपर **🔓 लिस्ट अनलॉक करें (Editable)** बटन दबाएं।")
                         # 📋 P3 jaise columns (Form No., Session, Category, Class Studying, ... Mobile No., Email ID ...)
-                        render_inline_filter_table(p15_build_p3_style_view(live_db_for_display), height=520)
+                        render_inline_filter_table(p3_order_columns(p15_build_p3_style_view(live_db_for_display)), height=520)
                     else:
                         # अनलॉक मोड: ग्रिड एडिटिंग और रो डिलीट करने के लिए एक्टिवेट
                         if st.session_state.admin_unhide_edit:
