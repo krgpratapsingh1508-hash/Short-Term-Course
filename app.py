@@ -7658,14 +7658,14 @@ setTimeout(fit,400);
                             try:
                                 with st.spinner("Backup बन रहा है..."):
                                     _bz, _bn, _bp = p8_build_backup_zip()
-                                st.session_state["p8_backup_zip"] = (_bz, _bn, _bp, pd.Timestamp.now().strftime("%Y%m%d_%H%M"))
+                                st.session_state["p8_backup_zip"] = (_bz, _bn, _bp, pd.Timestamp.now(tz="Asia/Kolkata").strftime("%d-%m-%Y %I-%M %p"))
                             except Exception as _bk_err:
                                 st.session_state.pop("p8_backup_zip", None)
                                 st.error(f"Backup बनाने में समस्या आई: {_bk_err} (requirements.txt में `openpyxl` और `Pillow` जोड़ें)")
                         _bkd = st.session_state.get("p8_backup_zip")
                         if _bkd:
                             st.download_button(f"📥 Backup ZIP डाउनलोड करें — {_bkd[1]} रिकॉर्ड, {_bkd[2]} फोटो",
-                                               data=_bkd[0], file_name=f"P8_backup_{_bkd[3]}.zip", mime="application/zip",
+                                               data=_bkd[0], file_name=f"Short Term Course Master Data {_bkd[3]}.zip", mime="application/zip",
                                                key="p8_backup_dl", use_container_width=True)
 
                 with st.container(border=True):
