@@ -5911,8 +5911,12 @@ async function mkpdf(){
                     st.caption("📄 PDF / 🖨️ Print A4 Landscape में बनता है। PDF बनने में कुछ सेकंड लग सकते हैं।")
 
                     # 👁️ Print / PDF Preview — jo page PDF / Print me banenge, wahi download se pehle yahan dikhte hain
-                    _p3_prev_on = st.toggle("👁️ Print / PDF का Preview दिखाएँ", key="p3_preview_on",
-                                            help="PDF / Print में जैसा दिखेगा, वैसा ही पेज यहाँ पहले देख लें।")
+                    # बड़ा button: एक बार दबाने पर Preview खुलेगा, दोबारा दबाने पर बंद
+                    _p3_prev_on = st.session_state.get("p3_preview_on", False)
+                    st.button("✖️ Preview बंद करें" if _p3_prev_on else "👁️ Print / PDF का Preview देखें",
+                              key="p3_preview_btn", use_container_width=True,
+                              type="secondary" if _p3_prev_on else "primary",
+                              on_click=lambda: st.session_state.update(p3_preview_on=not st.session_state.get("p3_preview_on", False)))
                     if _p3_prev_on:
                         _p3_prev_html = """
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
