@@ -3158,7 +3158,7 @@ def p3_sign_for(cfg, course=""):
 
 # ---- P3 list: column ka kram + Ascending/Descending sort ----
 P3_VIEW_FIRST = [
-    "Form No.", "Session", "Applicant Name (English)", "Applicant Name (Hindi)",
+    "Form No.", "Photo", "Session", "Applicant Name (English)", "Applicant Name (Hindi)",
     "Father Name", "Father Occupation", "Father Occupation Type",
     "Mother Name", "Mother Occupation", "Mother Occupation Type",
     "Date of Birth", "Category",
@@ -3166,7 +3166,7 @@ P3_VIEW_FIRST = [
 
 
 def p3_order_columns(df):
-    """Form No., Session, English naam, Hindi naam, Father, Mother, DOB, Category ... phir baaki sab (Photo bhi baaki me)."""
+    """Form No., Photo, Session, English naam, Hindi naam, Father, Mother, DOB, Category ... phir baaki sab."""
     _first = [c for c in P3_VIEW_FIRST if c in df.columns]
     return df[_first + [c for c in df.columns if c not in _first]]
 
@@ -5918,13 +5918,40 @@ else:
                                 _ph_mode = "none"
                                 if _ph_mode_lbl.startswith("✂️"):
                                     _ph_mode = "manual"
-                                    _s1, _s2 = st.columns(2)
-                                    with _s1:
-                                        _cl = st.slider("बाएँ से काटें %", 0, 80, 0, key=f"p3_ph_l_{_kk}")
-                                        _ct = st.slider("ऊपर से काटें %", 0, 80, 0, key=f"p3_ph_t_{_kk}")
-                                    with _s2:
-                                        _cr = st.slider("दाएँ से काटें %", 0, 80, 0, key=f"p3_ph_r_{_kk}")
-                                        _cb = st.slider("नीचे से काटें %", 0, 80, 0, key=f"p3_ph_b_{_kk}")
+                                    _ck = {s: f"p3_ph_{s}_{_kk}" for s in ("l", "r", "t", "b")}
+
+                                    def _ph_crop_reset(_keys=tuple(_ck.values())):
+                                        for _k in _keys:
+                                            st.session_state[_k] = 0
+
+                                    st.markdown(
+                                        '<div style="background:linear-gradient(90deg,#1565c0,#42a5f5);color:#fff;padding:8px 14px;'
+                                        'border-radius:10px 10px 0 0;font-weight:700;font-size:15px;">✂️ Crop — हर तरफ़ से कितना % काटना है</div>'
+                                        '<div style="border:1px solid rgba(21,101,192,.35);border-top:none;border-radius:0 0 10px 10px;'
+                                        'padding:4px 12px 2px 12px;margin-bottom:8px;font-size:12px;opacity:.8;">'
+                                        '＋ / － दबाएँ या नंबर लिखें। बीच के चित्र में नीला हिस्सा = जो फोटो बचेगी।</div>',
+                                        unsafe_allow_html=True)
+                                    _nk = dict(min_value=0, max_value=80, value=0, step=1, format="%d")
+                                    _g1 = st.columns([1, 1.3, 1])
+                                    _ct = _g1[1].number_input("⬆️ ऊपर से (%)", key=_ck["t"], **_nk)
+                                    _g2 = st.columns([1, 1.3, 1])
+                                    _cl = _g2[0].number_input("⬅️ बाएँ से (%)", key=_ck["l"], **_nk)
+                                    _mid = _g2[1].empty()
+                                    _cr = _g2[2].number_input("➡️ दाएँ से (%)", key=_ck["r"], **_nk)
+                                    _g3 = st.columns([1, 1.3, 1])
+                                    _cb = _g3[1].number_input("⬇️ नीचे से (%)", key=_ck["b"], **_nk)
+                                    _keep_w, _keep_h = 100 - _cl - _cr, 100 - _ct - _cb
+                                    _ok = _keep_w >= 10 and _keep_h >= 10
+                                    _mid.markdown(
+                                        '<div style="position:relative;height:96px;margin-top:6px;border:2px dashed #90a4ae;border-radius:8px;'
+                                        'background:rgba(144,164,174,.15);overflow:hidden;">'
+                                        + (f'<div style="position:absolute;left:{_cl}%;right:{_cr}%;top:{_ct}%;bottom:{_cb}%;'
+                                           'background:rgba(30,136,229,.55);border:2px solid #1565c0;border-radius:4px;"></div>' if _ok else
+                                           '<div style="padding:30px 6px;text-align:center;color:#c62828;font-weight:700;font-size:12px;">⚠️ बहुत ज़्यादा कट रहा है</div>')
+                                        + '</div>'
+                                        + f'<div style="text-align:center;font-size:12px;margin-top:2px;">बचेगा: <b>{max(_keep_w, 0)}% × {max(_keep_h, 0)}%</b></div>',
+                                        unsafe_allow_html=True)
+                                    st.button("🔄 Crop Reset (सब 0)", key=f"p3_ph_rst_{_kk}", on_click=_ph_crop_reset, use_container_width=True)
                                     _ph_crop = (_cl, _cr, _ct, _cb)
                                 elif _ph_mode_lbl.startswith("🪪"):
                                     _ph_mode = "passport"
