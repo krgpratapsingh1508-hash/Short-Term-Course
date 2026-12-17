@@ -4548,7 +4548,23 @@ def find_college_logo_uri():
 def find_short_term_logo_uri():
     return find_logo_uri("short") or find_logo_uri("stcc") or find_logo_uri("krgc")
 
-def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_override=None):
+def p3_print_photo_tag(photo_val):
+    """Print / PDF ke liye chhoti photo (<img>). 7:9 ke safed frame me poori photo - na kategi, na khinchegi."""
+    _raw = p3_photo_bytes(photo_val)
+    if _raw:
+        try:
+            from PIL import Image, ImageOps
+            _im = ImageOps.exif_transpose(Image.open(io.BytesIO(_raw))).convert("RGB")
+            _im = ImageOps.pad(_im, (168, 216), color="white")
+            _buf = io.BytesIO()
+            _im.save(_buf, format="JPEG", quality=85)
+            return f'<img class="stph" src="data:image/jpeg;base64,{base64.b64encode(_buf.getvalue()).decode()}">'
+        except Exception:
+            pass
+    return '<div class="stph none">फोटो<br>नहीं</div>'
+
+
+def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_override=None, show_photo=False):
     """P3 ki list ke liye saaf A4-landscape report (HTML pages).
     - Text wrap hota hai (shabd beech se nahi katte).
     - Agar columns zyada hain to unhe kai "hisso" me baant diya jata hai; har hisse me Form No. + Naam saath rehta hai,
@@ -4561,7 +4577,9 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
     SIGN_H = 56
     LINE_H, CELL_PAD = 14, 10
     SNO_W = 46
-    TOTAL_W = 1062 - SNO_W
+    PHOTO_W = 70 if show_photo else 0
+    PHOTO_ROW_H = 83 if show_photo else 0           # photo (72px) + cell padding
+    TOTAL_W = 1062 - SNO_W - PHOTO_W
     CH = 6.9                                       # ek akshar ka andaza (px) — Hindi/English dono ke liye surakshit
     # PDF/Print me ye columns nahi aate (Excel me rehte hain)
     cols = [c for c in cols if c not in ("Entry Timestamp", "Place", "Form Date", "Photo")]
@@ -4697,6 +4715,8 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
     # har hisse ke liye pages banao — pehle poori list EK page me fit karne ki koshish (font chhota karte hue)
     built = []   # (group_cols, widths, pages(list of row index lists), head_h, row_h)
     FS_STEPS = [10.5, 10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5]
+    if show_photo and n_rows * PHOTO_ROW_H + SIGN_H > CAP:
+        FS_STEPS = [9]                               # ek page me aana mumkin nahi, to font bekar me chhota na karo
     if fs_override:
         FS_STEPS = [fs_override]
     fs = FS_STEPS[0]
@@ -4711,6 +4731,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
             widths = [w * scale for w in want] if scale >= 1 else [_want(c)[1] * (TOTAL_W / sum(_want(x)[1] for x in gcols)) for c in gcols]
             head_h = max(_lines(c, widths[j]) for j, c in enumerate(gcols)) * LINE_H + CELL_PAD + 2
             row_h = [max(_lines(rows_all[c][i], widths[j]) for j, c in enumerate(gcols)) * LINE_H + CELL_PAD for i in range(n_rows)]
+            row_h = [max(h, PHOTO_ROW_H) for h in row_h]
             if head_h + sum(row_h) + SIGN_H <= CAP:
                 break                                 # sab ek page me aa gaya
         pages, cp, used = [], [], head_h
@@ -4733,14 +4754,17 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
     now = pd.Timestamp.now().strftime("%d/%m/%Y %H:%M")
     logo_html = f'<img class="logo" src="{logo_uri}">' if logo_uri else '<div class="logo ph">🏛️</div>'
     right_logo_html = f'<img class="logo" src="{right_logo_uri}">' if right_logo_uri else '<div class="logo" style="border:none"></div>'
+    photos = []
+    if show_photo:
+        photos = [p3_print_photo_tag(df_view["Photo"].iloc[i] if "Photo" in df_view.columns else "") for i in range(n_rows)]
     out, pno = [], 0
     for gi, (gcols, widths, pages, head_h, row_h) in enumerate(built):
-        colgroup = f'<col style="width:{SNO_W}px">' + "".join(f'<col style="width:{w:.1f}px">' for w in widths)
-        thead = "<thead><tr><th class='c'>S.No.</th>" + "".join(f"<th>{_esc('विद्यार्थी / Student (नाम · पिता · माता)' if c == _STU else ('पिछली परीक्षा / Last Exam' if c == _LEX else c))}</th>" for c in gcols) + "</tr></thead>"
+        colgroup = f'<col style="width:{SNO_W}px">' + (f'<col style="width:{PHOTO_W}px">' if show_photo else "") + "".join(f'<col style="width:{w:.1f}px">' for w in widths)
+        thead = "<thead><tr><th class='c'>S.No.</th>" + ("<th class='c'>फोटो</th>" if show_photo else "") + "".join(f"<th>{_esc('विद्यार्थी / Student (नाम · पिता · माता)' if c == _STU else ('पिछली परीक्षा / Last Exam' if c == _LEX else c))}</th>" for c in gcols) + "</tr></thead>"
         for pi, idxs in enumerate(pages):
             pno += 1
             body = "".join(
-                "<tr><td class='c'>" + str(i + 1) + "</td>" + "".join(f"<td>{rows_html[c][i]}</td>" for c in gcols) + "</tr>" for i in idxs
+                "<tr><td class='c'>" + str(i + 1) + "</td>" + (f"<td>{photos[i]}</td>" if show_photo else "") + "".join(f"<td>{rows_html[c][i]}</td>" for c in gcols) + "</tr>" for i in idxs
             )
             table = f'<table><colgroup>{colgroup}</colgroup>{thead}<tbody>{body}</tbody></table>' if idxs else ""
             sign = ""
@@ -4801,9 +4825,14 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
  .sign div{border-top:1px solid #333;padding-top:4px;width:230px;text-align:center;}
  .ft{position:absolute;left:0;right:0;bottom:0;height:%dpx;border-top:1px solid #C9D3E0;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#666;padding:0 4px;}
 """ % (PAGE_H, fs, LINE_H, fs + 1, fs + 1, fs + 1, FOOT_H + 6, FOOT_H)
+    if show_photo:
+        css += """
+  .stph{display:block;width:56px;height:72px;margin:0 auto;border:1px solid #C9D3E0;background:#fff;}
+  .stph.none{font-size:9px;color:#999;text-align:center;padding-top:22px;line-height:13px;}
+"""
     return css, "".join(out)
 
-def p3_build_report_pages_grouped(df_view, cols, logo_uri="", right_logo_uri=""):
+def p3_build_report_pages_grouped(df_view, cols, logo_uri="", right_logo_uri="", show_photo=False):
     """Session alag ho ya Course alag ho to uske liye alag page(s) banata hai.
     Har (Course, Session) group ke apne header chips, apni S.No., apna Total aur aakhri page par apni signature line hoti hai.
     Page number poori report me 1..N chalta hai. Return: (css, pages_html, groups_info) — groups_info = [(course, session, count), ...]"""
@@ -4818,14 +4847,14 @@ def p3_build_report_pages_grouped(df_view, cols, logo_uri="", right_logo_uri="")
     _order = sorted(set(_keys))                       # pehle Course (A→Z), phir Session
     _groups = [[i for i, k in enumerate(_keys) if k == ko] for ko in _order]
     if len(_groups) <= 1:
-        _css, _pg = p3_build_report_pages(_df, cols, logo_uri, right_logo_uri)
+        _css, _pg = p3_build_report_pages(_df, cols, logo_uri, right_logo_uri, show_photo=show_photo)
         return _css, _pg, [(_cc.iloc[0] if len(_cc) else "", _ss.iloc[0] if len(_ss) else "", len(_df))]
 
     def _fs_of(css):
         _m = _re.search(r"table\{[^}]*font-size:([\d.]+)px", css)
         return float(_m.group(1)) if _m else None
     # pass 1: har group ka font-size nikalo; poori report me CSS ek hi hai, isliye sabse chhota font sab par lagao
-    _fs_all = [_fs_of(p3_build_report_pages(_df.iloc[g].reset_index(drop=True), cols, logo_uri, right_logo_uri)[0]) for g in _groups]
+    _fs_all = [_fs_of(p3_build_report_pages(_df.iloc[g].reset_index(drop=True), cols, logo_uri, right_logo_uri, show_photo=show_photo)[0]) for g in _groups]
     _fs_all = [f for f in _fs_all if f]
     _fs_use = min(_fs_all) if _fs_all else None
     css_out, parts, info = "", [], []
@@ -4834,7 +4863,7 @@ def p3_build_report_pages_grouped(df_view, cols, logo_uri="", right_logo_uri="")
         for _col, _ser in (("Applied Certificate Course", _cc), ("Session", _ss)):
             if _col in _sub.columns:
                 _sub[_col] = _ser.iloc[g[0]]          # spelling / space ka farak ho to ek hi naam header me aaye
-        css_out, _pg = p3_build_report_pages(_sub, cols, logo_uri, right_logo_uri, fs_override=_fs_use)
+        css_out, _pg = p3_build_report_pages(_sub, cols, logo_uri, right_logo_uri, fs_override=_fs_use, show_photo=show_photo)
         parts.append(_pg)
         info.append((_cc.iloc[g[0]], _ss.iloc[g[0]], len(g)))
     _html = "".join(parts)
@@ -5783,11 +5812,18 @@ else:
                     if not _p3_print_cols:
                         _p3_print_cols = _p3_default_print
 
+                    # 📷 Photo column: ek baar dabane par PDF / Print me judega, dobara dabane par hatega
+                    _p3_photo_on = st.session_state.get("p3_print_photo", False)
+                    st.button("❌ Photo column हटाएँ (PDF / Print)" if _p3_photo_on else "📷 Photo column जोड़ें (PDF / Print)",
+                              key="p3_print_photo_btn", use_container_width=True,
+                              type="primary" if _p3_photo_on else "secondary",
+                              on_click=lambda: st.session_state.update(p3_print_photo=not st.session_state.get("p3_print_photo", False)))
+
                     _fname = f"admission_form_entries_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}"
                     _p3_css, _p3_pages, _p3_grp = p3_build_report_pages_grouped(
                         _p3_view, _p3_print_cols,
                         find_college_logo_uri() or get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png")),
-                        find_short_term_logo_uri())
+                        find_short_term_logo_uri(), show_photo=_p3_photo_on)
                     if len(_p3_grp) > 1:
                         st.info(f"📑 Course / Session अलग-अलग हैं, इसलिए PDF / Print में {len(_p3_grp)} अलग हिस्से बनेंगे (हर हिस्से के अलग page): "
                                 + " | ".join(f"{c or '—'} · {se or '—'} ({n})" for c, se, n in _p3_grp))
