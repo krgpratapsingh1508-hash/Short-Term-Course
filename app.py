@@ -4306,6 +4306,30 @@ def p2_expand_uploads(files):
     return _items, _errs
 
 
+def p3_edit_colcfg(df_all):
+    """P3 Edit mode: kuch columns me scroll list. Pehle se bhari value waisi hi dikhti hai; cell kholne par list aati hai."""
+    def _opts(col, base):
+        _out = list(base)
+        if col in df_all.columns:
+            for _v in sorted(df_all[col].dropna().astype(str).unique()):
+                if _v.strip() and _v.strip().lower() != "nan" and _v not in _out:
+                    _out.append(_v)
+        return _out
+    _lists = {
+        "Applied Certificate Course": [P1_DEFAULT_COURSE],
+        "Session": ["2026-2027"],
+        "Category": ["S.C.", "S.T.", "O.B.C.", "P.H.", "Mino", "Gen."],
+        "Duration": [P1_DEFAULT_DURATION],
+        "Father Occupation Type": ["", "Govt", "Non Govt"],
+        "Mother Occupation Type": ["", "Govt", "Non Govt"],
+        "Place": ["Gwalior"],
+    }
+    _cfg = p1_photo_colcfg()
+    for _col, _base in _lists.items():
+        _cfg[_col] = st.column_config.SelectboxColumn(_col, options=_opts(_col, _base))
+    return _cfg
+
+
 def p1_photo_colcfg():
     """Photo column ko tables me base64 text ki jagah chhoti image ki tarah dikhane ke liye."""
     try:
@@ -5662,7 +5686,7 @@ else:
             if _p3_editing:
                 st.info("✏️ सेल पर डबल-क्लिक करके बदलें। रो हटाने के लिए उसे चुनकर Delete दबाएँ (Delete सिर्फ़ तब, जब सभी Search खाली हों)। फिर 'Save Changes' दबाएँ।")
                 _p3_edit = st.data_editor(_p3_view, num_rows="fixed" if _p3_filtered else "dynamic",
-                                          use_container_width=True, hide_index=True, key="p3_editor", column_config=p1_photo_colcfg())
+                                          use_container_width=True, hide_index=True, key="p3_editor", column_config=p3_edit_colcfg(_p3_df))
                 if st.button("💾 Save Changes", type="primary", key="p3_save_changes"):
                     _full = _p3_df.copy()
                     _ed = _p3_edit.fillna("").astype(str)
