@@ -5196,6 +5196,244 @@ def p8_photo_sign_list_html(df_view, cols, logo_uri, right_logo_uri, sign_cfg, a
     ).encode("utf-8")
 
 
+# ==========================================================
+# 💾 P8 BACKUP ZIP  (Master Excel + photos folder + sign_list folder)  &  ♻️ RESTORE
+#   backup.zip
+#   ├── master_database.xlsx                 (poora Master Database)
+#   ├── admission_entries_P3.csv             (P3 ki poori details — restore ke liye)
+#   ├── photos/<FormNo>_<NAME>.jpg           (sab students ki photo)
+#   └── sign_list/
+#       ├── sign_list.xlsx                   (har Course ki alag sheet)
+#       ├── signatories.json                 (pad / naam / Department)
+#       └── signatures/                      (upload ki hui sign ki photos)
+# ZIP / Excel par koi password nahi — password sirf Download karne se pehle poocha jaata hai.
+# ==========================================================
+P8_BACKUP_PASSWORD = "15081999"
+
+
+def _p8_img_ext(b):
+    if b[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if b[:4] == b"RIFF":
+        return "webp"
+    return "jpg"
+
+
+def _p8_safe(v, n=40):
+    return re.sub(r"[^\w\-]+", "_", str(v or "").strip(), flags=re.U).strip("_")[:n] or "x"
+
+
+def _p8_bytes_to_uri(b):
+    _mime = {"png": "image/png", "webp": "image/webp", "jpg": "image/jpeg"}[_p8_img_ext(b)]
+    return f"data:{_mime};base64," + base64.b64encode(b).decode()
+
+
+def p8_sign_list_xlsx(pv, cfg):
+    """Har Course ki ek alag sheet: S.No., Photo, Form No., Naam, Father, Signature (khali) + neeche 3 hastakshar (sign ke saath)."""
+    from openpyxl import Workbook
+    from openpyxl.drawing.image import Image as XlImg
+    from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
+    from PIL import Image as PILImage
+    wb = Workbook()
+    wb.remove(wb.active)
+    thin = Side(style="thin", color="999999")
+    box = Border(left=thin, right=thin, top=thin, bottom=thin)
+    _crs = pv["Applied Certificate Course"].astype(str).str.strip().replace({"": P1_DEFAULT_COURSE, "nan": P1_DEFAULT_COURSE})
+    used = set()
+
+    def _xl_img(raw, w, h):
+        im = PILImage.open(io.BytesIO(raw))
+        if im.mode in ("RGBA", "LA", "P"):
+            im = im.convert("RGBA")
+        else:
+            im = im.convert("RGB")
+        im.thumbnail((w * 2, h * 2))
+        b = io.BytesIO()
+        im.save(b, format="PNG" if im.mode == "RGBA" else "JPEG")
+        b.seek(0)
+        x = XlImg(b)
+        x.width, x.height = w, h
+        return x
+
+    for course in sorted(set(_crs), key=lambda x: x.casefold()):
+        sub = pv[_crs == course].copy()
+        sub = p1_sort_entries(sub).reset_index(drop=True)
+        base = re.sub(r"[\[\]:*?/\\]", " ", course).strip()[:28] or "Course"
+        title, k = base, 2
+        while title.casefold() in used:
+            title = f"{base[:26]}_{k}"; k += 1
+        used.add(title.casefold())
+        ws = wb.create_sheet(title)
+        widths = {"A": 6, "B": 13, "C": 12, "D": 28, "E": 24, "F": 24, "G": 28}
+        for c, w in widths.items():
+            ws.column_dimensions[c].width = w
+        ws.merge_cells("A1:G1"); ws["A1"] = "शासकीय कमलाराजा कन्या स्नातकोत्तर स्वशासी महाविद्यालय ग्वालियर (म.प्र.)"
+        ws.merge_cells("A2:G2"); ws["A2"] = "Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)"
+        _dept = p3_dept_for(cfg, course)
+        r = 3
+        if _dept:
+            ws.merge_cells(f"A{r}:G{r}"); ws[f"A{r}"] = f"Organized by :- {_dept}"; r += 1
+        _ses = ", ".join(dict.fromkeys([x for x in sub["Session"].astype(str).str.strip() if x and x.lower() != "nan"]))
+        ws.merge_cells(f"A{r}:G{r}"); ws[f"A{r}"] = f"Course: {course}" + (f"   |   Session: {_ses}" if _ses else "") + f"   |   Total: {len(sub)}"
+        for rr in range(1, r + 1):
+            ws[f"A{rr}"].alignment = Alignment(horizontal="center", vertical="center")
+            ws[f"A{rr}"].font = Font(bold=True, size=13 if rr == 1 else 11)
+        r += 2
+        heads = ["S.No.", "Photo", "Form No.", "Student Name (English)", "Student Name (Hindi)", "Father Name", "Signature"]
+        for j, h in enumerate(heads, start=1):
+            c = ws.cell(row=r, column=j, value=h)
+            c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="0F2A4A")
+            c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True); c.border = box
+        ws.freeze_panes = ws.cell(row=r + 1, column=1)
+        r += 1
+        for i, row in sub.iterrows():
+            vals = [i + 1, "", row.get("Form No.", ""), row.get("Applicant Name (English)", ""),
+                    row.get("Applicant Name (Hindi)", ""), row.get("Father Name", ""), ""]
+            for j, v in enumerate(vals, start=1):
+                c = ws.cell(row=r, column=j, value=v)
+                c.border = box; c.alignment = Alignment(vertical="center", wrap_text=True, horizontal="center" if j in (1, 3) else "left")
+            ws.row_dimensions[r].height = 72
+            _raw = p3_photo_bytes(row.get("Photo", ""))
+            if _raw:
+                try:
+                    ws.add_image(_xl_img(_raw, 56, 72), f"B{r}")
+                except Exception:
+                    pass
+            r += 1
+        r += 2
+        _sg = p3_sign_for(cfg, course)
+        for j, col in enumerate(("C", "E", "G")):
+            x = _sg[j]
+            ws.row_dimensions[r].height = 48
+            _raw = p3_photo_bytes(x.get("img", ""))
+            if _raw:
+                try:
+                    ws.add_image(_xl_img(_raw, 120, 44), f"{col}{r}")
+                except Exception:
+                    pass
+            ws[f"{col}{r + 1}"] = x.get("name", ""); ws[f"{col}{r + 1}"].font = Font(bold=True)
+            ws[f"{col}{r + 2}"] = x.get("designation", "")
+            for rr in (r + 1, r + 2):
+                ws[f"{col}{rr}"].alignment = Alignment(horizontal="center", wrap_text=True)
+            ws[f"{col}{r + 1}"].border = Border(top=thin)
+        ws.page_setup.orientation = "landscape"; ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+    if not wb.sheetnames:
+        wb.create_sheet("Sign List")
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def p8_build_backup_zip():
+    """Poora backup ZIP (bina password) — bytes lautata hai."""
+    import zipfile
+    master = load_live_data().fillna("").astype(str)
+    pv = p15_build_p3_style_view(master)
+    cfg = p3_sign_load()
+    stamp = pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        # 1) Master Excel (Photo ka text hatakar — photo alag folder me)
+        _m = master.copy()
+        if "Photo" in _m.columns:
+            _m["Photo"] = ""
+        zf.writestr("master_database.xlsx", dataframe_to_excel_bytes(_m, "Master Database"))
+        # 2) P3 ki poori entries (restore ke liye)
+        _f = p1_form_load().copy()
+        _f["Photo"] = ""
+        zf.writestr("admission_entries_P3.csv", _f.to_csv(index=False).encode("utf-8-sig"))
+        # 3) photos folder
+        _n_ph = 0
+        for _, r in pv.iterrows():
+            _fn = str(r.get("Form No.", "")).strip()
+            _raw = p3_photo_bytes(r.get("Photo", ""))
+            if _fn and _raw:
+                zf.writestr(f"photos/{_p8_safe(_fn, 20)}_{_p8_safe(r.get('Applicant Name (English)', ''))}.{_p8_img_ext(_raw)}", _raw)
+                _n_ph += 1
+        # 4) sign_list folder: Excel + signatures folder
+        zf.writestr("sign_list/sign_list.xlsx", p8_sign_list_xlsx(pv, cfg))
+        _j = {"default": [], "courses": {}, "dept_default": cfg.get("dept_default", ""), "dept_courses": cfg.get("dept_courses", {}), "backup_time": stamp}
+        def _pack(lst, tag):
+            out = []
+            for i, x in enumerate(lst):
+                d = {"designation": x.get("designation", ""), "name": x.get("name", ""), "img": ""}
+                _raw = p3_photo_bytes(x.get("img", ""))
+                if _raw:
+                    _fnm = f"{tag}_{i + 1}.{_p8_img_ext(_raw)}"
+                    zf.writestr(f"sign_list/signatures/{_fnm}", _raw)
+                    d["img"] = _fnm
+                out.append(d)
+            return out
+        _j["default"] = _pack(cfg["default"], "default")
+        for n, (cn, lst) in enumerate(cfg["courses"].items(), start=1):
+            _j["courses"][cn] = _pack(lst, f"course{n}")
+        zf.writestr("sign_list/signatories.json", json.dumps(_j, ensure_ascii=False, indent=2))
+    return buf.getvalue(), len(master), _n_ph
+
+
+def p8_inspect_backup_zip(zbytes):
+    """ZIP ki jaanch: (master rows, photos, signatures) — galat ZIP par Exception."""
+    import zipfile
+    zf = zipfile.ZipFile(io.BytesIO(zbytes))
+    names = zf.namelist()
+    if "master_database.xlsx" not in names:
+        raise ValueError("ये P8 का Backup ZIP नहीं लग रहा (master_database.xlsx नहीं मिली)।")
+    _df = pd.read_excel(io.BytesIO(zf.read("master_database.xlsx")), dtype=str).fillna("")
+    return len(_df), len([n for n in names if n.startswith("photos/") and not n.endswith("/")]), \
+        len([n for n in names if n.startswith("sign_list/signatures/") and not n.endswith("/")])
+
+
+def p8_restore_backup_zip(zbytes):
+    """Backup ZIP ka data wahin wapas save karta hai jaha se liya tha:
+    Master Database (P8), P3 entries + photos, Signature List (sign / naam / Department)."""
+    import zipfile
+    zf = zipfile.ZipFile(io.BytesIO(zbytes))
+    names = zf.namelist()
+    _m = pd.read_excel(io.BytesIO(zf.read("master_database.xlsx")), dtype=str).fillna("")
+    for c in DEFAULT_COLUMNS:
+        if c not in _m.columns:
+            _m[c] = ""
+    photos = {}
+    for n in names:
+        if n.startswith("photos/") and not n.endswith("/"):
+            _stem = os.path.splitext(os.path.basename(n))[0]
+            photos[_stem.split("_", 1)[0]] = _p8_bytes_to_uri(zf.read(n))
+    # 1) Master Database + photo
+    _m["Photo"] = [photos.get(p67_row_id(r), "") for _, r in _m.iterrows()]
+    save_live_data(_m)
+    # 2) P3 entries + photo
+    _n_forms = 0
+    if "admission_entries_P3.csv" in names:
+        _f = pd.read_csv(io.BytesIO(zf.read("admission_entries_P3.csv")), dtype=str, keep_default_na=False)
+        for c in P1_FORM_COLUMNS:
+            if c not in _f.columns:
+                _f[c] = ""
+        _f["Photo"] = [photos.get(str(x).strip(), "") for x in _f["Form No."]]
+        p1_form_save(_f[P1_FORM_COLUMNS])
+        _n_forms = len(_f)
+    # 3) Signature list (sign images + naam + Department)
+    _n_sg = 0
+    if "sign_list/signatories.json" in names:
+        _j = json.loads(zf.read("sign_list/signatories.json").decode("utf-8"))
+        _cnt = [0]
+        def _unpack(lst):
+            out = []
+            for x in (lst or []):
+                _img = ""
+                _p = f"sign_list/signatures/{x.get('img', '')}"
+                if x.get("img") and _p in names:
+                    _img = _p8_bytes_to_uri(zf.read(_p)); _cnt[0] += 1
+                out.append({"designation": x.get("designation", ""), "name": x.get("name", ""), "img": _img})
+            return _p3_sign_norm(out)
+        _cfg = {"default": _unpack(_j.get("default")),
+                "courses": {k: _unpack(v) for k, v in (_j.get("courses") or {}).items()},
+                "dept_default": _j.get("dept_default", ""), "dept_courses": _j.get("dept_courses", {})}
+        p3_sign_save(_cfg)
+        _n_sg = _cnt[0]
+    return len(_m), len(photos), _n_forms, _n_sg
+
+
 def _stc_clean_html(s):
     """Markdown ko HTML ko 'code block' samajhne se rokta hai: khali lines aur aage ki indentation hata deta hai."""
     return "\n".join(l.strip() for l in str(s).splitlines() if l.strip())
@@ -7397,34 +7635,59 @@ setTimeout(fit,400);
                 # जो भी रिकॉर्ड्स अभी ग्रिड में दिख रहे हैं (सर्च फ़िल्टर लगा हो तो सिर्फ़ वही),
                 # उन्हीं को उसी कॉलम-ऑर्डर में फॉर्मेटेड .xlsx फ़ाइल में डाउनलोड कर देता है।
                 # ==================================================================
-                if not ordered_db_display.empty:
-                    try:
-                        p15_excel_bytes = dataframe_to_excel_bytes(ordered_db_view, "Master Database")
-                        p15_inner_filename = f"master_database_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx"
-                        # 🔒 Password-protected .zip (asli, tested AES encryption) — andar wahi .xlsx file hai
-                        _p8_zip_files = {p15_inner_filename: p15_excel_bytes}
-                        try:
-                            # 📷 Photo + Signature list (pehle P3 me banti thi) ab isi backup ZIP me aati hai
-                            _p8_pv = p15_build_p3_style_view(live_db_for_display)
-                            _p8_zip_files[f"photo_sign_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.html"] = p8_photo_sign_list_html(
-                                _p8_pv, tuple(c for c in P8_DEFAULT_PRINT_COLS if c in _p8_pv.columns),
-                                find_college_logo_uri() or get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png")),
-                                find_short_term_logo_uri(), p3_sign_load(), bool(st.session_state.get("p8_autofit", False)))
-                        except Exception as _p8_ph_err:
-                            st.warning(f"⚠️ Photo + Signature list ZIP में नहीं जुड़ पाई: {_p8_ph_err}")
-                        p15_zip_bytes = make_password_protected_zip_multi(_p8_zip_files, "15081999")
-                        st.download_button(
-                            label=f"📥 Backup ZIP (Excel + Photo/Sign List, password-protected) — कुल {len(ordered_db_display)} रिकॉर्ड्स 🔒",
-                            data=p15_zip_bytes,
-                            file_name=f"master_database_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.zip",
-                            mime="application/zip",
-                            use_container_width=True,
-                            key="p15_master_db_download_excel_btn"
-                        )
-                        st.caption("🔒 यह ZIP पासवर्ड-प्रोटेक्टेड है — अंदर Master Excel (.xlsx) और 📷 Photo + Signature List (.html — खोलकर Print / PDF करें) दोनों हैं।")
-                    except Exception as p15_xl_err:
-                        st.error(f"Excel फ़ाइल बनाने में समस्या आई: {p15_xl_err} (requirements.txt में `openpyxl` और `pyzipper` जोड़ें)")
+                # ==================================================================
+                # 💾 BACKUP ZIP (Master Excel + photos + sign_list)  |  ♻️ RESTORE
+                # ZIP me koi password nahi; password sirf download se pehle poocha jaata hai.
+                # ==================================================================
+                _p8_rmsg = st.session_state.pop("p8_restore_msg", None)
+                if _p8_rmsg:
+                    st.success(_p8_rmsg)
+                with st.container(border=True):
+                    st.markdown("**💾 Backup ZIP डाउनलोड**")
+                    st.caption("ZIP के अंदर: 📄 `master_database.xlsx` • 🖼️ `photos/` (सभी students की फोटो) • 📁 `sign_list/` (`sign_list.xlsx` — हर Course की अलग sheet, और `signatures/` — अपलोड की हुई Sign)। "
+                               "ZIP और Excel पर कोई password नहीं होता — password सिर्फ़ डाउनलोड से पहले डालना होता है।")
+                    _bk_pw = st.text_input("🔑 Download Password", type="password", key="p8_backup_pw")
+                    if live_db.empty:
+                        st.info("Master Database खाली है — Backup के लिए कुछ नहीं है।")
+                    elif not _bk_pw:
+                        st.caption("डाउनलोड करने के लिए ऊपर password डालें।")
+                    elif _bk_pw != P8_BACKUP_PASSWORD:
+                        st.error("❌ Password गलत है।")
+                    else:
+                        if st.button("📦 Backup ZIP तैयार करें", key="p8_backup_build_btn", type="primary", use_container_width=True):
+                            try:
+                                with st.spinner("Backup बन रहा है..."):
+                                    _bz, _bn, _bp = p8_build_backup_zip()
+                                st.session_state["p8_backup_zip"] = (_bz, _bn, _bp, pd.Timestamp.now().strftime("%Y%m%d_%H%M"))
+                            except Exception as _bk_err:
+                                st.session_state.pop("p8_backup_zip", None)
+                                st.error(f"Backup बनाने में समस्या आई: {_bk_err} (requirements.txt में `openpyxl` और `Pillow` जोड़ें)")
+                        _bkd = st.session_state.get("p8_backup_zip")
+                        if _bkd:
+                            st.download_button(f"📥 Backup ZIP डाउनलोड करें — {_bkd[1]} रिकॉर्ड, {_bkd[2]} फोटो",
+                                               data=_bkd[0], file_name=f"P8_backup_{_bkd[3]}.zip", mime="application/zip",
+                                               key="p8_backup_dl", use_container_width=True)
 
+                with st.container(border=True):
+                    st.markdown("**♻️ Backup ZIP से Restore (वापस डालें)**")
+                    st.caption("पहले डाउनलोड किया हुआ Backup ZIP अपलोड करें — Master Database, P3 की entries, फोटो और Signature List (Sign / नाम / Department) जहाँ के थे वहीं वापस सेव हो जाएँगे। "
+                               "ध्यान दें: मौजूदा Master Database इस ZIP के डेटा से बदल जाएगा।")
+                    _rz = st.file_uploader("Backup ZIP चुनें", type=["zip"], key="p8_restore_zip")
+                    if _rz is not None:
+                        _rz_bytes = _rz.getvalue()
+                        try:
+                            _ri = p8_inspect_backup_zip(_rz_bytes)
+                            st.info(f"ZIP में मिला: 📄 {_ri[0]} रिकॉर्ड • 🖼️ {_ri[1]} फोटो • ✍️ {_ri[2]} Sign")
+                            _rz_ok = conf_select("हाँ, मौजूदा Master Database को इस ZIP के डेटा से बदलना चाहता हूँ।", key="p8_restore_conf")
+                            if st.button("♻️ Restore करें", key="p8_restore_btn", type="primary", use_container_width=True, disabled=not _rz_ok):
+                                _rr = p8_restore_backup_zip(_rz_bytes)
+                                st.session_state["p8_restore_msg"] = (f"✅ Restore हो गया — Master में {_rr[0]} रिकॉर्ड, {_rr[1]} फोटो, "
+                                                                      f"P3 की {_rr[2]} entries और {_rr[3]} Sign वापस सेव हुईं।")
+                                st.rerun()
+                        except Exception as _rz_err:
+                            st.error(f"ZIP पढ़ने/Restore में समस्या: {_rz_err}")
+
+                if not ordered_db_display.empty:
                     # ==================================================================
                     # 📤 P8 Export / Print — P3 jaisa: 📥 Excel | 📄 PDF | 🖨️ Print | ↔️ Autofit | 👁️ Preview
                     # ==================================================================
@@ -7471,7 +7734,7 @@ setTimeout(fit,400);
                                                    key="p8_excel_download", use_container_width=True)
                             with _p8_x2:
                                 components.html(p3_pdf_print_html(_p8_css, _p8_pages, _p8_fname), height=56)
-                            st.caption("📄 PDF / 🖨️ Print A4 Landscape में बनता है। 📷 Photo + Signature list ऊपर वाली Backup ZIP में मिलेगी।")
+                            st.caption("📄 PDF / 🖨️ Print A4 Landscape में बनता है। 📁 Sign List (हर Course की अलग sheet) और फोटो ऊपर वाली Backup ZIP में मिलेंगी।")
                             _p8_prev_on = st.session_state.get("p8_preview_on", False)
                             st.button("✖️ Preview बंद करें" if _p8_prev_on else "👁️ Print / PDF का Preview देखें",
                                       key="p8_preview_btn", use_container_width=True,
