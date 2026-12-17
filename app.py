@@ -5203,7 +5203,7 @@ def p8_photo_sign_list_html(df_view, cols, logo_uri, right_logo_uri, sign_cfg, a
 #   ├── admission_entries_P3.csv             (P3 ki poori details — restore ke liye)
 #   ├── photos/<FormNo>_<NAME>.jpg           (sab students ki photo)
 #   └── sign_list/
-#       ├── sign_list.xlsx                   (har Course ki alag sheet)
+#       ├── signature_list.xlsx              (Course-wise Department / Designation / Name / Sign file)
 #       ├── signatories.json                 (pad / naam / Department)
 #       └── signatures/                      (upload ki hui sign ki photos)
 # ZIP / Excel par koi password nahi — password sirf Download karne se pehle poocha jaata hai.
@@ -5352,7 +5352,7 @@ def p8_build_backup_zip():
                 zf.writestr(f"photos/{_p8_safe(_fn, 20)}_{_p8_safe(r.get('Applicant Name (English)', ''))}.{_p8_img_ext(_raw)}", _raw)
                 _n_ph += 1
         # 4) sign_list folder: Excel + signatures folder
-        zf.writestr("sign_list/sign_list.xlsx", p8_sign_list_xlsx(pv, cfg))
+        # (Student list nahi — sirf Signature List ki settings: Course / Department / Designation / Name / Sign file)
         _j = {"default": [], "courses": {}, "dept_default": cfg.get("dept_default", ""), "dept_courses": cfg.get("dept_courses", {}), "backup_time": stamp}
         def _pack(lst, tag):
             out = []
@@ -5369,6 +5369,19 @@ def p8_build_backup_zip():
         for n, (cn, lst) in enumerate(cfg["courses"].items(), start=1):
             _j["courses"][cn] = _pack(lst, f"course{n}")
         zf.writestr("sign_list/signatories.json", json.dumps(_j, ensure_ascii=False, indent=2))
+        # Signature List ka Excel (hastakshar: pad + naam + Department, har Course ke hisaab se)
+        _rows = []
+        for _d in _j["default"]:
+            _rows.append({"Course": "Default (सभी Course)", "Department / Organized by": _j.get("dept_default", ""),
+                          "Designation / पद": _d["designation"], "Name / नाम": _d["name"],
+                          "Sign Photo": "हाँ" if _d["img"] else "नहीं", "Sign File": _d["img"]})
+        for _cn, _lst in _j["courses"].items():
+            for _d in _lst:
+                _rows.append({"Course": _cn, "Department / Organized by": (_j.get("dept_courses") or {}).get(_cn, ""),
+                              "Designation / पद": _d["designation"], "Name / नाम": _d["name"],
+                              "Sign Photo": "हाँ" if _d["img"] else "नहीं", "Sign File": _d["img"]})
+        _sdf = pd.DataFrame(_rows, columns=["Course", "Department / Organized by", "Designation / पद", "Name / नाम", "Sign Photo", "Sign File"])
+        zf.writestr("sign_list/signature_list.xlsx", dataframe_to_excel_bytes(_sdf, "Signature List"))
     return buf.getvalue(), len(master), _n_ph
 
 
@@ -6526,6 +6539,21 @@ else:
                                 p3_sign_save(_sg_cfg)
                                 st.rerun()
 
+                        # 📋 Save ki hui Signature List — list (table) form me
+                        _sg_saved = p3_sign_load()
+                        _sg_rows = []
+                        for _d in _sg_saved["default"]:
+                            _sg_rows.append({"Course": _SG_ALL, "Department": _sg_saved.get("dept_default", ""),
+                                             "पद / Designation": _d.get("designation", ""), "नाम / Name": _d.get("name", ""),
+                                             "Sign": "✅" if _d.get("img") else "—"})
+                        for _cn, _lst in _sg_saved["courses"].items():
+                            for _d in _lst:
+                                _sg_rows.append({"Course": _cn, "Department": _sg_saved.get("dept_courses", {}).get(_cn, ""),
+                                                 "पद / Designation": _d.get("designation", ""), "नाम / Name": _d.get("name", ""),
+                                                 "Sign": "✅" if _d.get("img") else "—"})
+                        st.markdown("**📋 सेव की हुई Signature List**")
+                        st.dataframe(pd.DataFrame(_sg_rows), use_container_width=True, hide_index=True)
+
                     _p3_fit_on = st.session_state.get("p3_autofit", False)
                     st.button("✅ Column Autofit चालू है (बंद करने के लिए दबाएँ)" if _p3_fit_on else "↔️ Column Autofit करें (PDF / Print)",
                               key="p3_autofit_btn", use_container_width=True,
@@ -7644,7 +7672,7 @@ setTimeout(fit,400);
                     st.success(_p8_rmsg)
                 with st.container(border=True):
                     st.markdown("**💾 Backup ZIP डाउनलोड**")
-                    st.caption("ZIP के अंदर: 📄 `master_database.xlsx` • 🖼️ `photos/` (सभी students की फोटो) • 📁 `sign_list/` (`sign_list.xlsx` — हर Course की अलग sheet, और `signatures/` — अपलोड की हुई Sign)। "
+                    st.caption("ZIP के अंदर: 📄 `master_database.xlsx` • 🖼️ `photos/` (सभी students की फोटो) • 📁 `sign_list/` (`signature_list.xlsx` — Course-wise पद / नाम / Department की Excel, और `signatures/` — अपलोड की हुई Sign)। "
                                "ZIP और Excel पर कोई password नहीं होता — password सिर्फ़ डाउनलोड से पहले डालना होता है।")
                     _bk_pw = st.text_input("🔑 Download Password", type="password", key="p8_backup_pw")
                     if live_db.empty:
