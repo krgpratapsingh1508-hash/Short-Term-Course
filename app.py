@@ -2113,12 +2113,14 @@ document.getElementById('tbl').style.width = total_w + 'px';
 
 var h1 = '<tr class="h"><th>S.No.</th>', h2 = '<tr class="f"><th></th>';
 for (var i = 0; i < C; i++) {
-  h1 += '<th data-c="' + i + '" title="' + esc(H[i]) + '"><span>' + esc(H[i]) + '</span><i class="ar"></i></th>';
+  h1 += '<th data-c="' + i + '" title="' + esc(H[i]) + '"><span>' + esc(H[i]) + '</span><i class="ar"> ⇅</i></th>';
   h2 += '<th><input type="text" data-c="' + i + '" placeholder="🔎 खोजें..." autocomplete="off"></th>';
 }
 thead.innerHTML = h1 + '</tr>' + h2 + '</tr>';
 
+function dk(v){ var p = v.split('/'); if (p.length !== 3 || p[2].length !== 4) return v; return p[2] + ('0' + p[1]).slice(-2) + ('0' + p[0]).slice(-2); }
 function cmp(x, y){
+  x = dk(x); y = dk(y);
   var nx = Number(x), ny = Number(y);
   if (x.trim() !== '' && y.trim() !== '' && isFinite(nx) && isFinite(ny)) return nx - ny;
   return x.localeCompare(y, undefined, {numeric: true, sensitivity: 'base'});
@@ -2128,7 +2130,7 @@ function updateArrows(){
   var ths = thead.querySelectorAll('tr.h th[data-c]');
   for (var k = 0; k < ths.length; k++) {
     var c = +ths[k].getAttribute('data-c');
-    ths[k].querySelector('.ar').textContent = (c === sortCol) ? (sortDir === 1 ? ' ▲' : ' ▼') : '';
+    ths[k].querySelector('.ar').textContent = (c === sortCol) ? (sortDir === 1 ? ' ▲' : ' ▼') : ' ⇅';
   }
 }
 
