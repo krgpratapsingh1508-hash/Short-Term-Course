@@ -4766,6 +4766,10 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
             want = [_want(c)[0] for c in gcols]
             scale = TOTAL_W / sum(want)
             widths = [w * scale for w in want] if scale >= 1 else [_want(c)[1] * (TOTAL_W / sum(_want(x)[1] for x in gcols)) for c in gcols]
+            if st.session_state.get("p3_autofit", False):
+                # ↔️ Autofit: har column ki chaudai uske data ki sabse lambi line ke hisab se
+                nat = [min(max(len(x) for v in [c] + rows_all[c] for x in str(v).split("\n")) * CH + 16, 300) for c in gcols]
+                widths = [w * TOTAL_W / sum(nat) for w in nat]
             head_h = max(_lines(c, widths[j]) for j, c in enumerate(gcols)) * LINE_H + CELL_PAD + 2
             row_h = [max(_lines(rows_all[c][i], widths[j]) for j, c in enumerate(gcols)) * LINE_H + CELL_PAD for i in range(n_rows)]
             row_h = [max(h, PHOTO_ROW_H) for h in row_h]
@@ -5855,6 +5859,12 @@ else:
                               key="p3_print_photo_btn", use_container_width=True,
                               type="primary" if _p3_photo_on else "secondary",
                               on_click=lambda: st.session_state.update(p3_print_photo=not st.session_state.get("p3_print_photo", False)))
+
+                    _p3_fit_on = st.session_state.get("p3_autofit", False)
+                    st.button("✅ Column Autofit चालू है (बंद करने के लिए दबाएँ)" if _p3_fit_on else "↔️ Column Autofit करें (PDF / Print)",
+                              key="p3_autofit_btn", use_container_width=True,
+                              type="primary" if _p3_fit_on else "secondary",
+                              on_click=lambda: st.session_state.update(p3_autofit=not st.session_state.get("p3_autofit", False)))
 
                     _fname = f"admission_form_entries_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}"
                     _p3_css, _p3_pages, _p3_grp = p3_build_report_pages_grouped(
