@@ -4664,6 +4664,12 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
         plain = f"{label} - {body}" + (f" ({t})" if t else "")
         html_ = f"<span class='lb'>{_esc(label)} -</span> {_esc(body)}" + (f" <span class='tp'>({_esc(t)})</span>" if t else "")
         return plain, html_
+    # 📞 Mobile No. wale column me hi Email aur Address bhi (upar-neeche)
+    _CON = "Mob. No. / Email / Address"
+    if "Mobile No." in cols:
+        _pos3 = cols.index("Mobile No.")
+        cols[_pos3] = _CON
+        cols = [c for c in cols if c not in ("Email ID", "Permanent Address")]
     rows_all = {}
     for c in cols:
         if c == _STU:
@@ -4680,6 +4686,13 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
                 if fa_h: parts.append(f"<div class='pr'>{fa_h}</div>")
                 if mo_h: parts.append(f"<div class='pr'>{mo_h}</div>")
                 html_c.append("".join(parts))
+            rows_all[c], rows_html[c] = plain, html_c
+        elif c == _CON:
+            plain, html_c = [], []
+            for i in range(len(df_view)):
+                vals = [_g(i, "Mobile No."), _g(i, "Email ID"), _g(i, "Permanent Address")]
+                plain.append("\n".join([x for x in vals if x]))
+                html_c.append("".join(f"<div style='overflow-wrap:anywhere;'>{_esc(x)}</div>" for x in vals if x))
             rows_all[c], rows_html[c] = plain, html_c
         elif c == _LEX:
             plain, html_c = [], []
