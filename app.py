@@ -996,15 +996,23 @@ def panel_icon(pid): return PANEL_META.get(pid, ("📂", ""))[0]
 def panel_desc(pid): return PANEL_META.get(pid, ("📂", ""))[1]
 
 DEFAULT_COLUMNS = [
-    "Admission Year", "Admission Session", "Eligibility Name", "Photo", "Admission Application Number",
-    "Admission Date", "Unique ID", "Roll No.", "Application Enrollment No.",
-    "Enrollment No.", "Student Name", "Father Name", "Mother Name", "Date of Birth",
-    "Category", "Subject Code", "Subject", "Duration", "Mobile Number", "Email ID", "Address", "Status",
-    "Current Year", "Application Number", "Student Abc Id", "Gender", "Admission Category", "Degree",
-    "Branch", "Minor Subjects", "Vocational Subjects", "MDC Subjects", "PW/Ap/CE Subjects",
-    "Admssion & Enrollment Fees", "Scholarship Name", "Payment Date", "Target Panel Visibility",
-    "CCE Marks Obtained", "CCE Attendance Status", "Promotion Status", "Marks Obtained", "Result Status", "Exam Remarks",
-    "Document Submit Status", "CCE-I", "CCE-II", "CCE-III", "CCE Total"
+    # --- P1/P3 form se aane wale columns ---
+    "Admission Application Number", "Admission Session", "Admission Year", "Admission Date",
+    "Student Name", "Photo", "Father Name", "Mother Name", "Date of Birth", "Category",
+    "Subject", "Duration", "Mobile Number", "Email ID", "Address",
+    # --- baaki panels se banne wale columns ---
+    "Marks Obtained",   # P6/P7 ke marks isi column me save hote hain
+]
+
+# 🗑️ Master Data se hataye gaye columns — purani CSV me ho to bhi load par hat jate hain (agli save se file se bhi chale jate hain)
+REMOVED_MASTER_COLUMNS = [
+    "Status", "Current Year", "Student Abc Id", "Gender", "Admission Category", "Degree", "Branch",
+    "Minor Subjects", "Vocational Subjects", "MDC Subjects", "PW/Ap/CE Subjects",
+    "Admssion & Enrollment Fees", "Scholarship Name", "Target Panel Visibility",
+    "CCE Marks Obtained", "CCE Attendance Status", "Promotion Status", "Result Status", "Exam Remarks",
+    "Document Submit Status", "CCE-I", "CCE-II", "CCE-III", "CCE Total",
+    "Eligibility Name", "Unique ID", "Roll No.", "Application Enrollment No.", "Enrollment No.",
+    "Subject Code", "Payment Date", "Application Number",
 ]
 
 # ==========================================================
@@ -1272,6 +1280,7 @@ def _load_live_data_cached():
         if _stale_cols:
             df = df.drop(columns=_stale_cols)
             df.to_csv(DB_FILE, index=False)
+        df = df.drop(columns=[c for c in REMOVED_MASTER_COLUMNS if c in df.columns])
         for col in DEFAULT_COLUMNS:
             if col not in df.columns: df[col] = ""
         df = df.fillna("").reset_index(drop=True)
@@ -2033,9 +2042,11 @@ if not live_db.empty and "Admission Year" in live_db.columns:
             
             # पूरे डेटाबेस ग्रिड को लाइव अपडेट करें
             # ⚡ पहले हर row पर Python function चलता था (धीमा) — अब वही नियम vectorized (पूरे कॉलम पर एक साथ) चलते हैं
-            live_db["Current Year"] = _vectorized_current_year(live_db, highest_admission_year)
+            _cur_year_series = _vectorized_current_year(live_db, highest_admission_year)
+            if "Current Year" in live_db.columns:
+                live_db["Current Year"] = _cur_year_series
             if "Year" in live_db.columns:
-                live_db["Year"] = live_db["Current Year"]
+                live_db["Year"] = _cur_year_series
                 
     except Exception as auto_yr_err:
         st.error(f"करंट ईयर ऑटो-कैलकुलेशन इंजन में तकनीकी समस्या: {auto_yr_err}")
@@ -2995,7 +3006,6 @@ def _p1_to_master_record(r):
         "Mobile Number": g("Mobile No."),
         "Email ID": g("Email ID"),
         "Address": g("Permanent Address"),
-        "Target Panel Visibility": "P2",
     }
 
 def _p1_name_key(v):
@@ -7037,9 +7047,6 @@ setTimeout(fit,400);
                                             if col not in raw_uploaded_df.columns:
                                                 raw_uploaded_df[col] = ""
                                         
-                                        if "Target Panel Visibility" not in raw_uploaded_df.columns or raw_uploaded_df["Target Panel Visibility"].eq("").all():
-                                            raw_uploaded_df["Target Panel Visibility"] = "P2"
-                                        
                                         finalized_uploaded_master = raw_uploaded_df[DEFAULT_COLUMNS].copy()
                                         save_live_data(finalized_uploaded_master)
                                         
@@ -7275,7 +7282,7 @@ setTimeout(fit,400);
                                             
                                 with col_del_side:
                                     st.markdown("##### 🗑️ कॉलम हटाएं (Delete Column)")
-                                    col_to_delete = st.selectbox("हटाने के लिए कॉलम चुनें:", options=[c for c in live_db.columns if c != "Target Panel Visibility"], key="p15_col_to_delete_select")
+                                    col_to_delete = st.selectbox("हटाने के लिए कॉलम चुनें:", options=list(live_db.columns), key="p15_col_to_delete_select")
                                     confirm_col_del = st.checkbox("हाँ, मैं इस कॉलम का पूरा डेटा नष्ट करना चाहता हूँ।", key="p15_confirm_col_del_chk")
                                     if st.button("🗑️ ERASE COLUMN PERMANENT PERMANENTLY", type="primary", use_container_width=True, disabled=not confirm_col_del):
                                         if col_to_delete in live_db.columns: live_db = live_db.drop(columns=[col_to_delete])
@@ -7289,7 +7296,6 @@ setTimeout(fit,400);
                                 st.markdown("##### ➕ डेटाबेस में सिंगल रो इंजेक्ट करें (Add Row)")
                                 if st.button("➕ Inject Blank Data Row at the End", use_container_width=True):
                                     blank_row = {c: "" for c in live_db.columns}
-                                    blank_row["Target Panel Visibility"] = "P2"
                                     live_db = pd.concat([live_db, pd.DataFrame([blank_row])], ignore_index=True)
                                     save_live_data(live_db)
                                     st.success("🎉 एक खाली रो डेटाबेस के अंत में जोड़ दी गई है!")
