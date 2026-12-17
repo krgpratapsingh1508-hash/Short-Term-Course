@@ -3093,6 +3093,39 @@ def p1_sort_entries(df):
     _order = sorted(df.index, key=lambda i: (_cls[i] == "", p1_natural_key(_cls[i]), _nm[i] == "", p1_natural_key(_nm[i])))
     return df.loc[_order]
 
+# ---- P3 list: column ka kram + Ascending/Descending sort ----
+P3_VIEW_FIRST = [
+    "Form No.", "Session", "Applicant Name (English)", "Applicant Name (Hindi)",
+    "Father Name", "Father Occupation", "Father Occupation Type",
+    "Mother Name", "Mother Occupation", "Mother Occupation Type",
+    "Date of Birth", "Category",
+]
+
+
+def p3_order_columns(df):
+    """Form No., Session, English naam, Hindi naam, Father, Mother, DOB, Category ... phir baaki sab (Photo bhi baaki me)."""
+    _first = [c for c in P3_VIEW_FIRST if c in df.columns]
+    return df[_first + [c for c in df.columns if c not in _first]]
+
+
+def p3_sort_df(df, col, ascending=True):
+    """Chune hue column ke hisaab se sort. Khaali values hamesha aakhir me. Index (original labels) wahi rehta hai."""
+    if df.empty or col not in df.columns:
+        return df
+    _s = df[col].astype(str).str.strip()
+    if col in ("Date of Birth", "Form Date"):
+        _dt = pd.to_datetime(_s, format="%d/%m/%Y", errors="coerce")
+        _keys = {i: (pd.isna(_dt[i]), _dt[i].value if not pd.isna(_dt[i]) else 0) for i in df.index}
+        _filled = [i for i in df.index if not _keys[i][0]]
+        _empty = [i for i in df.index if _keys[i][0]]
+        _filled.sort(key=lambda i: _keys[i][1], reverse=not ascending)
+        return df.loc[_filled + _empty]
+    _filled = [i for i in df.index if _s[i] != ""]
+    _empty = [i for i in df.index if _s[i] == ""]
+    _filled.sort(key=lambda i: p1_natural_key(_s[i]), reverse=not ascending)
+    return df.loc[_filled + _empty]
+
+
 def p1_next_form_no(df):
     """Agla Form No.: LAW001 se shuru, phir LAW002, LAW003 ..."""
     _nums = []
@@ -5575,7 +5608,11 @@ else:
         # P3: ADMISSION FORM ENTRIES — EXCEL (Edit / Lock / Print / PDF / Excel)
         # ----------------------------------------------------------------------
         elif current_panel_id == "P3":
-            _p3_df = p1_sort_entries(p1_form_load())      # Class Studying (A→Z / 1→9), phir English naam
+            _p3_df = p3_order_columns(p1_sort_entries(p1_form_load()))      # default: Class Studying (A→Z / 1→9), phir English naam
+            _p3_sort_col = st.session_state.get("p3_sort_col", "Default (Class → Name)")
+            _p3_sort_dir = st.session_state.get("p3_sort_dir", "⬆️ Ascending (A→Z / 1→9)")
+            if _p3_sort_col != "Default (Class → Name)":
+                _p3_df = p3_sort_df(_p3_df, _p3_sort_col, ascending=_p3_sort_dir.startswith("⬆️"))
             st.session_state.setdefault("p3_locked", True)
             st.session_state.setdefault("p3_edit_mode", False)
             _p3_locked = st.session_state["p3_locked"]
@@ -5667,6 +5704,17 @@ else:
 
             # 🛠️ सिर्फ़ Unlock होने पर दिखने वाले टूल्स: कॉलम-वार सर्च + Form No. (LAW001…)
             if not _p3_locked:
+                if not _p3_df.empty:
+                    with st.container(border=True):
+                        st.markdown('<div class="p3-sec">↕️ Sort (Ascending / Descending)</div>', unsafe_allow_html=True)
+                        _sc1, _sc2 = st.columns([2, 2])
+                        with _sc1:
+                            st.selectbox("किस कॉलम से Sort करें", ["Default (Class → Name)"] + [c for c in _p3_df.columns if c != "Photo"],
+                                         key="p3_sort_col")
+                        with _sc2:
+                            st.radio("क्रम", ["⬆️ Ascending (A→Z / 1→9)", "⬇️ Descending (Z→A / 9→1)"], horizontal=True, key="p3_sort_dir",
+                                     disabled=st.session_state.get("p3_sort_col", "Default (Class → Name)") == "Default (Class → Name)")
+                        st.caption("Edit करते समय भी यही क्रम रहेगा। 💾 Save Changes दबाने पर list इसी क्रम में सेव होगी।")
                 if not _p3_df.empty:
                     with st.container(border=True):
                         st.markdown('<div class="p3-sec">🔎 कॉलम-वार सर्च</div>', unsafe_allow_html=True)
