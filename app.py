@@ -4216,103 +4216,58 @@ def p2_image_to_data_url(file_bytes, mime):
     except Exception:
         return f"data:{mime};base64," + _b64.b64encode(file_bytes).decode()
 
-def p2_pdf_page_count(pdf_bytes):
-    """PDF me kitne page hain (0 = PDF khul nahi payi / koi PDF library install nahi)."""
+def p2_pdf_to_images(pdf_bytes, dpi=170, max_pages=200):
+    """PDF ke har page ko JPEG bytes me badalta hai. Return: ([(page_no, jpeg_bytes), ...], error).
+    Pehle pypdfium2 (sirf pip, koi system tool nahi), na ho to PyMuPDF (fitz) try karta hai."""
+    _pages = []
     try:
         import pypdfium2 as _pdfium
-        _d = _pdfium.PdfDocument(pdf_bytes)
-        try:
-            return len(_d)
-        finally:
-            _d.close()
-    except Exception:
+        _pdf = _pdfium.PdfDocument(pdf_bytes)
+        for _i in range(min(len(_pdf), max_pages)):
+            _img = _pdf[_i].render(scale=dpi / 72.0).to_pil().convert("RGB")
+            _buf = io.BytesIO()
+            _img.save(_buf, format="JPEG", quality=90)
+            _pages.append((_i + 1, _buf.getvalue()))
+        return _pages, None
+    except ImportError:
         pass
+    except Exception as _e:
+        return [], f"PDF khul nahi payi: {_e}"
     try:
-        import fitz
-        with fitz.open(stream=pdf_bytes, filetype="pdf") as _d:
-            return _d.page_count
-    except Exception:
-        pass
-    try:
-        from pypdf import PdfReader
-        return len(PdfReader(io.BytesIO(pdf_bytes)).pages)
-    except Exception:
-        return 0
+        import fitz as _fitz
+        _doc = _fitz.open(stream=pdf_bytes, filetype="pdf")
+        for _i in range(min(len(_doc), max_pages)):
+            _pix = _doc[_i].get_pixmap(dpi=dpi)
+            _pages.append((_i + 1, _pix.tobytes("jpeg")))
+        return _pages, None
+    except ImportError:
+        return [], "PDF padhne ke liye requirements.txt me 'pypdfium2' jodein (pip install pypdfium2)।"
+    except Exception as _e:
+        return [], f"PDF khul nahi payi: {_e}"
 
 
-def p2_pdf_page_image(pdf_bytes, idx, scale=2.6):
-    """PDF ka ek page (idx 0 se shuru) PIL image me badalta hai. Na ban paye to None."""
-    try:
-        import pypdfium2 as _pdfium
-        _d = _pdfium.PdfDocument(pdf_bytes)
-        try:
-            return _d[idx].render(scale=scale).to_pil().convert("RGB")
-        finally:
-            _d.close()
-    except Exception:
-        pass
-    try:
-        import fitz
-        from PIL import Image
-        with fitz.open(stream=pdf_bytes, filetype="pdf") as _d:
-            _pix = _d[idx].get_pixmap(matrix=fitz.Matrix(scale, scale))
-            return Image.open(io.BytesIO(_pix.tobytes("png"))).convert("RGB")
-    except Exception:
-        pass
-    try:
-        from pdf2image import convert_from_bytes
-        _r = convert_from_bytes(pdf_bytes, dpi=int(72 * scale), first_page=idx + 1, last_page=idx + 1)
-        return _r[0].convert("RGB") if _r else None
-    except Exception:
-        return None
-
-
-def p2_build_jobs(files, pages_per_form=1):
-    """Upload ki gayi files ko 'ek form = ek job' list me badalta hai.
-    Image -> 1 job. PDF -> har page (ya pages_per_form pages) ka alag job, taaki ek-ek karke padhe ja sakein."""
-    _jobs, _bad = [], []
-    _ppf = max(1, int(pages_per_form or 1))
+def p2_expand_uploads(files):
+    """Upload ki gayi files (JPG/PNG/PDF) ko 'ek form = ek item' list me badalta hai.
+    JPG/PNG = 1 item; PDF = uska har page 1 item. Return: (items, errors); item = {name, bytes, mime}.
+    PDF ke pages session me cache hote hain taaki har rerun par dobara render na ho."""
+    _cache = st.session_state.setdefault("p2_pdf_cache", {})
+    _items, _errs = [], []
     for _f in files or []:
-        _name = str(_f.name)
-        _bytes = _f.getvalue()
-        if _name.lower().endswith(".pdf") or (_f.type or "") == "application/pdf":
-            _n = p2_pdf_page_count(_bytes)
-            if _n <= 0:
-                _bad.append(f"{_name}: PDF नहीं खुली — requirements.txt में pypdfium2 (या PyMuPDF) जोड़ें।")
+        _nm = _f.name
+        if _nm.lower().endswith(".pdf") or (_f.type or "") == "application/pdf":
+            _ck = f"{_nm}|{getattr(_f, 'size', 0)}"
+            if _ck not in _cache:
+                with st.spinner(f"{_nm} ke pages ban rahe hain..."):
+                    _cache[_ck] = p2_pdf_to_images(_f.getvalue())
+            _pgs, _e = _cache[_ck]
+            if _e:
+                _errs.append(f"{_nm}: {_e}")
                 continue
-            for _s in range(0, _n, _ppf):
-                _pg = list(range(_s, min(_s + _ppf, _n)))
-                _lbl = f"{_name} — page {_pg[0] + 1}" if len(_pg) == 1 else f"{_name} — pages {_pg[0] + 1}-{_pg[-1] + 1}"
-                _jobs.append({"name": _lbl, "src": _bytes, "mime": "application/pdf", "pages": _pg})
+            for _pn, _jb in _pgs:
+                _items.append({"name": f"{_nm} (पेज {_pn}/{len(_pgs)})", "bytes": _jb, "mime": "image/jpeg"})
         else:
-            _jobs.append({"name": _name, "src": _bytes, "mime": _f.type or "image/jpeg", "pages": None})
-    return _jobs, _bad
-
-
-def p2_job_data_url(job):
-    """Ek job (image ya PDF page/pages) ka data-URL. Na ban paye to ""."""
-    if not job.get("pages"):
-        return p2_image_to_data_url(job["src"], job["mime"])
-    try:
-        from PIL import Image
-        _ims = [p2_pdf_page_image(job["src"], _i) for _i in job["pages"]]
-        _ims = [_im for _im in _ims if _im is not None]
-        if not _ims:
-            return ""
-        if len(_ims) == 1:
-            _im = _ims[0]
-        else:
-            _w = max(_x.width for _x in _ims)
-            _im = Image.new("RGB", (_w, sum(_x.height for _x in _ims)), "white")
-            _y = 0
-            for _x in _ims:
-                _im.paste(_x, (0, _y))
-                _y += _x.height
-        _buf = io.BytesIO()
-        _im.save(_buf, format="JPEG", quality=90)
-        return p2_image_to_data_url(_buf.getvalue(), "image/jpeg")
-    except Exception:
-        return ""
+            _items.append({"name": _nm, "bytes": _f.getvalue(), "mime": _f.type or "image/jpeg"})
+    return _items, _errs
 
 
 def p1_photo_colcfg():
@@ -5361,59 +5316,44 @@ else:
         # ----------------------------------------------------------------------
         elif current_panel_id == "P2":
             st.header(f"📷 {get_panel_title('P2')} (Form Photo Upload → P3 Entry)")
-            st.caption("Admission form ki photo/scan ya PDF upload karein — data apne aap padh liya jata hai. PDF ho to ek-ek page ki entry hoti jayegi aur data turant dikhta jayega. Check karke Save karte hi entry P3 (Excel) me aa jati hai.")
-            _p2_files = st.file_uploader("📤 Form ki photo (JPG / PNG) ya PDF — ek ya kai", type=["jpg", "jpeg", "png", "webp", "pdf"],
-                                         accept_multiple_files=True, key="p2_form_photos")
-            _p2_ppf = 1
-            if any(str(_f.name).lower().endswith(".pdf") for _f in (_p2_files or [])):
-                _p2_ppf = int(st.number_input("📄 PDF me ek form kitne page ka hai?", min_value=1, max_value=4, value=1, step=1,
-                                              key="p2_pdf_ppf", help="Zyada tar form ek page ka hota hai (1). Agar form 2 page ka hai to 2 rakhein."))
-            _p2_jobs, _p2_bad = p2_build_jobs(_p2_files, _p2_ppf)
-            for _b in _p2_bad:
-                st.error("⚠️ " + _b)
+            st.caption("Admission form ki photo/scan ya PDF upload karein (PDF ka har page ek form) — data ek-ek karke apne aap padh liya jata hai. Check karke Save karte hi entry P3 (Excel) me aa jati hai.")
+            _p2_up = st.file_uploader("📤 Form ki photo (JPG / PNG) ya PDF — ek ya kai", type=["jpg", "jpeg", "png", "webp", "pdf"],
+                                      accept_multiple_files=True, key="p2_form_photos",
+                                      help="PDF me ek page = ek form. PDF ke saare forms ek-ek karke padhe jayenge.")
+            _p2_files, _p2_exp_errs = p2_expand_uploads(_p2_up)
+            for _e in _p2_exp_errs:
+                st.error("⚠️ " + _e)
             if _p2_files:
-                with st.expander(f"🖼️ Upload ki gayi files ({len(_p2_files)}) — padhne wale forms: {len(_p2_jobs)}", expanded=False):
+                _n_pdf = sum(1 for _u in (_p2_up or []) if _u.name.lower().endswith(".pdf"))
+                st.info(f"📄 कुल {len(_p2_files)} फॉर्म मिले" + (f" (PDF: {_n_pdf} फाइल)" if _n_pdf else "") + " — हर फॉर्म अलग-अलग पढ़ा जाएगा।")
+                with st.expander(f"🖼️ Upload ki gayi photos / pages ({len(_p2_files)})", expanded=False):
                     for _f in _p2_files:
-                        if str(_f.name).lower().endswith(".pdf"):
-                            _pc = p2_pdf_page_count(_f.getvalue())
-                            st.write(f"📄 {_f.name} — {_pc} page")
-                        else:
-                            st.image(_f.getvalue(), caption=_f.name, width=320)
+                        st.image(_f["bytes"], caption=_f["name"], width=320)
 
-            if st.button("🔍 फॉर्म पढ़ें", type="primary", disabled=not _p2_jobs, key="p2_read_btn", use_container_width=True):
-                _parsed, _errs = [], []
-                _tot = len(_p2_jobs)
+            if st.button("🔍 फॉर्म पढ़ें", type="primary", disabled=not _p2_files, key="p2_read_btn", use_container_width=True):
+                _parsed, _errs, _blank = [], list(_p2_exp_errs), []
                 _prog = st.progress(0.0)
                 _stat = st.empty()
-                _live = st.empty()
-                for _i, _j in enumerate(_p2_jobs):
-                    _stat.info(f"⏳ {_i + 1}/{_tot} — {_j['name']} पढ़ रहे हैं...")
-                    _du = p2_job_data_url(_j)
-                    if not _du:
-                        _rec, _err = None, "पेज इमेज में नहीं बदल पाया।"
-                    else:
-                        _rec, _err = p2_ocr_form_image(_du)
+                for _i, _f in enumerate(_p2_files):
+                    _stat.caption(f"फॉर्म {_i + 1}/{len(_p2_files)} पढ़ रहे हैं: {_f['name']}")
+                    _rec, _err = p2_ocr_form_image(p2_image_to_data_url(_f["bytes"], _f["mime"]))
                     if _err:
-                        _errs.append(f"{_j['name']}: {_err}")
-                    elif not any(str(_v).strip() for _k, _v in _rec.items() if _k != "Photo"):
-                        _errs.append(f"{_j['name']}: खाली / फॉर्म जैसा पेज नहीं मिला — छोड़ दिया।")
+                        _errs.append(f"{_f['name']}: {_err}")
+                    elif not any(str(_rec.get(k, "")).strip() for k in ("Form No.", "Applicant Name (English)", "Mobile No.")):
+                        _blank.append(_f["name"])          # khali / form-jaisa nahi page -> chhod do
                     else:
-                        _rec = {"Source File": _j["name"], **_rec}
+                        _rec = {"Source File": _f["name"], **_rec}
                         _parsed.append(_rec)
-                    if _parsed:
-                        # har page ke baad ab tak ka data turant dikhao (aur beech me band ho to bhi bacha rahe)
-                        _live.dataframe(pd.DataFrame(_parsed), use_container_width=True, hide_index=True, column_config=p1_photo_colcfg())
-                        st.session_state["p2_parsed_df"] = pd.DataFrame(_parsed)
-                        st.session_state["p2_parse_errors"] = list(_errs)
-                    _prog.progress((_i + 1) / _tot)
-                _stat.success(f"✅ {_tot} में से {len(_parsed)} फॉर्म पढ़े गए।")
+                    _prog.progress((_i + 1) / len(_p2_files))
                 _prog.empty()
+                _stat.empty()
+                if _blank:
+                    _errs.append("खाली / बिना डेटा के पेज छोड़ दिए गए: " + ", ".join(_blank))
                 if _parsed:
                     with st.spinner("Hindi naam English naam se mila rahe hain..."):
                         _parsed = p2_fix_hindi_names(_parsed)
                 st.session_state["p2_parsed_df"] = pd.DataFrame(_parsed) if _parsed else None
                 st.session_state["p2_parse_errors"] = _errs
-                st.session_state.pop("p2_review_editor", None)
                 st.rerun()
 
             for _e in st.session_state.get("p2_parse_errors", []):
