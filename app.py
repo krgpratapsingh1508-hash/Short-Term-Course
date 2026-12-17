@@ -3111,6 +3111,51 @@ def p1_sort_entries(df):
     _order = sorted(df.index, key=lambda i: (_cls[i] == "", p1_natural_key(_cls[i]), _nm[i] == "", p1_natural_key(_nm[i])))
     return df.loc[_order]
 
+# ---- P3 Print / PDF: 3 hastakshar (designation + naam) — Course ke hisaab se alag naam rakhe ja sakte hain ----
+P3_SIGN_FILE = "p3_signatories.json"
+P3_SIGN_DEFAULT = [
+    {"designation": "तैयार करने वाला / Prepared By", "name": ""},
+    {"designation": "जाँचकर्ता / Verified By", "name": ""},
+    {"designation": "प्राचार्य / Principal", "name": ""},
+]
+
+
+def _p3_sign_norm(lst):
+    out = []
+    for i in range(3):
+        _d = lst[i] if isinstance(lst, list) and i < len(lst) and isinstance(lst[i], dict) else {}
+        out.append({"designation": str(_d.get("designation", P3_SIGN_DEFAULT[i]["designation"]) or "").strip(),
+                    "name": str(_d.get("name", "") or "").strip()})
+    return out
+
+
+def p3_sign_load():
+    """{"default": [3 dict], "courses": {course: [3 dict]}}"""
+    try:
+        with open(P3_SIGN_FILE, "r", encoding="utf-8") as _f:
+            _j = json.load(_f)
+        return {"default": _p3_sign_norm(_j.get("default")),
+                "courses": {str(k): _p3_sign_norm(v) for k, v in (_j.get("courses") or {}).items()}}
+    except Exception:
+        return {"default": _p3_sign_norm(None), "courses": {}}
+
+
+def p3_sign_save(cfg):
+    with open(P3_SIGN_FILE, "w", encoding="utf-8") as _f:
+        json.dump(cfg, _f, ensure_ascii=False, indent=2)
+
+
+def p3_sign_for(cfg, course=""):
+    """Is course ke liye alag naam saved ho to wo, warna Default (sab course ke liye)."""
+    if not cfg:
+        return _p3_sign_norm(None)
+    _c = re.sub(r"\s+", " ", str(course or "").strip()).casefold()
+    for _k, _v in (cfg.get("courses") or {}).items():
+        if re.sub(r"\s+", " ", str(_k).strip()).casefold() == _c and _c:
+            return _v
+    return cfg.get("default") or _p3_sign_norm(None)
+
+
 # ---- P3 list: column ka kram + Ascending/Descending sort ----
 P3_VIEW_FIRST = [
     "Form No.", "Session", "Applicant Name (English)", "Applicant Name (Hindi)",
@@ -4645,7 +4690,7 @@ def p3_print_photo_tag(photo_val):
     return '<div class="stph none">फोटो<br>नहीं</div>'
 
 
-def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_override=None, show_photo=False):
+def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_override=None, show_photo=False, sign_cfg=None):
     """P3 ki list ke liye saaf A4-landscape report (HTML pages).
     - Text wrap hota hai (shabd beech se nahi katte).
     - Agar columns zyada hain to unhe kai "hisso" me baant diya jata hai; har hisse me Form No. + Naam saath rehta hai,
@@ -4655,7 +4700,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
     _esc = _html_escape_lib.escape
     PAGE_H, HEAD_H, FOOT_H, PAD = 728, 132, 26, 12
     CAP = PAGE_H - HEAD_H - FOOT_H - PAD          # table ke liye bachi hui height (px)
-    SIGN_H = 56
+    SIGN_H = 68
     LINE_H, CELL_PAD = 14, 10
     SNO_W = 46
     PHOTO_W = 70 if show_photo else 0
@@ -4867,8 +4912,11 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
             table = f'<table><colgroup>{colgroup}</colgroup>{thead}<tbody>{body}</tbody></table>' if idxs else ""
             sign = ""
             if pno == n_pages:
-                sign = ('<div class="sign"><div>तैयार करने वाला / Prepared By</div><div>जाँचकर्ता / Verified By</div>'
-                        '<div>प्राचार्य / Principal</div></div>')
+                _sg = p3_sign_for(sign_cfg, _course_u[0] if len(_course_u) == 1 else "")
+                sign = '<div class="sign">' + "".join(
+                    f'<div>' + (f'<b class="sgn">{_esc(x["name"])}</b>' if x["name"] else '') + f'<span class="sgd">{_esc(x["designation"])}</span></div>'
+                    for x in _sg) + '</div>'
+
             part = f" — Part {gi + 1} of {n_groups}" if n_groups > 1 else ""
             out.append(
                 f'<div class="pg">'
@@ -4920,7 +4968,9 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
  tbody tr:nth-child(even) td{background:#F6F8FC;}
  th.c,td.c{text-align:center;}
  .sign{position:absolute;left:0;right:0;bottom:%dpx;display:flex;justify-content:space-between;padding:0 30px;font-size:11px;color:#333;}
- .sign div{border-top:1px solid #333;padding-top:4px;width:230px;text-align:center;}
+ .sign div{border-top:1px solid #333;padding-top:4px;width:230px;text-align:center;line-height:1.3;}
+ .sign .sgn{display:block;font-size:12px;color:#0F2A4A;}
+ .sign .sgd{display:block;font-size:10.5px;color:#444;}
  .ft{position:absolute;left:0;right:0;bottom:0;height:%dpx;border-top:1px solid #C9D3E0;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#666;padding:0 4px;}
 """ % (PAGE_H, fs, LINE_H, fs + 1, fs + 1, fs + 1, FOOT_H + 6, FOOT_H)
     if show_photo:
@@ -4930,7 +4980,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
 """
     return css, "".join(out)
 
-def p3_build_report_pages_grouped(df_view, cols, logo_uri="", right_logo_uri="", show_photo=False):
+def p3_build_report_pages_grouped(df_view, cols, logo_uri="", right_logo_uri="", show_photo=False, sign_cfg=None):
     """Session alag ho ya Course alag ho to uske liye alag page(s) banata hai.
     Har (Course, Session) group ke apne header chips, apni S.No., apna Total aur aakhri page par apni signature line hoti hai.
     Page number poori report me 1..N chalta hai. Return: (css, pages_html, groups_info) — groups_info = [(course, session, count), ...]"""
@@ -4945,7 +4995,7 @@ def p3_build_report_pages_grouped(df_view, cols, logo_uri="", right_logo_uri="",
     _order = sorted(set(_keys))                       # pehle Course (A→Z), phir Session
     _groups = [[i for i, k in enumerate(_keys) if k == ko] for ko in _order]
     if len(_groups) <= 1:
-        _css, _pg = p3_build_report_pages(_df, cols, logo_uri, right_logo_uri, show_photo=show_photo)
+        _css, _pg = p3_build_report_pages(_df, cols, logo_uri, right_logo_uri, show_photo=show_photo, sign_cfg=sign_cfg)
         return _css, _pg, [(_cc.iloc[0] if len(_cc) else "", _ss.iloc[0] if len(_ss) else "", len(_df))]
 
     def _fs_of(css):
@@ -4961,7 +5011,7 @@ def p3_build_report_pages_grouped(df_view, cols, logo_uri="", right_logo_uri="",
         for _col, _ser in (("Applied Certificate Course", _cc), ("Session", _ss)):
             if _col in _sub.columns:
                 _sub[_col] = _ser.iloc[g[0]]          # spelling / space ka farak ho to ek hi naam header me aaye
-        css_out, _pg = p3_build_report_pages(_sub, cols, logo_uri, right_logo_uri, fs_override=_fs_use, show_photo=show_photo)
+        css_out, _pg = p3_build_report_pages(_sub, cols, logo_uri, right_logo_uri, fs_override=_fs_use, show_photo=show_photo, sign_cfg=sign_cfg)
         parts.append(_pg)
         info.append((_cc.iloc[g[0]], _ss.iloc[g[0]], len(g)))
     _html = "".join(parts)
@@ -5968,6 +6018,47 @@ else:
                     if not _p3_print_cols:
                         _p3_print_cols = _p3_default_print
 
+                    # ✍️ Signature list: Print / PDF ke niche ke 3 hastakshar ke naam (Course ke hisaab se alag rakh sakte hain)
+                    with st.expander("✍️ Signature List — Print / PDF के नीचे के 3 हस्ताक्षर (पद + नाम)"):
+                        _sg_cfg = p3_sign_load()
+                        _sg_courses = []
+                        for _c in list(_p3_df["Applied Certificate Course"].astype(str).str.strip()) + list(_sg_cfg["courses"].keys()):
+                            if _c and _c.lower() != "nan" and _c not in _sg_courses:
+                                _sg_courses.append(_c)
+                        _SG_ALL = "सभी Course के लिए (Default)"
+                        st.caption("हर Course के लिए अलग नाम रख सकते हैं। किसी Course के लिए अलग नाम सेव नहीं है तो Default वाले नाम आएँगे। "
+                                   "नाम खाली छोड़ेंगे तो सिर्फ़ पद (Designation) छपेगा।")
+                        _sg_sel = st.selectbox("किस Course की list बदलनी है?", [_SG_ALL] + _sg_courses, key="p3_sg_sel")
+                        _sg_cur = _sg_cfg["default"] if _sg_sel == _SG_ALL else _sg_cfg["courses"].get(_sg_sel, _sg_cfg["default"])
+                        if _sg_sel != _SG_ALL and _sg_sel not in _sg_cfg["courses"]:
+                            st.info("इस Course के लिए अलग नाम अभी सेव नहीं है — अभी Default वाले नाम आ रहे हैं। नीचे बदलकर सेव करने पर सिर्फ़ इसी Course के लिए लगेंगे।")
+                        _sg_new = []
+                        _hc1, _hc2 = st.columns(2)
+                        _hc1.markdown("**पद / Designation**")
+                        _hc2.markdown("**नाम / Name**")
+                        for _i in range(3):
+                            _x1, _x2 = st.columns(2)
+                            _kd = f"p3_sg_{abs(hash(_sg_sel))}_{_i}_d"
+                            _kn = f"p3_sg_{abs(hash(_sg_sel))}_{_i}_n"
+                            _d_ = _x1.text_input(f"पद {_i + 1}", value=_sg_cur[_i]["designation"], key=_kd, label_visibility="collapsed")
+                            _n_ = _x2.text_input(f"नाम {_i + 1}", value=_sg_cur[_i]["name"], key=_kn, label_visibility="collapsed", placeholder="नाम लिखें")
+                            _sg_new.append({"designation": _d_.strip(), "name": _n_.strip()})
+                        _sb1, _sb2 = st.columns(2)
+                        with _sb1:
+                            if st.button("💾 Signature List सेव करें", key="p3_sg_save", type="primary", use_container_width=True):
+                                if _sg_sel == _SG_ALL:
+                                    _sg_cfg["default"] = _sg_new
+                                else:
+                                    _sg_cfg["courses"][_sg_sel] = _sg_new
+                                p3_sign_save(_sg_cfg)
+                                st.success("✅ Signature List सेव हो गई — Preview / PDF / Print में दिखेगी।")
+                                st.rerun()
+                        with _sb2:
+                            if _sg_sel != _SG_ALL and _sg_sel in _sg_cfg["courses"] and st.button("↩️ इस Course का अलग नाम हटाएँ", key="p3_sg_reset", use_container_width=True):
+                                _sg_cfg["courses"].pop(_sg_sel, None)
+                                p3_sign_save(_sg_cfg)
+                                st.rerun()
+
                     # 📷 Photo column: ek baar dabane par PDF / Print me judega, dobara dabane par hatega
                     _p3_photo_on = st.session_state.get("p3_print_photo", False)
                     st.button("❌ Photo column हटाएँ (PDF / Print)" if _p3_photo_on else "📷 Photo column जोड़ें (PDF / Print)",
@@ -5985,7 +6076,7 @@ else:
                     _p3_css, _p3_pages, _p3_grp = p3_build_report_pages_grouped(
                         _p3_view, _p3_print_cols,
                         find_college_logo_uri() or get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png")),
-                        find_short_term_logo_uri(), show_photo=_p3_photo_on)
+                        find_short_term_logo_uri(), show_photo=_p3_photo_on, sign_cfg=p3_sign_load())
                     if len(_p3_grp) > 1:
                         st.info(f"📑 Course / Session अलग-अलग हैं, इसलिए PDF / Print में {len(_p3_grp)} अलग हिस्से बनेंगे (हर हिस्से के अलग page): "
                                 + " | ".join(f"{c or '—'} · {se or '—'} ({n})" for c, se, n in _p3_grp))
