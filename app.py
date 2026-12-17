@@ -4317,12 +4317,12 @@ def p3_edit_colcfg(df_all):
         return _out
     _lists = {
         "Applied Certificate Course": [P1_DEFAULT_COURSE],
-        "Session": ["2026-2027"],
+        "Session": ["2026-27", "2027-28"],
         "Category": ["S.C.", "S.T.", "O.B.C.", "P.H.", "Mino", "Gen."],
         "Duration": [P1_DEFAULT_DURATION],
-        "Father Occupation Type": ["", "Govt", "Non Govt"],
-        "Mother Occupation Type": ["", "Govt", "Non Govt"],
-        "Place": ["Gwalior"],
+        "Father Occupation Type": ["Govt", "Non Govt"],
+        "Mother Occupation Type": ["Govt", "Non Govt"],
+        "Place": ["Gwalior", "Dabra"],
     }
     _cfg = p1_photo_colcfg()
     for _col, _base in _lists.items():
