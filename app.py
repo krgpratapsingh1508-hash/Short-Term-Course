@@ -249,6 +249,42 @@ def p1_photo_prepare(file_bytes, as_bytes=False):
         return None if as_bytes else ""
 
 
+def p3_photo_bytes(photo_val):
+    """Photo column ki value (data-URL) -> raw image bytes. Khali / kharab ho to None."""
+    try:
+        _m = re.match(r"data:image/[A-Za-z0-9.+-]+;base64,(.*)", str(photo_val or ""), re.S)
+        return base64.b64decode(_m.group(1)) if _m else None
+    except Exception:
+        return None
+
+
+def p3_photo_process(src_bytes, rotate=0, mode="none", crop=(0, 0, 0, 0)):
+    """P3 photo edit: rotate + (bina crop / manual crop / passport-size auto) -> (data-URL, error).
+    mode: 'none' = poori photo jaisi hai waisi (sirf bahut badi ho to chhoti), 'manual' = crop = (left, right, top, bottom) %,
+          'passport' = 7:9 passport size me beech se (thoda upar) kaatna."""
+    try:
+        from PIL import Image, ImageOps
+        _im = ImageOps.exif_transpose(Image.open(io.BytesIO(src_bytes))).convert("RGB")
+        if rotate:
+            _im = _im.rotate(-int(rotate), expand=True)          # clockwise
+        _w, _h = _im.size
+        if mode == "manual":
+            _l, _r, _t, _b = [min(max(float(v), 0.0), 90.0) for v in crop]
+            _x0, _x1 = int(_w * _l / 100.0), int(_w * (1 - _r / 100.0))
+            _y0, _y1 = int(_h * _t / 100.0), int(_h * (1 - _b / 100.0))
+            if _x1 - _x0 < 20 or _y1 - _y0 < 20:
+                return "", "Crop ka hissa bahut chhota hai — sliders kam karein।"
+            _im = _im.crop((_x0, _y0, _x1, _y1))
+        elif mode == "passport":
+            _im = ImageOps.fit(_im, (413, 531), method=Image.LANCZOS, centering=(0.5, 0.4))
+        _im.thumbnail((900, 1100))
+        _buf = io.BytesIO()
+        _im.save(_buf, format="JPEG", quality=88, optimize=True)
+        return "data:image/jpeg;base64," + base64.b64encode(_buf.getvalue()).decode(), None
+    except Exception as _e:
+        return "", f"Photo process nahi ho payi: {_e}"
+
+
 def p1_cam_new_token():
     import secrets as _sec
     _d = _p1c_dir()
@@ -5610,6 +5646,80 @@ else:
                     st.session_state["p3_locked"] = True
                     st.success("✅ बदलाव सेव हो गए — P3 फिर से Lock हो गया।")
                     st.rerun()
+
+                # ---------------- 🖼️ फोटो Edit: बदलें / Crop / बिना Crop / Rotate / हटाएँ ----------------
+                with st.container(border=True):
+                    st.markdown('<div class="p3-sec">🖼️ फोटो Edit करें</div>', unsafe_allow_html=True)
+                    st.caption("किसी एंट्री की फोटो बदलें, Crop करें, बिना Crop रखें, घुमाएँ या हटाएँ। फोटो 💾 दबाते ही अपने-आप सेव हो जाती है। "
+                               "टेबल के सेल बदले हों तो उन्हें अलग से ऊपर **💾 Save Changes** से सेव करें।")
+                    _ph_df = p1_form_load()
+                    if _ph_df.empty:
+                        st.info("अभी कोई एंट्री नहीं है।")
+                    else:
+                        _ph_labels = {str(r["Form No."]): f'{r["Form No."]} — {r["Applicant Name (English)"]}' for _, r in _p3_df.iterrows()}
+                        _ph_fn = st.selectbox("किस एंट्री की फोटो?", list(_ph_labels.keys()), format_func=lambda x: _ph_labels.get(x, x), key="p3_ph_sel")
+                        _ph_hit = _ph_df.index[_ph_df["Form No."].astype(str).str.strip() == str(_ph_fn).strip()]
+                        if len(_ph_hit):
+                            _ph_i = _ph_hit[0]
+                            _ph_cur = p3_photo_bytes(_ph_df.at[_ph_i, "Photo"])
+                            _ph_ver = st.session_state.setdefault("p3_ph_ver", 0)
+                            _kk = f"{_ph_fn}_{_ph_ver}"
+                            _pc1, _pc2 = st.columns([1, 2])
+                            with _pc1:
+                                st.markdown("**अभी की फोटो**")
+                                if _ph_cur:
+                                    st.image(_ph_cur, width=170)
+                                else:
+                                    st.info("इस एंट्री में फोटो नहीं है।")
+                            with _pc2:
+                                _ph_new = st.file_uploader("📤 नई फोटो चुनें (खाली छोड़ें तो मौजूदा फोटो को ही Crop / Rotate करें)",
+                                                           type=["jpg", "jpeg", "png", "webp"], key=f"p3_ph_up_{_kk}")
+                                _ph_src = _ph_new.getvalue() if _ph_new is not None else _ph_cur
+                                _ph_mode_lbl = st.radio("फोटो कैसी रखें?", ["📷 बिना Crop (जैसी है वैसी)", "✂️ Manual Crop", "🪪 Passport size (अपने-आप)"],
+                                                        horizontal=True, key=f"p3_ph_mode_{_kk}")
+                                _ph_rot = st.radio("घुमाएँ (Rotate)", [0, 90, 180, 270], horizontal=True, key=f"p3_ph_rot_{_kk}",
+                                                   format_func=lambda d: "सीधी" if d == 0 else f"{d}° →")
+                                _ph_crop = (0, 0, 0, 0)
+                                _ph_mode = "none"
+                                if _ph_mode_lbl.startswith("✂️"):
+                                    _ph_mode = "manual"
+                                    _s1, _s2 = st.columns(2)
+                                    with _s1:
+                                        _cl = st.slider("बाएँ से काटें %", 0, 80, 0, key=f"p3_ph_l_{_kk}")
+                                        _ct = st.slider("ऊपर से काटें %", 0, 80, 0, key=f"p3_ph_t_{_kk}")
+                                    with _s2:
+                                        _cr = st.slider("दाएँ से काटें %", 0, 80, 0, key=f"p3_ph_r_{_kk}")
+                                        _cb = st.slider("नीचे से काटें %", 0, 80, 0, key=f"p3_ph_b_{_kk}")
+                                    _ph_crop = (_cl, _cr, _ct, _cb)
+                                elif _ph_mode_lbl.startswith("🪪"):
+                                    _ph_mode = "passport"
+                            if not _ph_src:
+                                st.info("📤 ऊपर से नई फोटो चुनें — इस एंट्री में अभी फोटो नहीं है।")
+                            else:
+                                _ph_out, _ph_err = p3_photo_process(_ph_src, _ph_rot, _ph_mode, _ph_crop)
+                                if _ph_err:
+                                    st.error("⚠️ " + _ph_err)
+                                else:
+                                    _pc1.markdown("**नई फोटो (Preview)**")
+                                    _pc1.image(p3_photo_bytes(_ph_out), width=170)
+                                _b1, _b2 = st.columns(2)
+                                with _b1:
+                                    if st.button("💾 यह फोटो सेव करें", type="primary", key=f"p3_ph_save_{_kk}", use_container_width=True, disabled=bool(_ph_err)):
+                                        _ph_df.at[_ph_i, "Photo"] = _ph_out
+                                        p1_form_save(_ph_df)
+                                        st.session_state["p3_ph_ver"] = _ph_ver + 1
+                                        st.session_state["p3_ph_msg"] = f"✅ Form No. {_ph_fn} की फोटो सेव हो गई।"
+                                        st.rerun()
+                                with _b2:
+                                    if _ph_cur and st.button("🗑️ फोटो हटाएँ", key=f"p3_ph_del_{_kk}", use_container_width=True):
+                                        _ph_df.at[_ph_i, "Photo"] = ""
+                                        p1_form_save(_ph_df)
+                                        st.session_state["p3_ph_ver"] = _ph_ver + 1
+                                        st.session_state["p3_ph_msg"] = f"🗑️ Form No. {_ph_fn} की फोटो हटा दी गई।"
+                                        st.rerun()
+                    _ph_msg = st.session_state.pop("p3_ph_msg", None)
+                    if _ph_msg:
+                        st.success(_ph_msg)
             elif _p3_locked and not _p3_view.empty:
                 # 🔒 P8 जैसी टेबल: हेडर और पहली रो के बीच हर कॉलम का सर्च बॉक्स, हेडर पर क्लिक = Sort (▲/▼), S.No. अपने-आप
                 st.caption("🔒 Locked — हर कॉलम के नीचे के बॉक्स में टाइप करके सर्च करें, हेडर पर क्लिक करके Sort करें।")
