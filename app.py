@@ -2936,7 +2936,7 @@ P1_FORM_FILE = "p1_admission_form_entries.csv"
 P1_FORM_COLUMNS = [
     "Photo", "Form No.", "Session", "Category", "Class Studying",
     "Last Exam Year", "Last Exam Class", "Last Exam Marks Obtained", "Last Exam Marks Total", "Last Exam Percentage",
-    "Applied Certificate Course", "Duration", "Department", "Date of Birth",
+    "Applied Certificate Course", "Duration", "Date of Birth",
     "Applicant Name (Hindi)", "Applicant Name (English)",
     "Father Name", "Father Occupation", "Father Occupation Type",
     "Mother Name", "Mother Occupation", "Mother Occupation Type",
@@ -3159,14 +3159,27 @@ def p3_sign_load():
         with open(P3_SIGN_FILE, "r", encoding="utf-8") as _f:
             _j = json.load(_f)
         return {"default": _p3_sign_norm(_j.get("default")),
-                "courses": {str(k): _p3_sign_norm(v) for k, v in (_j.get("courses") or {}).items()}}
+                "courses": {str(k): _p3_sign_norm(v) for k, v in (_j.get("courses") or {}).items()},
+                "dept_default": str(_j.get("dept_default") or "").strip(),
+                "dept_courses": {str(k): str(v or "").strip() for k, v in (_j.get("dept_courses") or {}).items()}}
     except Exception:
-        return {"default": _p3_sign_norm(None), "courses": {}}
+        return {"default": _p3_sign_norm(None), "courses": {}, "dept_default": "", "dept_courses": {}}
 
 
 def p3_sign_save(cfg):
     with open(P3_SIGN_FILE, "w", encoding="utf-8") as _f:
         json.dump(cfg, _f, ensure_ascii=False, indent=2)
+
+
+def p3_dept_for(cfg, course=""):
+    """Is course ke liye alag Department saved ho to wo, warna Default Department (khali bhi ho sakta hai)."""
+    if not cfg:
+        return ""
+    _c = re.sub(r"\s+", " ", str(course or "").strip()).casefold()
+    for _k, _v in (cfg.get("dept_courses") or {}).items():
+        if _c and re.sub(r"\s+", " ", str(_k).strip()).casefold() == _c and str(_v).strip():
+            return str(_v).strip()
+    return str(cfg.get("dept_default") or "").strip()
 
 
 def p3_sign_for(cfg, course=""):
@@ -4744,7 +4757,8 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
         return seen
     _course_u, _sess_u, _dur_u = _uniq("Applied Certificate Course"), _uniq("Session"), _uniq("Duration")
     # 🏢 Department: table me nahi, college ke naam ke neeche "Organized by :- ..." (us course ke page par)
-    _org_u = _uniq("Department")
+    _org_v = p3_dept_for(sign_cfg, _course_u[0] if len(_course_u) == 1 else "")
+    _org_u = [_org_v] if _org_v else []
     _org_extra = 16 if _org_u else 0
     CAP -= _org_extra
     # 🟢 Course / Duration khali ho to header me default dikhao (blank box nahi)
@@ -5596,8 +5610,6 @@ else:
                                        placeholder=P1_DEFAULT_COURSE, help="खाली छोड़ेंगे तो Save पर यही नाम अपने आप लग जाएगा।")
             p1_duration = c2.text_input("अवधि / Duration", key=_k("duration"),
                                         placeholder=P1_DEFAULT_DURATION, help="खाली छोड़ेंगे तो Save पर यही अवधि अपने आप लग जाएगी।")
-            p1_dept = st.text_input("विभाग / Department (Organized by)", key=_k("dept"), placeholder="जैसे: विधि विभाग / Department of Law",
-                                    help="PDF / Print में उस कोर्स के पेज पर कॉलेज के नाम के नीचे 'Organized by :- ...' छपेगा।")
             p1_dob = st.date_input("जन्मतिथि / Date of Birth", value=None, min_value=pd.Timestamp(1970, 1, 1).date(), max_value=pd.Timestamp.now().date(), format="DD/MM/YYYY", key=_k("dob"))
 
             p1_name_hi = st.text_input("1. आवेदक का पूरा नाम (हिन्दी में) / Full Name of Applicant (in Hindi)", key=_k("name_hi"))
@@ -5676,7 +5688,6 @@ else:
                         "Last Exam Marks Obtained": p1_ex_obt.strip(), "Last Exam Marks Total": p1_ex_tot.strip(),
                         "Last Exam Percentage": _pct,
                         "Applied Certificate Course": p1_default_course_duration(p1_course, p1_duration)[0], "Duration": p1_default_course_duration(p1_course, p1_duration)[1],
-                        "Department": p1_dept.strip(),
                         "Date of Birth": p1_dob.strftime("%d/%m/%Y") if p1_dob else "",
                         "Applicant Name (Hindi)": p1_name_hi.strip(), "Applicant Name (English)": p1_name_en.strip().upper(),
                         "Photo": st.session_state.get("p1_photo_url", ""),
@@ -6196,6 +6207,10 @@ else:
                         _sg_cur = _sg_cfg["default"] if _sg_sel == _SG_ALL else _sg_cfg["courses"].get(_sg_sel, _sg_cfg["default"])
                         if _sg_sel != _SG_ALL and _sg_sel not in _sg_cfg["courses"]:
                             st.info("इस Course के लिए अलग नाम अभी सेव नहीं है — अभी Default वाले नाम आ रहे हैं। नीचे बदलकर सेव करने पर सिर्फ़ इसी Course के लिए लगेंगे।")
+                        _dept_cur = _sg_cfg.get("dept_default", "") if _sg_sel == _SG_ALL else _sg_cfg.get("dept_courses", {}).get(_sg_sel, _sg_cfg.get("dept_default", ""))
+                        _dept_new = st.text_input("🏢 विभाग / Department (Organized by)", value=_dept_cur, key=f"p3_dept_{abs(hash(_sg_sel))}",
+                                                  placeholder="जैसे: विधि विभाग / Department of Law",
+                                                  help="PDF / Print में इस Course के पेज पर कॉलेज के नाम के नीचे 'Organized by :- ...' छपेगा। खाली रखेंगे तो कुछ नहीं छपेगा।")
                         _sg_new = []
                         _hc1, _hc2 = st.columns(2)
                         _hc1.markdown("**पद / Designation**")
@@ -6212,14 +6227,17 @@ else:
                             if st.button("💾 Signature List सेव करें", key="p3_sg_save", type="primary", use_container_width=True):
                                 if _sg_sel == _SG_ALL:
                                     _sg_cfg["default"] = _sg_new
+                                    _sg_cfg["dept_default"] = _dept_new.strip()
                                 else:
                                     _sg_cfg["courses"][_sg_sel] = _sg_new
+                                    _sg_cfg.setdefault("dept_courses", {})[_sg_sel] = _dept_new.strip()
                                 p3_sign_save(_sg_cfg)
-                                st.success("✅ Signature List सेव हो गई — Preview / PDF / Print में दिखेगी।")
+                                st.success("✅ Signature List और Department सेव हो गए — Preview / PDF / Print में दिखेंगे।")
                                 st.rerun()
                         with _sb2:
-                            if _sg_sel != _SG_ALL and _sg_sel in _sg_cfg["courses"] and st.button("↩️ इस Course का अलग नाम हटाएँ", key="p3_sg_reset", use_container_width=True):
+                            if _sg_sel != _SG_ALL and (_sg_sel in _sg_cfg["courses"] or _sg_sel in _sg_cfg.get("dept_courses", {})) and st.button("↩️ इस Course का अलग नाम हटाएँ", key="p3_sg_reset", use_container_width=True):
                                 _sg_cfg["courses"].pop(_sg_sel, None)
+                                _sg_cfg.get("dept_courses", {}).pop(_sg_sel, None)
                                 p3_sign_save(_sg_cfg)
                                 st.rerun()
 
