@@ -3133,12 +3133,11 @@ def p1_natural_key(text):
     return [int(x) if x.isdigit() else x.casefold() for x in re.split(r"(\d+)", str(text).strip())]
 
 def p1_sort_entries(df):
-    """Class Studying (ascending) -> phir Applicant Name (English) (ascending). Index (original labels) wahi rehta hai."""
+    """Sirf Applicant Name (English) ke hisaab se A->Z (Class se koi matlab nahi). Index (original labels) wahi rehta hai."""
     if df.empty:
         return df
-    _cls = df["Class Studying"].astype(str).str.strip()
     _nm = df["Applicant Name (English)"].astype(str).str.strip()
-    _order = sorted(df.index, key=lambda i: (_cls[i] == "", p1_natural_key(_cls[i]), _nm[i] == "", p1_natural_key(_nm[i])))
+    _order = sorted(df.index, key=lambda i: (_nm[i] == "", p1_natural_key(_nm[i])))
     return df.loc[_order]
 
 # ---- P3 Print / PDF: 3 hastakshar (designation + naam) — Course ke hisaab se alag naam rakhe ja sakte hain ----
@@ -3256,7 +3255,7 @@ def p1_next_form_no(df):
     return f"LAW{(max(_nums) if _nums else 0) + 1:03d}"
 
 def p1_renumber_law(df):
-    """Class (asc) -> Naam (asc) ke kram me sabko LAW001, LAW002 ... Form No. deta hai."""
+    """Sirf Naam (A->Z) ke kram me sabko LAW001, LAW002 ... Form No. deta hai."""
     out = p1_sort_entries(df).copy()
     out["Form No."] = [f"LAW{n:03d}" for n in range(1, len(out) + 1)]
     return out.reset_index(drop=True)
@@ -6010,8 +6009,8 @@ else:
                             with _clr_c:
                                 st.button("🧹 सर्च साफ़ करें", key="p3_clear_col_search_btn", use_container_width=True, on_click=_p3_clear_col_search)
 
-                with st.expander("🔢 Form No. LAW001 से बनाएँ (Class → नाम के क्रम में, A→Z)"):
-                    st.caption("List पहले Class Studying (छोटे से बड़े) और फिर English नाम (A→Z) के क्रम में जमती है। "
+                with st.expander("🔢 Form No. LAW001 से बनाएँ (नाम के क्रम में, A→Z)"):
+                    st.caption("List English नाम (A→Z) के क्रम में जमती है। "
                                "नीचे का बटन इसी क्रम में सभी को LAW001, LAW002, LAW003… Form No. दे देता है। ध्यान दें: इससे सभी पुराने Form No. बदल जाएँगे।")
                     _law_ok = conf_select("समझ गया — सभी Form No. नए सिरे से बनेंगे", key=f"p3_law_ok_{st.session_state.get('p3_law_ver', 0)}")
                     if st.button("🔢 Form No. बनाएँ", key="p3_law_btn", type="primary", disabled=not _law_ok or _p3_df.empty):
