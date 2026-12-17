@@ -4512,7 +4512,7 @@ def find_college_logo_uri():
 def find_short_term_logo_uri():
     return find_logo_uri("short") or find_logo_uri("stcc") or find_logo_uri("krgc")
 
-def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
+def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_override=None):
     """P3 ki list ke liye saaf A4-landscape report (HTML pages).
     - Text wrap hota hai (shabd beech se nahi katte).
     - Agar columns zyada hain to unhe kai "hisso" me baant diya jata hai; har hisse me Form No. + Naam saath rehta hai,
@@ -4661,6 +4661,8 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
     # har hisse ke liye pages banao — pehle poori list EK page me fit karne ki koshish (font chhota karte hue)
     built = []   # (group_cols, widths, pages(list of row index lists), head_h, row_h)
     FS_STEPS = [10.5, 10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5]
+    if fs_override:
+        FS_STEPS = [fs_override]
     fs = FS_STEPS[0]
     for g in groups:
         gcols = anchors + g
@@ -4764,6 +4766,50 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri=""):
  .ft{position:absolute;left:0;right:0;bottom:0;height:%dpx;border-top:1px solid #C9D3E0;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#666;padding:0 4px;}
 """ % (PAGE_H, fs, LINE_H, fs + 1, fs + 1, fs + 1, FOOT_H + 6, FOOT_H)
     return css, "".join(out)
+
+def p3_build_report_pages_grouped(df_view, cols, logo_uri="", right_logo_uri=""):
+    """Session alag ho ya Course alag ho to uske liye alag page(s) banata hai.
+    Har (Course, Session) group ke apne header chips, apni S.No., apna Total aur aakhri page par apni signature line hoti hai.
+    Page number poori report me 1..N chalta hai. Return: (css, pages_html, groups_info) — groups_info = [(course, session, count), ...]"""
+    import re as _re
+    _df = df_view.reset_index(drop=True)
+    def _norm(v):
+        v = str(v).strip()
+        return "" if v.lower() == "nan" else v
+    _cc = _df["Applied Certificate Course"].map(_norm) if "Applied Certificate Course" in _df.columns else pd.Series([""] * len(_df))
+    _ss = _df["Session"].map(_norm) if "Session" in _df.columns else pd.Series([""] * len(_df))
+    _keys = list(zip(_cc.str.casefold().str.replace(r"\s+", " ", regex=True), _ss.str.casefold().str.replace(r"\s+", " ", regex=True)))
+    _order = sorted(set(_keys))                       # pehle Course (A→Z), phir Session
+    _groups = [[i for i, k in enumerate(_keys) if k == ko] for ko in _order]
+    if len(_groups) <= 1:
+        _css, _pg = p3_build_report_pages(_df, cols, logo_uri, right_logo_uri)
+        return _css, _pg, [(_cc.iloc[0] if len(_cc) else "", _ss.iloc[0] if len(_ss) else "", len(_df))]
+
+    def _fs_of(css):
+        _m = _re.search(r"table\{[^}]*font-size:([\d.]+)px", css)
+        return float(_m.group(1)) if _m else None
+    # pass 1: har group ka font-size nikalo; poori report me CSS ek hi hai, isliye sabse chhota font sab par lagao
+    _fs_all = [_fs_of(p3_build_report_pages(_df.iloc[g].reset_index(drop=True), cols, logo_uri, right_logo_uri)[0]) for g in _groups]
+    _fs_all = [f for f in _fs_all if f]
+    _fs_use = min(_fs_all) if _fs_all else None
+    css_out, parts, info = "", [], []
+    for g in _groups:
+        _sub = _df.iloc[g].reset_index(drop=True)
+        for _col, _ser in (("Applied Certificate Course", _cc), ("Session", _ss)):
+            if _col in _sub.columns:
+                _sub[_col] = _ser.iloc[g[0]]          # spelling / space ka farak ho to ek hi naam header me aaye
+        css_out, _pg = p3_build_report_pages(_sub, cols, logo_uri, right_logo_uri, fs_override=_fs_use)
+        parts.append(_pg)
+        info.append((_cc.iloc[g[0]], _ss.iloc[g[0]], len(g)))
+    _html = "".join(parts)
+    _total = len(_re.findall(r"<span>Page \d+ of \d+</span>", _html))
+    _n = [0]
+    def _renum(_m):
+        _n[0] += 1
+        return f"<span>Page {_n[0]} of {_total}</span>"
+    _html = _re.sub(r"<span>Page \d+ of \d+</span>", _renum, _html)
+    return css_out, _html, info
+
 
 def _stc_clean_html(s):
     """Markdown ko HTML ko 'code block' samajhne se rokta hai: khali lines aur aage ki indentation hata deta hai."""
@@ -5628,10 +5674,13 @@ else:
                         _p3_print_cols = _p3_default_print
 
                     _fname = f"admission_form_entries_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}"
-                    _p3_css, _p3_pages = p3_build_report_pages(
+                    _p3_css, _p3_pages, _p3_grp = p3_build_report_pages_grouped(
                         _p3_view, _p3_print_cols,
                         find_college_logo_uri() or get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png")),
                         find_short_term_logo_uri())
+                    if len(_p3_grp) > 1:
+                        st.info(f"📑 Course / Session अलग-अलग हैं, इसलिए PDF / Print में {len(_p3_grp)} अलग हिस्से बनेंगे (हर हिस्से के अलग page): "
+                                + " | ".join(f"{c or '—'} · {se or '—'} ({n})" for c, se, n in _p3_grp))
                     _p3_html = """
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
@@ -5690,6 +5739,36 @@ async function mkpdf(){
                     with _ex_c2:
                         components.html(_p3_html, height=56)
                     st.caption("📄 PDF / 🖨️ Print A4 Landscape में बनता है। PDF बनने में कुछ सेकंड लग सकते हैं।")
+
+                    # 👁️ Print / PDF Preview — jo page PDF / Print me banenge, wahi download se pehle yahan dikhte hain
+                    _p3_prev_on = st.toggle("👁️ Print / PDF का Preview दिखाएँ", key="p3_preview_on",
+                                            help="PDF / Print में जैसा दिखेगा, वैसा ही पेज यहाँ पहले देख लें।")
+                    if _p3_prev_on:
+                        _p3_prev_html = """
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
+<style>
+ html,body{margin:0;padding:0;background:#E9EDF3;font-family:"Segoe UI",Arial,sans-serif;}
+ #wrap{padding:10px 0;}
+ #sheet{width:1062px;transform-origin:top left;background:#fff;box-shadow:0 2px 12px rgba(15,42,74,.25);}
+ __CSS__
+</style>
+<div id="wrap"><div id="sheet">__PAGES__</div></div>
+<script>
+function fit(){
+  var s=document.getElementById('sheet'), w=document.body.clientWidth-20;
+  var k=Math.min(1, w/1062);
+  s.style.transform='scale('+k+')';
+  s.style.marginLeft='10px';
+  document.getElementById('wrap').style.height=(s.offsetHeight*k+20)+'px';
+}
+window.addEventListener('load',fit); window.addEventListener('resize',fit);
+if(document.fonts&&document.fonts.ready){document.fonts.ready.then(fit);}
+setTimeout(fit,400);
+</script>
+"""
+                        _p3_prev_html = _p3_prev_html.replace("__CSS__", _p3_css).replace("__PAGES__", _p3_pages)
+                        st.caption("👁️ यह A4 Landscape पेजों का Preview है (स्क्रीन के हिसाब से छोटा दिखता है)। ठीक लगे तो ऊपर 📄 PDF डाउनलोड / 🖨️ Print दबाएँ।")
+                        components.html(_p3_prev_html, height=780, scrolling=True)
 
             with st.expander("📑 Excel के कॉलम्स"):
                 st.write(", ".join(P1_FORM_COLUMNS))
