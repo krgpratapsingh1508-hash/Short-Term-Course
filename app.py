@@ -766,6 +766,14 @@ def make_password_protected_zip(file_bytes, inner_filename, password):
     return zip_buf.getvalue()
 
 
+def conf_select(label, key=None, value=False, disabled=False):
+    """Tick box ki jagah scroll-list (selectbox): 'Not Confirmation' / 'Confirmation'. Confirmation chuna ho to True lautata hai."""
+    _opts = ["Not Confirmation", "Confirmation"]
+    _kw = {"key": key} if key else {}
+    _v = st.selectbox(label, _opts, index=1 if value else 0, disabled=disabled, **_kw)
+    return _v == "Confirmation"
+
+
 def make_password_protected_zip_multi(files, password):
     """files = {inner_filename: bytes, ...} -> ek AES-256 password-protected .zip (sab files ek hi password se)."""
     import pyzipper
@@ -3023,8 +3031,9 @@ def _p1_name_key(v):
     return " ".join(str(v).upper().split())
 
 def p1_sync_to_master(df_forms):
-    """Form entries ko Master DB me upsert karta hai (Form No. + Student Name se match). Master ka baaki data nahi chhuta.
-    Return: (added, updated)."""
+    """Form entries ko Master DB me upsert karta hai. Match sirf Form No. se hota hai, isliye P3 me naam ya koi bhi detail
+    sudharne par Master ki wahi row update hoti hai (nayi row nahi banti). P3 ke jo fields Master me hote hain wo P3 jaise hi ho jaate
+    hain (khali kiya hua field bhi). Master ke baaki columns (marks, CCE aadi) nahi chhute. Return: (added, updated)."""
     master = load_live_data()
     for c in DEFAULT_COLUMNS:
         if c not in master.columns:
@@ -3034,13 +3043,10 @@ def p1_sync_to_master(df_forms):
         rec = _p1_to_master_record(r)
         if not rec["Admission Application Number"]:
             continue
-        hit = master.index[
-            (master["Admission Application Number"].astype(str).str.strip() == rec["Admission Application Number"]) &
-            (master["Student Name"].map(_p1_name_key) == _p1_name_key(rec["Student Name"]))]
+        hit = master.index[master["Admission Application Number"].astype(str).str.strip() == rec["Admission Application Number"]]
         if len(hit):
             for k, v in rec.items():
-                if v != "" or k in ("Student Name",):
-                    master.loc[hit[0], k] = v
+                master.loc[hit[0], k] = v
             updated += 1
         else:
             row = {c: "" for c in master.columns}
@@ -5798,7 +5804,7 @@ else:
                     st.session_state["p2_parsed_df"] = pd.DataFrame(_recs)
                     st.session_state.pop("p2_review_editor", None)
                     st.rerun()
-                _p2_over = st.checkbox("पहले से सेव Form No. हो तो उसे नए डेटा से बदल दें (वरना छोड़ दिया जाएगा)", key="p2_overwrite")
+                _p2_over = conf_select("पहले से सेव Form No. हो तो उसे नए डेटा से बदल दें (वरना छोड़ दिया जाएगा)", key="p2_overwrite")
                 if st.button("💾 P3 में Save करें", type="primary", key="p2_save_btn", use_container_width=True):
                     _cur = p1_form_load()
                     _ed = _p2_edit.fillna("").astype(str)
@@ -6007,12 +6013,12 @@ else:
                 with st.expander("🔢 Form No. LAW001 से बनाएँ (Class → नाम के क्रम में, A→Z)"):
                     st.caption("List पहले Class Studying (छोटे से बड़े) और फिर English नाम (A→Z) के क्रम में जमती है। "
                                "नीचे का बटन इसी क्रम में सभी को LAW001, LAW002, LAW003… Form No. दे देता है। ध्यान दें: इससे सभी पुराने Form No. बदल जाएँगे।")
-                    _law_ok = st.checkbox("समझ गया — सभी Form No. नए सिरे से बनेंगे", key="p3_law_ok")
+                    _law_ok = conf_select("समझ गया — सभी Form No. नए सिरे से बनेंगे", key=f"p3_law_ok_{st.session_state.get('p3_law_ver', 0)}")
                     if st.button("🔢 Form No. बनाएँ", key="p3_law_btn", type="primary", disabled=not _law_ok or _p3_df.empty):
                         _p3_new_law = p1_renumber_law(_p3_df)
                         p1_form_save(_p3_new_law, sync=False)
                         p1_master_renumber(_p3_df, _p3_new_law)
-                        st.session_state["p3_law_ok"] = False
+                        st.session_state["p3_law_ver"] = st.session_state.get("p3_law_ver", 0) + 1
                         st.success("✅ Form No. LAW001 से नए सिरे से बन गए।")
                         st.rerun()
 
@@ -6639,7 +6645,7 @@ setTimeout(fit,400);
                     _r_sort = _b4.selectbox("↕️ Order", ["Master के क्रम में", "Name A → Z", "Form No. के क्रम में"], key="p4r_sort")
                     _r_sy = _r_from.year if _r_from.month >= 7 else _r_from.year - 1
                     _r_session = _b5.text_input("🎓 Session", value=f"{_r_sy}-{(_r_sy + 1) % 100:02d}", key="p4r_session").strip()
-                    _r_skip = st.checkbox("🚫 रविवार (Sunday) की date हटाएँ", value=True, key="p4r_skip_sunday")
+                    _r_skip = conf_select("🚫 रविवार (Sunday) की date हटाएँ", value=True, key="p4r_skip_sunday")
                     _r_dates = p4_att_dates(_r_from, _r_to, _r_skip) if _r_from <= _r_to else []
                     if _r_from > _r_to:
                         st.error("⚠️ 'किस Date तक' वाली date, 'किस Date से' के बाद की होनी चाहिए।")
@@ -6854,7 +6860,7 @@ setTimeout(fit,400);
                     _p5_use = _p5_stu
                     with st.container(border=True):
                         st.markdown('<div class="p5-sec"><span>👥</span> Students</div>', unsafe_allow_html=True)
-                        _p5_all = st.checkbox("सभी students के papers बनाएँ", value=True, key="p5_all")
+                        _p5_all = conf_select("सभी students के papers बनाएँ", value=True, key="p5_all")
                         if not _p5_all:
                             _lab = {f"{r['Form No.']} — {r['Student Name']}": r["Form No."] for _, r in _p5_stu.iterrows()}
                             _pick = st.multiselect("Students चुनें", list(_lab.keys()), key="p5_pick")
@@ -6939,8 +6945,9 @@ setTimeout(fit,400);
                 with st.form(key="p15_landing_view_editor_form_secure"):
                     col_view1, col_view2 = st.columns(2)
                     with col_view1:
-                        header_toggle = st.checkbox(
-                            "Display Institutional Header Text Block", 
+                        header_toggle = conf_select(
+                            "Display Institutional Header Text Block",
+                            key="p8_header_toggle_sel",
                             value=bool(st.session_state.pre_login_config.get("show_header_text", True))
                         )
                         mantra_text = st.text_input(
@@ -7207,7 +7214,7 @@ setTimeout(fit,400);
                         if uploaded_master_file is not None:
                             st.info(f"📁ं चयनित फ़ाइल: `{uploaded_master_file.name}` प्रोसेस होने के लिए तैयार है।")
                             
-                            confirm_overwrite_checkbox = st.checkbox(
+                            confirm_overwrite_checkbox = conf_select(
                                 "मैं प्रमाणित करता हूँ कि मैं पुराना मास्टर डेटा डिलीट करके इस नई फ़ाइल को लाइव डेटाबेस बनाना चाहता हूँ।",
                                 key=f"p15_master_chk_run_{st.session_state.p15_uploader_reset_counter}"
                             )
@@ -7528,7 +7535,7 @@ setTimeout(fit,400);
                                 with col_del_side:
                                     st.markdown("##### 🗑️ कॉलम हटाएं (Delete Column)")
                                     col_to_delete = st.selectbox("हटाने के लिए कॉलम चुनें:", options=list(live_db.columns), key="p15_col_to_delete_select")
-                                    confirm_col_del = st.checkbox("हाँ, मैं इस कॉलम का पूरा डेटा नष्ट करना चाहता हूँ।", key="p15_confirm_col_del_chk")
+                                    confirm_col_del = conf_select("हाँ, मैं इस कॉलम का पूरा डेटा नष्ट करना चाहता हूँ।", key="p15_confirm_col_del_chk")
                                     if st.button("🗑️ ERASE COLUMN PERMANENT PERMANENTLY", type="primary", use_container_width=True, disabled=not confirm_col_del):
                                         if col_to_delete in live_db.columns: live_db = live_db.drop(columns=[col_to_delete])
                                         if col_to_delete in DEFAULT_COLUMNS: DEFAULT_COLUMNS.remove(col_to_delete)
@@ -7686,7 +7693,7 @@ setTimeout(fit,400);
                                     key="p15_find_replace_match_mode"
                                 )
                             with fr_opt2:
-                                fr_case_sensitive = st.checkbox("🔠 Case Sensitive (बड़े/छोटे अक्षर का फ़र्क़ माना जाए)", value=False, key="p15_find_replace_case_sensitive")
+                                fr_case_sensitive = conf_select("🔠 Case Sensitive (बड़े/छोटे अक्षर का फ़र्क़ माना जाए)", value=False, key="p15_find_replace_case_sensitive")
 
                             fr_exact_mode = fr_match_mode.startswith("🎯")
 
@@ -7710,7 +7717,7 @@ setTimeout(fit,400);
                             if fr_find_val.strip() != "":
                                 st.info(f"🔍 **{fr_match_count}** रिकॉर्ड्स में `{fr_target_col}` कॉलम का मिलान मिला।")
 
-                            fr_confirm = st.checkbox(
+                            fr_confirm = conf_select(
                                 f"हाँ, मैं `{fr_target_col}` कॉलम में `{fr_find_val}` को `{fr_replace_val}` से बदलना चाहता हूँ।",
                                 key="p15_find_replace_confirm_chk",
                                 disabled=(fr_match_count == 0)
