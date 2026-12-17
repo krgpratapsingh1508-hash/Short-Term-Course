@@ -5629,13 +5629,15 @@ else:
         # P3: ADMISSION FORM ENTRIES — EXCEL (Edit / Lock / Print / PDF / Excel)
         # ----------------------------------------------------------------------
         elif current_panel_id == "P3":
-            _p3_df = p3_order_columns(p1_sort_entries(p1_form_load()))      # default: Class Studying (A→Z / 1→9), phir English naam
-            _p3_sort_col = st.session_state.get("p3_sort_col", "Default (Class → Name)")
+            _p3_df = p3_order_columns(p1_form_load())
+            # Default: Form No. ascending (LAW001, LAW002 ...). Sort tabhi badalta hai jab user khud Ascending/Descending ya dusra column chune.
+            _p3_sort_col = st.session_state.get("p3_sort_col", "Form No.")
             _p3_sort_dir = st.session_state.get("p3_sort_dir", "⬆️ Ascending (A→Z / 1→9)")
-            if _p3_sort_col != "Default (Class → Name)":
-                _p3_df = p3_sort_df(_p3_df, _p3_sort_col, ascending=_p3_sort_dir.startswith("⬆️"))
+            _p3_df = p3_sort_df(_p3_df, _p3_sort_col, ascending=_p3_sort_dir.startswith("⬆️"))
             st.session_state.setdefault("p3_locked", True)
             st.session_state.setdefault("p3_edit_mode", False)
+            st.session_state.setdefault("p3_sort_col", "Form No.")
+            st.session_state.setdefault("p3_sort_dir", "⬆️ Ascending (A→Z / 1→9)")
             _p3_locked = st.session_state["p3_locked"]
             _p3_editing = st.session_state["p3_edit_mode"] and not _p3_locked
 
@@ -5730,12 +5732,10 @@ else:
                         st.markdown('<div class="p3-sec">↕️ Sort (Ascending / Descending)</div>', unsafe_allow_html=True)
                         _sc1, _sc2 = st.columns([2, 2])
                         with _sc1:
-                            st.selectbox("किस कॉलम से Sort करें", ["Default (Class → Name)"] + [c for c in _p3_df.columns if c != "Photo"],
-                                         key="p3_sort_col")
+                            st.selectbox("किस कॉलम से Sort करें", [c for c in _p3_df.columns if c != "Photo"], key="p3_sort_col")
                         with _sc2:
-                            st.radio("क्रम", ["⬆️ Ascending (A→Z / 1→9)", "⬇️ Descending (Z→A / 9→1)"], horizontal=True, key="p3_sort_dir",
-                                     disabled=st.session_state.get("p3_sort_col", "Default (Class → Name)") == "Default (Class → Name)")
-                        st.caption("Edit करते समय भी यही क्रम रहेगा। 💾 Save Changes दबाने पर list इसी क्रम में सेव होगी।")
+                            st.radio("क्रम", ["⬆️ Ascending (A→Z / 1→9)", "⬇️ Descending (Z→A / 9→1)"], horizontal=True, key="p3_sort_dir")
+                        st.caption("Normal रूप से list हमेशा Form No. के Ascending क्रम में रहती है; क्रम तभी बदलेगा जब आप ऊपर से चुनें। Edit करते समय भी यही क्रम रहेगा।")
                 if not _p3_df.empty:
                     with st.container(border=True):
                         st.markdown('<div class="p3-sec">🔎 कॉलम-वार सर्च</div>', unsafe_allow_html=True)
