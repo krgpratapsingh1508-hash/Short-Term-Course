@@ -3233,6 +3233,14 @@ def p3_sign_size_val(v):
 P3_SIGN_MAX = 6
 
 
+def p3_sign_rot_val(v):
+    """Sign ko ghumane ka kon (degree): -180 se 180. Positive = ghadi ki disha (clockwise)."""
+    try:
+        return ((int(float(v)) + 180) % 360) - 180
+    except Exception:
+        return 0
+
+
 def _p3_sign_norm(lst):
     out = []
     _n = min(len(lst), P3_SIGN_MAX) if isinstance(lst, list) and len(lst) > 0 else 3
@@ -3241,7 +3249,8 @@ def _p3_sign_norm(lst):
         out.append({"designation": str(_d.get("designation", (P3_SIGN_DEFAULT[i]["designation"] if i < len(P3_SIGN_DEFAULT) else "")) or "").strip(),
                     "name": str(_d.get("name", "") or "").strip(),
                     "img": str(_d.get("img", "") or "").strip(),
-                    "size": p3_sign_size_val(_d.get("size"))})
+                    "size": p3_sign_size_val(_d.get("size")),
+                    "rot": p3_sign_rot_val(_d.get("rot"))})
     return out
 
 
@@ -3258,13 +3267,15 @@ def p3_sign_img_uri(file_bytes):
     return "data:image/png;base64," + base64.b64encode(_buf.getvalue()).decode()
 
 
-def p3_sign_trim(data_url):
+def p3_sign_trim(data_url, rot=0):
     """Sign ke aas-paas ki khali (transparent / safed) jagah kaat deta hai, taaki sign print me poori bhar kar bada dikhe."""
     try:
         from PIL import Image
         _m = re.match(r"data:image/[A-Za-z0-9.+-]+;base64,(.*)", str(data_url or ""), re.S)
         _im = Image.open(io.BytesIO(base64.b64decode(_m.group(1)))).convert("RGBA")
-        _bg = Image.new("RGBA", _im.size, (255, 255, 255, 255))
+        _rot = p3_sign_rot_val(rot)
+        if _rot:
+            _im = _im.rotate(-_rot, expand=True, resample=Image.BICUBIC, fillcolor=(0, 0, 0, 0))
         _a = _im.split()[3].point(lambda v: 255 if v > 20 else 0)
         _bb = _a.getbbox()
         if not _bb:
@@ -5140,7 +5151,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
             if pno == n_pages:
                 _sg = p3_sign_for(sign_cfg, _course_u[0] if len(_course_u) == 1 else "")
                 sign = f'<div class="sign" style="justify-content:{"flex-end" if len(_sg) == 1 else "space-between"}">' + "".join(
-                    f'<div class="sgc" style="width:{270 if len(_sg) <= 3 else int(960 / len(_sg))}px">' + (f'<img class="sgi" src="{p3_sign_trim(x["img"])}" style="height:{round(72 * p3_sign_size_val(x.get("size")) / 100)}px;max-width:{round(200 * p3_sign_size_val(x.get("size")) / 100)}px">' if x.get("img") else '') + '<div class="sgl">' + (f'<b class="sgn">{_esc(x["name"])}</b>' if x["name"] else '') + f'<span class="sgd">{_esc(x["designation"])}</span></div></div>'
+                    f'<div class="sgc" style="width:{270 if len(_sg) <= 3 else int(960 / len(_sg))}px">' + (f'<img class="sgi" src="{p3_sign_trim(x["img"], x.get("rot"))}" style="height:{round(72 * p3_sign_size_val(x.get("size")) / 100)}px;max-width:{round(200 * p3_sign_size_val(x.get("size")) / 100)}px">' if x.get("img") else '') + '<div class="sgl">' + (f'<b class="sgn">{_esc(x["name"])}</b>' if x["name"] else '') + f'<span class="sgd">{_esc(x["designation"])}</span></div></div>'
                     for x in _sg) + '</div>'
 
             part = f" — Part {gi + 1} of {n_groups}" if n_groups > 1 else ""
@@ -5603,7 +5614,7 @@ def p8_build_backup_zip():
         def _pack(lst, tag):
             out = []
             for i, x in enumerate(lst):
-                d = {"designation": x.get("designation", ""), "name": x.get("name", ""), "img": "", "size": p3_sign_size_val(x.get("size"))}
+                d = {"designation": x.get("designation", ""), "name": x.get("name", ""), "img": "", "size": p3_sign_size_val(x.get("size")), "rot": p3_sign_rot_val(x.get("rot"))}
                 _raw = p3_photo_bytes(x.get("img", ""))
                 if _raw:
                     _fnm = f"{tag}_{i + 1}.{_p8_img_ext(_raw)}"
@@ -5685,7 +5696,7 @@ def p8_restore_backup_zip(zbytes):
                 _p = f"sign_list/signatures/{x.get('img', '')}"
                 if x.get("img") and _p in names:
                     _img = _p8_bytes_to_uri(zf.read(_p)); _cnt[0] += 1
-                out.append({"designation": x.get("designation", ""), "name": x.get("name", ""), "img": _img, "size": x.get("size", 100)})
+                out.append({"designation": x.get("designation", ""), "name": x.get("name", ""), "img": _img, "size": x.get("size", 100), "rot": x.get("rot", 0)})
             return _p3_sign_norm(out)
         _cfg = {"default": _unpack(_j.get("default")),
                 "courses": {k: _unpack(v) for k, v in (_j.get("courses") or {}).items()},
@@ -6739,6 +6750,9 @@ else:
 [class*="st-key-p3_sg_"][class*="_sz"] button{background:#0F2A4A;color:#fff;border:0;font-weight:800;}
 [class*="st-key-p3_sg_"][class*="_sz"] button:hover:not(:disabled){background:#C9973F;color:#0F2A4A;}
 [class*="st-key-p3_sg_"][class*="_sz"] button:disabled{opacity:.45;}
+[class*="st-key-p3_sg_"][class*="_rot"] input{font-weight:800;font-size:16px;text-align:center;color:#0F2A4A;}
+[class*="st-key-p3_sg_"][class*="_rot"] [data-baseweb="input"]{border:2px solid #2F6FDB;border-radius:12px;overflow:hidden;background:#F2F7FF;}
+[class*="st-key-p3_sg_"][class*="_rot_"] button{font-size:18px;font-weight:800;}
 .sgsz-cap{margin-top:2px;text-align:center;font-size:12px;color:#5a6577;}
 </style>""", unsafe_allow_html=True)
                         st.caption("हर Course के लिए अलग नाम रख सकते हैं। किसी Course के लिए अलग नाम सेव नहीं है तो Default वाले नाम आएँगे। "
@@ -6786,6 +6800,18 @@ else:
                                                     key=f"p3_sg_{abs(hash(_sg_sel))}_{_i}_sz", label_visibility="collapsed", disabled=_sg_lock,
                                                     help="− / + दबाएँ या सीधे नंबर लिखें (40 से 250)। 100% = normal, उससे कम = छोटी, ज़्यादा = बड़ी Sign।")
                             _x4.markdown(f'<div class="sgsz-cap">{"🔹 Normal" if int(_sz_) == 100 else ("🔸 बड़ी" if int(_sz_) > 100 else "🔸 छोटी")} · <b>{int(_sz_)}%</b></div>', unsafe_allow_html=True)
+                            _rk = f"p3_sg_{abs(hash(_sg_sel))}_{_i}_rot"
+                            _rot_ = _x4.number_input(f"Rotate {_i + 1}", min_value=-180, max_value=180, value=p3_sign_rot_val(_sgc_i.get("rot")), step=5,
+                                                     format="%d", key=_rk, label_visibility="collapsed", disabled=_sg_lock,
+                                                     help="Sign ko घुमाएँ: + = घड़ी की दिशा में, − = उल्टी दिशा में। सीधे नंबर भी लिख सकते हैं।")
+                            _rb1, _rb2, _rb3 = _x4.columns(3)
+                            _rb1.button("↺", key=_rk + "_l", help="90° उल्टी दिशा में", disabled=_sg_lock, use_container_width=True,
+                                        on_click=lambda k=_rk: st.session_state.update({k: p3_sign_rot_val(st.session_state.get(k, 0) - 90)}))
+                            _rb2.button("↻", key=_rk + "_r", help="90° घड़ी की दिशा में", disabled=_sg_lock, use_container_width=True,
+                                        on_click=lambda k=_rk: st.session_state.update({k: p3_sign_rot_val(st.session_state.get(k, 0) + 90)}))
+                            _rb3.button("0°", key=_rk + "_z", help="सीधा करें", disabled=_sg_lock, use_container_width=True,
+                                        on_click=lambda k=_rk: st.session_state.update({k: 0}))
+                            _x4.markdown(f'<div class="sgsz-cap">🔄 Rotate · <b>{int(_rot_)}°</b></div>', unsafe_allow_html=True)
                             _img_ = _sgc_i.get("img", "")
                             _img_err = ""
                             if _up_ is not None:
@@ -6796,7 +6822,7 @@ else:
                             if _img_err:
                                 _x3.error(_img_err)
                             elif _img_:
-                                _x3.image(_img_, width=120, caption="नई Sign (सेव करना बाकी)" if _up_ is not None else "सेव की हुई Sign")
+                                _x3.image(p3_sign_trim(_img_, _rot_), width=120, caption="नई Sign (सेव करना बाकी)" if _up_ is not None else "सेव की हुई Sign")
                                 if _up_ is None and not _sg_lock and _x3.button("🗑️ Sign हटाएँ", key=f"p3_sg_{abs(hash(_sg_sel))}_{_i}_rm"):
                                     if _sg_sel == _SG_ALL:
                                         _sg_cfg["default"][_i]["img"] = ""
@@ -6806,7 +6832,7 @@ else:
                                         _sg_cfg["courses"][_sg_sel] = _tmp
                                     p3_sign_save(_sg_cfg)
                                     st.rerun()
-                            _sg_new.append({"designation": _d_.strip(), "name": _n_.strip(), "img": _img_, "size": int(_sz_)})
+                            _sg_new.append({"designation": _d_.strip(), "name": _n_.strip(), "img": _img_, "size": int(_sz_), "rot": int(_rot_)})
                         _sb1, _sb2 = st.columns(2)
                         with _sb1:
                             if st.button("💾 Signature List सेव करें", key="p3_sg_save", type="primary", use_container_width=True, disabled=_sg_lock):
