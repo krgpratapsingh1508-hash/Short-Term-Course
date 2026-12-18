@@ -3239,10 +3239,30 @@ def p3_sign_img_uri(file_bytes):
     _im = _im.convert("RGBA")
     _px = _im.getdata()
     _im.putdata([(r, g, b, 0) if (r > 235 and g > 235 and b > 235) else (r, g, b, a) for (r, g, b, a) in _px])
-    _im.thumbnail((360, 140))
+    _im.thumbnail((640, 260))
     _buf = io.BytesIO()
     _im.save(_buf, format="PNG", optimize=True)
     return "data:image/png;base64," + base64.b64encode(_buf.getvalue()).decode()
+
+
+def p3_sign_trim(data_url):
+    """Sign ke aas-paas ki khali (transparent / safed) jagah kaat deta hai, taaki sign print me poori bhar kar bada dikhe."""
+    try:
+        from PIL import Image
+        _m = re.match(r"data:image/[A-Za-z0-9.+-]+;base64,(.*)", str(data_url or ""), re.S)
+        _im = Image.open(io.BytesIO(base64.b64decode(_m.group(1)))).convert("RGBA")
+        _bg = Image.new("RGBA", _im.size, (255, 255, 255, 255))
+        _a = _im.split()[3].point(lambda v: 255 if v > 20 else 0)
+        _bb = _a.getbbox()
+        if not _bb:
+            return data_url
+        _pad = 4
+        _bb = (max(_bb[0] - _pad, 0), max(_bb[1] - _pad, 0), min(_bb[2] + _pad, _im.size[0]), min(_bb[3] + _pad, _im.size[1]))
+        _buf = io.BytesIO()
+        _im.crop(_bb).save(_buf, format="PNG", optimize=True)
+        return "data:image/png;base64," + base64.b64encode(_buf.getvalue()).decode()
+    except Exception:
+        return data_url
 
 
 def p3_sign_load():
@@ -4909,7 +4929,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
     CAP -= _org_extra
     _sg_pre = p3_sign_for(sign_cfg, _course_u[0] if len(_course_u) == 1 else "")
     if any(x.get("img") for x in _sg_pre):
-        SIGN_H = 96                                   # sign ki photo ke liye zyada jagah
+        SIGN_H = 170                                  # sign ki photo (bada size) ke liye zyada jagah
     # 🟢 Course / Duration khali ho to header me default dikhao (blank box nahi)
     if not _course_u:
         _course_u = [P1_DEFAULT_COURSE]
@@ -5106,7 +5126,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
             if pno == n_pages:
                 _sg = p3_sign_for(sign_cfg, _course_u[0] if len(_course_u) == 1 else "")
                 sign = '<div class="sign">' + "".join(
-                    f'<div class="sgc">' + (f'<img class="sgi" src="{x["img"]}">' if x.get("img") else '') + '<div class="sgl">' + (f'<b class="sgn">{_esc(x["name"])}</b>' if x["name"] else '') + f'<span class="sgd">{_esc(x["designation"])}</span></div></div>'
+                    f'<div class="sgc">' + (f'<img class="sgi" src="{p3_sign_trim(x["img"])}">' if x.get("img") else '') + '<div class="sgl">' + (f'<b class="sgn">{_esc(x["name"])}</b>' if x["name"] else '') + f'<span class="sgd">{_esc(x["designation"])}</span></div></div>'
                     for x in _sg) + '</div>'
 
             part = f" — Part {gi + 1} of {n_groups}" if n_groups > 1 else ""
@@ -5161,9 +5181,9 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
  tbody tr:nth-child(even) td{background:#F6F8FC;}
  th.c,td.c{text-align:center;}
  .sign{position:absolute;left:0;right:0;bottom:%dpx;display:flex;justify-content:space-between;padding:0 30px;font-size:11px;color:#333;}
- .sign .sgc{width:230px;text-align:center;line-height:1.3;}
+ .sign .sgc{width:280px;text-align:center;line-height:1.3;}
  .sign .sgl{border-top:1px solid #333;padding-top:4px;}
- .sign .sgi{display:block;margin:0 auto 2px auto;max-height:50px;max-width:190px;object-fit:contain;}
+ .sign .sgi{display:block;margin:0 auto 2px auto;height:120px;max-width:280px;object-fit:contain;}
  .sign .sgn{display:block;font-size:12px;color:#0F2A4A;}
  .sign .sgd{display:block;font-size:10.5px;color:#444;}
  .ft{position:absolute;left:0;right:0;bottom:0;height:%dpx;border-top:1px solid #C9D3E0;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#666;padding:0 4px;}
