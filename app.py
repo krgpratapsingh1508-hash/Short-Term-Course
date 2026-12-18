@@ -5335,6 +5335,19 @@ def p8_sign_list_xlsx(pv, cfg):
     return buf.getvalue()
 
 
+def p8_ordered_view(master_df):
+    """P8 ki list ka final order: Form No., Photo, naam (Eng, Hindi), Father, Mother, Session ... Place, Marks Obtained, Percentage, Grade."""
+    pv = p15_build_p3_style_view(master_df)
+    mk = [str(r.get("Marks Obtained", "")).strip() for r in master_df.fillna("").astype(str).to_dict(orient="records")]
+    mk = ["" if x.lower() == "nan" else x for x in mk]
+    out = pv[[c for c in P8_BACKUP_XLSX_COLS if c in pv.columns]].copy()
+    _n = [p67_num(x) if x else None for x in mk]
+    out["Marks Obtained"] = mk
+    out["Percentage"] = ["" if x is None else p67_pct_text(x) for x in _n]
+    out["Grade"] = ["" if x is None else p67_grade(x) for x in _n]
+    return out
+
+
 def p8_master_list_xlsx(pv, marks_by_form=None):
     """Backup ki Master List: P8 ki list jaisi (S.No., Photo, Form No., Session ... Naam Hindi/English, Father + detail, Mother + detail ...)
     aur Photo column me student ki photo Excel ke andar lagi hui."""
@@ -7829,7 +7842,7 @@ setTimeout(fit,400);
                             _p8_x1, _p8_x2 = st.columns([1, 2])
                             with _p8_x1:
                                 st.download_button("📥 Excel डाउनलोड (.xlsx)",
-                                                   data=dataframe_to_excel_bytes(_p8_view, "Master Database"),
+                                                   data=p8_master_list_xlsx(_p8_view, {p67_row_id(_r): str(_r.get("Marks Obtained", "")).strip() for _r in live_db_for_display.fillna("").astype(str).to_dict(orient="records")}),
                                                    file_name=f"{_p8_fname}.xlsx",
                                                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                                    key="p8_excel_download", use_container_width=True)
@@ -7857,7 +7870,7 @@ setTimeout(fit,400);
                         # लॉक मोड: केवल डेटा व्यू करने के लिए (Read-Only) — हेडर और पहली रो के बीच सर्च बॉक्स के साथ
                         st.caption("🔒 लिस्ट अभी **Locked** है — रो Delete/Edit करने के लिए ऊपर **🔓 लिस्ट अनलॉक करें (Editable)** बटन दबाएं।")
                         # 📋 P3 jaise columns (Form No., Session, Category, Class Studying, ... Mobile No., Email ID ...)
-                        render_inline_filter_table(p15_build_p3_style_view(live_db_for_display), height=520)
+                        render_inline_filter_table(p8_ordered_view(live_db_for_display), height=520)
                     else:
                         # अनलॉक मोड: ग्रिड एडिटिंग और रो डिलीट करने के लिए एक्टिवेट
                         if st.session_state.admin_unhide_edit:
