@@ -5200,7 +5200,7 @@ def p8_photo_sign_list_html(df_view, cols, logo_uri, right_logo_uri, sign_cfg, a
 # 💾 P8 BACKUP ZIP  (Master Excel + photos folder + sign_list folder)  &  ♻️ RESTORE
 #   backup.zip
 #   ├── master_database.xlsx                 (poora Master Database)
-#   ├── admission_entries_P3.csv             (P3 ki poori details — restore ke liye)
+#   (koi CSV nahi — restore master_database.xlsx + photos/ + sign_list/ se hota hai)
 #   ├── photos/<FormNo>_<NAME>.jpg           (sab students ki photo)
 #   └── sign_list/
 #       ├── signature_list.xlsx              (Course-wise Department / Designation / Name / Sign file)
@@ -5209,6 +5209,16 @@ def p8_photo_sign_list_html(df_view, cols, logo_uri, right_logo_uri, sign_cfg, a
 # ZIP / Excel par koi password nahi — password sirf Download karne se pehle poocha jaata hai.
 # ==========================================================
 P8_BACKUP_PASSWORD = "15081999"
+# Backup ki Master List ke columns (S.No. pehle aur Marks Obtained / Percentage / Grade aakhir me khud jud jaate hain)
+P8_BACKUP_XLSX_COLS = [
+    "Form No.", "Photo", "Applicant Name (English)", "Applicant Name (Hindi)",
+    "Father Name", "Father Occupation", "Father Occupation Type",
+    "Mother Name", "Mother Occupation", "Mother Occupation Type",
+    "Session", "Category", "Class Studying",
+    "Last Exam Year", "Last Exam Class", "Last Exam Marks Obtained", "Last Exam Marks Total", "Last Exam Percentage",
+    "Applied Certificate Course", "Duration", "Date of Birth",
+    "Permanent Address", "Mobile No.", "Email ID", "Form Date", "Place",
+]
 
 
 def _p8_img_ext(b):
@@ -5325,7 +5335,7 @@ def p8_sign_list_xlsx(pv, cfg):
     return buf.getvalue()
 
 
-def p8_master_list_xlsx(pv):
+def p8_master_list_xlsx(pv, marks_by_form=None):
     """Backup ki Master List: P8 ki list jaisi (S.No., Photo, Form No., Session ... Naam Hindi/English, Father + detail, Mother + detail ...)
     aur Photo column me student ki photo Excel ke andar lagi hui."""
     from openpyxl import Workbook
@@ -5333,13 +5343,14 @@ def p8_master_list_xlsx(pv):
     from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
     from openpyxl.utils import get_column_letter
     from PIL import Image as PILImage
-    cols = [c for c in P1_FORM_COLUMNS if c != "Entry Timestamp"]
+    marks_by_form = marks_by_form or {}
+    cols = list(P8_BACKUP_XLSX_COLS)
     wb = Workbook()
     ws = wb.active
     ws.title = "Master Database"
     thin = Side(style="thin", color="999999")
     box = Border(left=thin, right=thin, top=thin, bottom=thin)
-    heads = ["S.No."] + cols
+    heads = ["S.No."] + cols + ["Marks Obtained", "Percentage", "Grade"]
     for j, h in enumerate(heads, start=1):
         c = ws.cell(row=1, column=j, value=h)
         c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="0F2A4A")
@@ -5361,8 +5372,12 @@ def p8_master_list_xlsx(pv):
 
     for i, (_, row) in enumerate(pv.iterrows(), start=1):
         r = i + 1
+        _mk = marks_by_form.get(str(row.get("Form No.", "")).strip(), "")
+        _mkn = p67_num(_mk) if str(_mk).strip() else None
+        _extra = {"Marks Obtained": _mk, "Percentage": p67_pct_text(_mkn) if _mkn is not None else "",
+                  "Grade": p67_grade(_mkn) if _mkn is not None else ""}
         for j, h in enumerate(heads, start=1):
-            v = i if h == "S.No." else ("" if h == "Photo" else row.get(h, ""))
+            v = i if h == "S.No." else ("" if h == "Photo" else (_extra[h] if h in _extra else row.get(h, "")))
             c = ws.cell(row=r, column=j, value=v)
             c.border = box
             c.alignment = Alignment(vertical="center", wrap_text=True, horizontal="center" if h in ("S.No.", "Photo", "Form No.") else "left")
@@ -5376,7 +5391,7 @@ def p8_master_list_xlsx(pv):
     for j, h in enumerate(heads, start=1):
         _w = {"S.No.": 6, "Photo": 11, "Form No.": 12, "Permanent Address": 36}.get(h)
         if _w is None:
-            _mx = max([len(str(x)) for x in pv[h].astype(str).head(300)] + [len(h)]) if h in pv.columns else len(h)
+            _mx = max([len(str(x)) for x in pv[h].astype(str).head(300)] + [len(h)]) if h in pv.columns else len(h) + 2
             _w = min(max(_mx + 2, 12), 34)
         ws.column_dimensions[get_column_letter(j)].width = _w
     buf = io.BytesIO()
@@ -5398,13 +5413,8 @@ def p8_build_backup_zip():
         if "Photo" in _m.columns:
             _m["Photo"] = ""
         # Master List = P8 jaisi list + photo Excel ke andar
-        zf.writestr("master_database.xlsx", p8_master_list_xlsx(pv))
-        # Restore ke liye poora Master data (sab columns, bina photo — photo alag folder se wapas judti hai)
-        zf.writestr("master_data_restore.csv", _m.to_csv(index=False).encode("utf-8-sig"))
-        # 2) P3 ki poori entries (restore ke liye)
-        _f = p1_form_load().copy()
-        _f["Photo"] = ""
-        zf.writestr("admission_entries_P3.csv", _f.to_csv(index=False).encode("utf-8-sig"))
+        _mk_map = {p67_row_id(r): str(r.get("Marks Obtained", "")).strip() for r in master.to_dict(orient="records")}
+        zf.writestr("master_database.xlsx", p8_master_list_xlsx(pv, _mk_map))
         # 3) photos folder
         _n_ph = 0
         for _, r in pv.iterrows():
@@ -5465,31 +5475,30 @@ def p8_restore_backup_zip(zbytes):
     import zipfile
     zf = zipfile.ZipFile(io.BytesIO(zbytes))
     names = zf.namelist()
-    if "master_data_restore.csv" in names:
-        _m = pd.read_csv(io.BytesIO(zf.read("master_data_restore.csv")), dtype=str, keep_default_na=False).fillna("")
-    else:   # purana Backup ZIP (sirf master_database.xlsx)
-        _m = pd.read_excel(io.BytesIO(zf.read("master_database.xlsx")), dtype=str).fillna("")
-    for c in DEFAULT_COLUMNS:
-        if c not in _m.columns:
-            _m[c] = ""
+    _x = pd.read_excel(io.BytesIO(zf.read("master_database.xlsx")), dtype=str).fillna("")
     photos = {}
     for n in names:
         if n.startswith("photos/") and not n.endswith("/"):
             _stem = os.path.splitext(os.path.basename(n))[0]
             photos[_stem.split("_", 1)[0]] = _p8_bytes_to_uri(zf.read(n))
-    # 1) Master Database + photo
+    # Excel (P8 jaisi list) se P3 form entries wapas banao
+    _f = pd.DataFrame({c: (_x[c].astype(str).str.strip() if c in _x.columns else "") for c in P1_FORM_COLUMNS})
+    _f["Form No."] = _f["Form No."].astype(str).str.strip()
+    _f["Photo"] = [photos.get(str(v).strip(), "") for v in _f["Form No."]]
+    _f = _f[_f["Form No."] != ""].reset_index(drop=True)
+    _x = _x[_x["Form No."].astype(str).str.strip() != ""].reset_index(drop=True) if "Form No." in _x.columns else _x
+    # 1) Master Database + photo (+ Marks Obtained)
+    _m = pd.DataFrame([_p1_to_master_record(r) for r in _f.to_dict(orient="records")], columns=DEFAULT_COLUMNS).fillna("")
+    for c in DEFAULT_COLUMNS:
+        if c not in _m.columns:
+            _m[c] = ""
+    if "Marks Obtained" in _x.columns and len(_x) == len(_m):
+        _m["Marks Obtained"] = _x["Marks Obtained"].astype(str).str.strip().replace({"nan": ""}).values
     _m["Photo"] = [photos.get(p67_row_id(r), "") for _, r in _m.iterrows()]
     save_live_data(_m)
     # 2) P3 entries + photo
-    _n_forms = 0
-    if "admission_entries_P3.csv" in names:
-        _f = pd.read_csv(io.BytesIO(zf.read("admission_entries_P3.csv")), dtype=str, keep_default_na=False)
-        for c in P1_FORM_COLUMNS:
-            if c not in _f.columns:
-                _f[c] = ""
-        _f["Photo"] = [photos.get(str(x).strip(), "") for x in _f["Form No."]]
-        p1_form_save(_f[P1_FORM_COLUMNS])
-        _n_forms = len(_f)
+    p1_form_save(_f[P1_FORM_COLUMNS])
+    _n_forms = len(_f)
     # 3) Signature list (sign images + naam + Department)
     _n_sg = 0
     if "sign_list/signatories.json" in names:
