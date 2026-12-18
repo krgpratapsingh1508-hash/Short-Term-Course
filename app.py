@@ -7794,12 +7794,17 @@ setTimeout(fit,400);
                                     with st.spinner("Backup बन रहा है..."):
                                         _bz, _bn, _bp = p8_build_backup_zip()
                                     _bfn = f"Short Term Course Master Data {pd.Timestamp.now(tz='Asia/Kolkata').strftime('%d-%m-%Y %I-%M %p')}.zip"
+                                    # Parent page ke context se download (iframe sandbox me download block ho jaata hai)
                                     components.html(
-                                        "<script>(function(){var b=atob(%s),n=b.length,a=new Uint8Array(n);for(var i=0;i<n;i++)a[i]=b.charCodeAt(i);"
-                                        "var u=URL.createObjectURL(new Blob([a],{type:'application/zip'})),l=document.createElement('a');"
-                                        "l.href=u;l.download=%s;document.body.appendChild(l);l.click();})();</script>"
+                                        "<script>(function(){var P=window.parent,D=P.document;var b=atob(%s),n=b.length,a=new Uint8Array(n);"
+                                        "for(var i=0;i<n;i++)a[i]=b.charCodeAt(i);"
+                                        "var u=P.URL.createObjectURL(new P.Blob([a],{type:'application/zip'})),l=D.createElement('a');"
+                                        "l.href=u;l.download=%s;l.style.display='none';D.body.appendChild(l);l.click();"
+                                        "setTimeout(function(){l.remove();P.URL.revokeObjectURL(u);},60000);})();</script>"
                                         % (json.dumps(base64.b64encode(_bz).decode()), json.dumps(_bfn)), height=0)
                                     st.success(f"✅ Download Successfully — `{_bfn}` ({_bn} रिकॉर्ड, {_bp} फोटो)")
+                                    st.download_button("⬇️ अगर अपने-आप download न हुई हो तो यहाँ दबाएँ", data=_bz, file_name=_bfn,
+                                                       mime="application/zip", key="p8_backup_dl_fallback")
                                 except Exception as _bk_err:
                                     st.error(f"Backup बनाने में समस्या आई: {_bk_err} (requirements.txt में `openpyxl` और `Pillow` जोड़ें)")
 
