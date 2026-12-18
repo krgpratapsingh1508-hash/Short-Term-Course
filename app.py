@@ -3719,6 +3719,49 @@ def p67_excel_bytes(df_out, title, sign=False, show_date=True, landscape=True, s
     return buf.getvalue()
 
 
+def pfit_button(key):
+    """↔️ Har print / PDF list ke liye 'Column Autofit' toggle button. Return: True = autofit chalu."""
+    _k = "pfit_" + key
+    _on = bool(st.session_state.get(_k, False))
+    st.button("✅ Column Autofit चालू है (बंद करने के लिए दबाएँ)" if _on else "↔️ Column Autofit करें (PDF / Print)",
+              key=_k + "_btn", use_container_width=True, type="primary" if _on else "secondary",
+              on_click=lambda: st.session_state.update({_k: not st.session_state.get(_k, False)}))
+    return bool(st.session_state.get(_k, False))
+
+
+def pprev_button(key):
+    """👁️ Har print / PDF list ke liye 'Print / PDF Preview' toggle button. Return: True = preview khula hai."""
+    _k = "pprev_" + key
+    _on = bool(st.session_state.get(_k, False))
+    st.button("✖️ Preview बंद करें" if _on else "👁️ Print / PDF का Preview देखें",
+              key=_k + "_btn", use_container_width=True, type="secondary" if _on else "primary",
+              on_click=lambda: st.session_state.update({_k: not st.session_state.get(_k, False)}))
+    return bool(st.session_state.get(_k, False))
+
+
+def pprev_wrap(html_str, width):
+    """PDF / Print wale HTML ko screen par dikhane layak banata hai (jo page banenge wahi, chhoti screen par scale hokar)."""
+    _pre = ('<style>.bar{display:none!important}html,body{background:#E9EDF3!important}'
+            '#area{background:#fff;box-shadow:0 2px 12px rgba(15,42,74,.25);transform-origin:top left;margin:10px 0 0 10px;}'
+            '.pg{margin-bottom:14px;box-shadow:0 1px 6px rgba(15,42,74,.2);}</style>')
+    _post = ("<script>function pfit(){var a=document.getElementById('area');if(!a)return;var k=Math.min(1,(document.body.clientWidth-20)/%d);"
+             "a.style.width='%dpx';a.style.transform='scale('+k+')';document.body.style.height=(a.offsetHeight*k+24)+'px';}"
+             "window.addEventListener('load',pfit);window.addEventListener('resize',pfit);"
+             "if(document.fonts&&document.fonts.ready){document.fonts.ready.then(pfit);}setTimeout(pfit,400);</script>") % (width, width)
+    _h = html_str.replace("#area{position:absolute;left:-12000px;top:0;", "#area{position:static;")
+    return _pre + _h + _post
+
+
+def pfit_widths(headers, rows, total, mx=300):
+    """Autofit: har column ki chaudai (px) uske data ki sabse lambi line ke hisab se; total me fit."""
+    _nat = []
+    for _j, _h in enumerate(headers):
+        _l = max([len(str(_h))] + [len(str(r[_j])) for r in rows] or [1])
+        _nat.append(min(max(_l * 7.2 + 18, 50), mx))
+    _sc = total / sum(_nat) if _nat else 1
+    return [w * _sc for w in _nat]
+
+
 def pphoto_button(key):
     """📷 Har print / PDF list ke liye 'Photo Column' toggle button. Return: True = photo column chalu."""
     _k = "pphoto_" + key
@@ -3766,7 +3809,19 @@ def p67_export_block(df_out, title, fname, key, sign=False, excel=True, show_dat
     """List ke niche: 📥 Excel + 📄 PDF + 🖨️ Print (A4 Landscape). sign=True: aakhir me khali 'Signature' column."""
     import html as _h
     _df = df_out.fillna("").astype(str).reset_index(drop=True)
-    _ph_on = pphoto_button(key) if "Form No." in _df.columns else False      # 📷 Photo Column button
+    _cb1, _cb2 = st.columns(2)
+    with _cb1:
+        _ph_on = pphoto_button(key) if "Form No." in _df.columns else False      # 📷 Photo Column button
+    with _cb2:
+        _fit_on = pfit_button(key)                                                  # ↔️ Column Autofit button
+    _W = 1062 if landscape else 740
+    _tbl_attr, _colgrp = "", ""
+    if _fit_on:
+        _fixed = 44 + (56 if _ph_on else 0) + (200 if sign else 0)
+        _wd = pfit_widths(list(_df.columns), _df.values.tolist(), _W - 12 - _fixed)
+        _colgrp = ("<colgroup><col style='width:44px'>" + ("<col style='width:56px'>" if _ph_on else "")
+                   + "".join(f"<col style='width:{w:.1f}px'>" for w in _wd) + ("<col style='width:200px'>" if sign else "") + "</colgroup>")
+        _tbl_attr = ' style="table-layout:fixed;word-wrap:break-word;overflow-wrap:anywhere"'
     _ph_map = pphoto_map() if _ph_on else {}
     _fn_list = _df["Form No."].tolist() if "Form No." in _df.columns else []
     _head = "<th>S.No.</th>" + ("<th>फोटो</th>" if _ph_on else "") + "".join(f"<th>{_h.escape(str(c))}</th>" for c in _df.columns) + ('<th style="width:200px">Signature</th>' if sign else "")
@@ -3803,7 +3858,7 @@ def p67_export_block(df_out, title, fname, key, sign=False, excel=True, show_dat
   <button id="pdfBtn" onclick="mkpdf()">📄 PDF डाउनलोड</button>
   <button id="prBtn" onclick="window.print()">🖨️ Print</button>
 </div>
-<div id="area">__HEADER__<p class="d">__DATELINE__</p><table><thead><tr>__HEAD__</tr></thead><tbody>__BODY__</tbody></table></div>
+<div id="area">__HEADER__<p class="d">__DATELINE__</p><table__TBLATTR__>__COLGROUP__<thead><tr>__HEAD__</tr></thead><tbody>__BODY__</tbody></table></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script>
 async function mkpdf(){
@@ -3826,7 +3881,7 @@ async function mkpdf(){
                  + f'<div class="sub">{_h.escape(title)}</div></div>'
                  + (f'<img class="logo" src="{_lg_r}">' if _lg_r else '<div class="logo" style="border:none"></div>') + '</div>')
     _html = (_html.replace("__HEADER__", _hdr_html).replace("__TITLE__", _h.escape(title)).replace("__ORIENT__", "landscape" if landscape else "portrait").replace("__W__", "1062" if landscape else "740").replace("__DATELINE__", f"Date: {_stamp}" if show_date else "")
-                  .replace("__HEAD__", _head).replace("__BODY__", _body).replace("__FNAME__", fname))
+                  .replace("__TBLATTR__", _tbl_attr).replace("__COLGROUP__", _colgrp).replace("__HEAD__", _head).replace("__BODY__", _body).replace("__FNAME__", fname))
     if excel:
         _c1, _c2 = st.columns([1, 2])
         with _c1:
@@ -3839,6 +3894,8 @@ async function mkpdf(){
         st.caption("📄 PDF / 🖨️ Print A4 " + ("Landscape" if landscape else "Portrait") + " में बनता है। PDF बनने में कुछ सेकंड लग सकते हैं।")
     else:
         components.html(_html, height=56)
+    if pprev_button(key):                                                          # 👁️ Print / PDF Preview button
+        components.html(pprev_wrap(_html, _W), height=780, scrolling=True)
 
 
 
@@ -3956,7 +4013,7 @@ def p4_att_excel_bytes(df_out, title, dates, session="", subtitle=""):
     return buf.getvalue()
 
 
-def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", photo=False):
+def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", photo=False, autofit=False):
     """S4.2 ka PDF / Print (A4 Landscape). Har page alag banta hai, isliye badi list bhi sahi aati hai."""
     import html as _h
     _df = df_out.fillna("").astype(str).reset_index(drop=True)
@@ -3968,6 +4025,11 @@ def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", phot
     _total = len(_chunks) * len(_starts)
     _ph_map = pphoto_map() if photo else {}
     _fns = _df["Form No."].tolist() if "Form No." in _df.columns else [""] * len(_rows)
+    _colgrp, _tbl_attr = "", ""
+    if autofit:
+        _wd = pfit_widths(list(_df.columns), _rows, 1050 - 12 - 28 - (34 if photo else 0) - 20 * 31, mx=260)
+        _colgrp_head = "<colgroup><col style='width:28px'>" + ("<col style='width:34px'>" if photo else "") + "".join(f"<col style='width:{w:.1f}px'>" for w in _wd)
+        _tbl_attr = ' style="table-layout:fixed;word-wrap:break-word;overflow-wrap:anywhere"'
     _info_head = "<th class='sn'>S.No.</th>" + ("<th class='ph'>फोटो</th>" if photo else "") + "".join(f"<th>{_h.escape(str(c))}</th>" for c in _df.columns)
     _pages = []
     for _chunk in _chunks:
@@ -3990,7 +4052,8 @@ def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", phot
                 + f'<div class="d"><span>Date: {_chunk[0]:%d-%m-%Y} से {_chunk[-1]:%d-%m-%Y} तक</span>'
                 + '<span><b>P</b> = Present &nbsp; <b>A</b> = Absent</span>'
                 + f'<span>Page {len(_pages) + 1} / {_total}</span></div>'
-                + f'<table><thead><tr>{_info_head}{_date_head}</tr></thead><tbody>{_body}</tbody></table></div>')
+                + f'<table{_tbl_attr}>' + ((_colgrp_head + "<col style='width:20px'>" * len(_chunk) + "</colgroup>") if autofit else "")
+                + f'<thead><tr>{_info_head}{_date_head}</tr></thead><tbody>{_body}</tbody></table></div>')
     _html = """
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -7239,7 +7302,11 @@ setTimeout(fit,400);
                             _p4r = _p4r.sort_values("Student Name", key=lambda c: c.str.lower()).reset_index(drop=True)
                         elif _r_sort == "Form No. के क्रम में":
                             _p4r = _p4r.sort_values("Form No.", key=lambda c: c.map(_cce_nat_key)).reset_index(drop=True)
-                        _r_photo = pphoto_button("p4r")      # 📷 Photo Column button
+                        _rb_a, _rb_b = st.columns(2)
+                        with _rb_a:
+                            _r_photo = pphoto_button("p4r")      # 📷 Photo Column button
+                        with _rb_b:
+                            _r_fit = pfit_button("p4r")          # ↔️ Column Autofit button
                         _r_rpp = P4_ROWS_PER_PAGE_PHOTO if _r_photo else P4_ROWS_PER_PAGE
                         _r_pages = len(p4_att_months(_r_dates)) * -(-len(_p4r) // _r_rpp)
                         p3s_stats([(len(_p4r), "👥 कुल students"), (len(_r_dates), "📅 कुल Dates"), (_r_pages, "📄 PDF के pages")])
@@ -7257,8 +7324,10 @@ setTimeout(fit,400);
                                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                                key="p4r_excel_download", use_container_width=True)
                         with _x2:
-                            components.html(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo), height=56)
+                            components.html(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo, autofit=_r_fit), height=56)
                         st.caption(f"📄 PDF / 🖨️ Print A4 Landscape में बनता है — हर महीने का अलग page (एक page पर {_r_rpp} students)।")
+                        if pprev_button("p4r"):                  # 👁️ Print / PDF Preview button
+                            components.html(pprev_wrap(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo, autofit=_r_fit), 1050), height=780, scrolling=True)
 
         elif current_panel_id == "P5":
             st.markdown("""
