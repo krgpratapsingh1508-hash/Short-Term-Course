@@ -5139,7 +5139,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
             sign = ""
             if pno == n_pages:
                 _sg = p3_sign_for(sign_cfg, _course_u[0] if len(_course_u) == 1 else "")
-                sign = '<div class="sign">' + "".join(
+                sign = f'<div class="sign" style="justify-content:{"flex-end" if len(_sg) == 1 else "space-between"}">' + "".join(
                     f'<div class="sgc" style="width:{270 if len(_sg) <= 3 else int(960 / len(_sg))}px">' + (f'<img class="sgi" src="{p3_sign_trim(x["img"])}" style="height:{round(72 * p3_sign_size_val(x.get("size")) / 100)}px;max-width:{round(200 * p3_sign_size_val(x.get("size")) / 100)}px">' if x.get("img") else '') + '<div class="sgl">' + (f'<b class="sgn">{_esc(x["name"])}</b>' if x["name"] else '') + f'<span class="sgd">{_esc(x["designation"])}</span></div></div>'
                     for x in _sg) + '</div>'
 
