@@ -4929,7 +4929,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
     CAP -= _org_extra
     _sg_pre = p3_sign_for(sign_cfg, _course_u[0] if len(_course_u) == 1 else "")
     if any(x.get("img") for x in _sg_pre):
-        SIGN_H = 170                                  # sign ki photo (bada size) ke liye zyada jagah
+        SIGN_H = 136                                  # sign ki photo (bada size) ke liye zyada jagah
     # 🟢 Course / Duration khali ho to header me default dikhao (blank box nahi)
     if not _course_u:
         _course_u = [P1_DEFAULT_COURSE]
@@ -5181,9 +5181,9 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
  tbody tr:nth-child(even) td{background:#F6F8FC;}
  th.c,td.c{text-align:center;}
  .sign{position:absolute;left:0;right:0;bottom:%dpx;display:flex;justify-content:space-between;padding:0 30px;font-size:11px;color:#333;}
- .sign .sgc{width:280px;text-align:center;line-height:1.3;}
+ .sign .sgc{width:250px;text-align:center;line-height:1.3;}
  .sign .sgl{border-top:1px solid #333;padding-top:4px;}
- .sign .sgi{display:block;margin:0 auto 2px auto;height:120px;max-width:280px;object-fit:contain;}
+ .sign .sgi{display:block;margin:0 auto 2px auto;height:90px;max-width:230px;object-fit:contain;}
  .sign .sgn{display:block;font-size:12px;color:#0F2A4A;}
  .sign .sgd{display:block;font-size:10.5px;color:#444;}
  .ft{position:absolute;left:0;right:0;bottom:0;height:%dpx;border-top:1px solid #C9D3E0;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#666;padding:0 4px;}
