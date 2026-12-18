@@ -7779,27 +7779,28 @@ setTimeout(fit,400);
                     st.markdown("**💾 Backup ZIP डाउनलोड**")
                     st.caption("ZIP के अंदर: 📄 `master_database.xlsx` • 🖼️ `photos/` (सभी students की फोटो) • 📁 `sign_list/` (`signature_list.xlsx` — Course-wise पद / नाम / Department की Excel, और `signatures/` — अपलोड की हुई Sign)। "
                                "ZIP और Excel पर कोई password नहीं होता — password सिर्फ़ डाउनलोड से पहले डालना होता है।")
-                    _bk_pw = st.text_input("🔑 Download Password", type="password", key="p8_backup_pw")
                     if live_db.empty:
                         st.info("Master Database खाली है — Backup के लिए कुछ नहीं है।")
-                    elif not _bk_pw:
-                        st.caption("डाउनलोड करने के लिए ऊपर password डालें।")
-                    elif _bk_pw != P8_BACKUP_PASSWORD:
-                        st.error("❌ Password गलत है।")
                     else:
-                        if st.button("📦 Backup ZIP तैयार करें", key="p8_backup_build_btn", type="primary", use_container_width=True):
-                            try:
-                                with st.spinner("Backup बन रहा है..."):
-                                    _bz, _bn, _bp = p8_build_backup_zip()
-                                st.session_state["p8_backup_zip"] = (_bz, _bn, _bp, pd.Timestamp.now(tz="Asia/Kolkata").strftime("%d-%m-%Y %I-%M %p"))
-                            except Exception as _bk_err:
-                                st.session_state.pop("p8_backup_zip", None)
-                                st.error(f"Backup बनाने में समस्या आई: {_bk_err} (requirements.txt में `openpyxl` और `Pillow` जोड़ें)")
-                        _bkd = st.session_state.get("p8_backup_zip")
-                        if _bkd:
-                            st.download_button(f"📥 Backup ZIP डाउनलोड करें — {_bkd[1]} रिकॉर्ड, {_bkd[2]} फोटो",
-                                               data=_bkd[0], file_name=f"Short Term Course Master Data {_bkd[3]}.zip", mime="application/zip",
-                                               key="p8_backup_dl", use_container_width=True)
+                        # Password डालकर Enter दबाते ही ZIP अपने-आप डाउनलोड; password box अपने-आप खाली हो जाता है
+                        with st.form("p8_backup_form", clear_on_submit=True, border=False):
+                            _bk_pw = st.text_input("🔑 Download Password (डालकर Enter दबाएँ)", type="password", key="p8_backup_pw")
+                            _bk_go = st.form_submit_button("Download", use_container_width=False)
+                        if _bk_go:
+                            if _bk_pw != P8_BACKUP_PASSWORD:
+                                st.error("❌ Password गलत है।")
+                            else:
+                                try:
+                                    with st.spinner("Backup बन रहा है..."):
+                                        _bz, _bn, _bp = p8_build_backup_zip()
+                                    _bfn = f"Short Term Course Master Data {pd.Timestamp.now(tz='Asia/Kolkata').strftime('%d-%m-%Y %I-%M %p')}.zip"
+                                    components.html(
+                                        "<script>(function(){var b=atob(%s),n=b.length,a=new Uint8Array(n);for(var i=0;i<n;i++)a[i]=b.charCodeAt(i);"
+                                        "var u=URL.createObjectURL(new Blob([a],{type:'application/zip'})),l=document.createElement('a');"
+                                        "l.href=u;l.download=%s;document.body.appendChild(l);l.click();})();</script>"
+                                        % (json.dumps(base64.b64encode(_bz).decode()), json.dumps(_bfn)), height=0)
+                                except Exception as _bk_err:
+                                    st.error(f"Backup बनाने में समस्या आई: {_bk_err} (requirements.txt में `openpyxl` और `Pillow` जोड़ें)")
 
                 if not ordered_db_display.empty:
                     # ==================================================================
