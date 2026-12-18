@@ -3674,13 +3674,60 @@ def p67_excel_bytes(df_out, title, sign=False, show_date=True, landscape=True, s
     return buf.getvalue()
 
 
+def pphoto_button(key):
+    """📷 Har print / PDF list ke liye 'Photo Column' toggle button. Return: True = photo column chalu."""
+    _k = "pphoto_" + key
+    _on = bool(st.session_state.get(_k, False))
+    st.button("✅ Photo Column चालू है (हटाने के लिए दबाएँ)" if _on else "📷 Photo Column जोड़ें (PDF / Print)",
+              key=_k + "_btn", use_container_width=True, type="primary" if _on else "secondary",
+              on_click=lambda: st.session_state.update({_k: not st.session_state.get(_k, False)}))
+    return bool(st.session_state.get(_k, False))
+
+
+def pphoto_map():
+    """P8 Master Database se: Form No. -> photo (data-URL)."""
+    _out = {}
+    try:
+        _m = load_live_data().fillna("").astype(str)
+    except Exception:
+        return _out
+    if "Photo" not in _m.columns:
+        return _out
+    for _, _r in _m.iterrows():
+        _ph = str(_r.get("Photo", "")).strip()
+        if _ph:
+            _out.setdefault(p67_row_id(_r), _ph)
+    return _out
+
+
+def pphoto_cell(photo_val, w=34, h=44):
+    """Print / PDF table ke liye chhoti photo (<img>); photo na ho to 'फोटो नहीं'."""
+    _raw = p3_photo_bytes(photo_val)
+    if _raw:
+        try:
+            from PIL import Image, ImageOps
+            _im = ImageOps.exif_transpose(Image.open(io.BytesIO(_raw))).convert("RGB")
+            _im = ImageOps.pad(_im, (w * 3, h * 3), color="white")
+            _buf = io.BytesIO()
+            _im.save(_buf, format="JPEG", quality=85)
+            return (f'<img src="data:image/jpeg;base64,{base64.b64encode(_buf.getvalue()).decode()}" '
+                    f'style="display:block;margin:0 auto;width:{w}px;height:{h}px;border:1px solid #C9D3E0;background:#fff;">')
+        except Exception:
+            pass
+    return f'<div style="margin:0 auto;width:{w}px;height:{h}px;font-size:8px;line-height:11px;color:#999;text-align:center;padding-top:{max(h // 2 - 11, 0)}px;box-sizing:border-box;border:1px solid #C9D3E0;">फोटो<br>नहीं</div>'
+
+
 def p67_export_block(df_out, title, fname, key, sign=False, excel=True, show_date=True, landscape=True, subtitle=""):
     """List ke niche: 📥 Excel + 📄 PDF + 🖨️ Print (A4 Landscape). sign=True: aakhir me khali 'Signature' column."""
     import html as _h
     _df = df_out.fillna("").astype(str).reset_index(drop=True)
-    _head = "<th>S.No.</th>" + "".join(f"<th>{_h.escape(str(c))}</th>" for c in _df.columns) + ('<th style="width:200px">Signature</th>' if sign else "")
+    _ph_on = pphoto_button(key) if "Form No." in _df.columns else False      # 📷 Photo Column button
+    _ph_map = pphoto_map() if _ph_on else {}
+    _fn_list = _df["Form No."].tolist() if "Form No." in _df.columns else []
+    _head = "<th>S.No.</th>" + ("<th>फोटो</th>" if _ph_on else "") + "".join(f"<th>{_h.escape(str(c))}</th>" for c in _df.columns) + ('<th style="width:200px">Signature</th>' if sign else "")
     _body = "".join(
-        f"<tr><td>{i + 1}</td>" + "".join(f"<td>{_h.escape(str(v))}</td>" for v in row) + ('<td style="height:30px"></td>' if sign else "") + "</tr>"
+        f"<tr><td>{i + 1}</td>" + (f'<td style="padding:2px;text-align:center;width:44px">{pphoto_cell(_ph_map.get(str(_fn_list[i]).strip(), ""))}</td>' if _ph_on else "")
+        + "".join(f"<td>{_h.escape(str(v))}</td>" for v in row) + ('<td style="height:30px"></td>' if sign else "") + "</tr>"
         for i, row in enumerate(_df.values.tolist()))
     _stamp = pd.Timestamp.now().strftime("%d-%m-%Y")
     _html = """
@@ -3755,6 +3802,7 @@ async function mkpdf(){
 # ==========================================================
 P4_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 P4_ROWS_PER_PAGE = 19      # ek page par kitne students
+P4_ROWS_PER_PAGE_PHOTO = 12  # photo column ke saath (photo ki wajah se row lambi hoti hai)
 P4_MAX_DAYS = 365          # ek baar me max 1 saal
 
 
@@ -3863,24 +3911,29 @@ def p4_att_excel_bytes(df_out, title, dates, session="", subtitle=""):
     return buf.getvalue()
 
 
-def p4_att_print_html(df_out, title, dates, fname, session="", subtitle=""):
+def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", photo=False):
     """S4.2 ka PDF / Print (A4 Landscape). Har page alag banta hai, isliye badi list bhi sahi aati hai."""
     import html as _h
     _df = df_out.fillna("").astype(str).reset_index(drop=True)
     _rows = _df.values.tolist()
     _lg_l, _lg_r = p67_logos()
     _chunks = p4_att_months(dates)
-    _starts = list(range(0, len(_rows), P4_ROWS_PER_PAGE))
+    _rpp = P4_ROWS_PER_PAGE_PHOTO if photo else P4_ROWS_PER_PAGE
+    _starts = list(range(0, len(_rows), _rpp))
     _total = len(_chunks) * len(_starts)
-    _info_head = "<th class='sn'>S.No.</th>" + "".join(f"<th>{_h.escape(str(c))}</th>" for c in _df.columns)
+    _ph_map = pphoto_map() if photo else {}
+    _fns = _df["Form No."].tolist() if "Form No." in _df.columns else [""] * len(_rows)
+    _info_head = "<th class='sn'>S.No.</th>" + ("<th class='ph'>फोटो</th>" if photo else "") + "".join(f"<th>{_h.escape(str(c))}</th>" for c in _df.columns)
     _pages = []
     for _chunk in _chunks:
         _date_head = "".join(f"<th class='dt'>{d:%d}<br><small>{d:%a}</small></th>" for d in _chunk)
         for _s in _starts:
             _body = "".join(
-                f"<tr><td class='sn'>{_s + i + 1}</td>" + "".join(f"<td>{_h.escape(v)}</td>" for v in row)
+                f"<tr><td class='sn'>{_s + i + 1}</td>"
+                + (f"<td class='ph'>{pphoto_cell(_ph_map.get(str(_fns[_s + i]).strip(), ''), 30, 39)}</td>" if photo else "")
+                + "".join(f"<td>{_h.escape(v)}</td>" for v in row)
                 + "<td class='dt'></td>" * len(_chunk) + "</tr>"
-                for i, row in enumerate(_rows[_s:_s + P4_ROWS_PER_PAGE]))
+                for i, row in enumerate(_rows[_s:_s + _rpp]))
             _pages.append(
                 '<div class="pg"><div class="hd">'
                 + ('<img class="logo l">' if _lg_l else '<div class="logo none"></div>')
@@ -3918,6 +3971,7 @@ def p4_att_print_html(df_out, title, dates, fname, session="", subtitle=""):
  td{height:27px;padding:1px 4px;border:1px solid #6f7b8c;line-height:1.15;}
  tr:nth-child(even) td{background:#F3F6FA;}
  .sn{width:28px;text-align:center;}
+ th.ph,td.ph{width:34px;min-width:34px;padding:1px 2px;text-align:center;}
  th.dt,td.dt{width:20px;min-width:20px;padding:2px 0;text-align:center;}
  th.dt{border-color:#fff;font-size:10.5px;} th small{font-weight:400;font-size:8px;}
  @media print{
@@ -6720,11 +6774,12 @@ else:
                               type="primary" if _p3_fit_on else "secondary",
                               on_click=lambda: st.session_state.update(p3_autofit=not st.session_state.get("p3_autofit", False)))
 
+                    _p3_photo = pphoto_button("p3")      # 📷 Photo Column button
                     _fname = f"admission_form_entries_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}"
                     _p3_css, _p3_pages, _p3_grp = p3_build_report_pages_grouped(
                         _p3_view, _p3_print_cols,
                         find_college_logo_uri() or get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png")),
-                        find_short_term_logo_uri(), show_photo=False, sign_cfg=p3_sign_load())
+                        find_short_term_logo_uri(), show_photo=_p3_photo, sign_cfg=p3_sign_load())
                     if len(_p3_grp) > 1:
                         st.info(f"📑 Course / Session अलग-अलग हैं, इसलिए PDF / Print में {len(_p3_grp)} अलग हिस्से बनेंगे (हर हिस्से के अलग page): "
                                 + " | ".join(f"{c or '—'} · {se or '—'} ({n})" for c, se, n in _p3_grp))
@@ -7084,7 +7139,9 @@ setTimeout(fit,400);
                             _p4r = _p4r.sort_values("Student Name", key=lambda c: c.str.lower()).reset_index(drop=True)
                         elif _r_sort == "Form No. के क्रम में":
                             _p4r = _p4r.sort_values("Form No.", key=lambda c: c.map(_cce_nat_key)).reset_index(drop=True)
-                        _r_pages = len(p4_att_months(_r_dates)) * -(-len(_p4r) // P4_ROWS_PER_PAGE)
+                        _r_photo = pphoto_button("p4r")      # 📷 Photo Column button
+                        _r_rpp = P4_ROWS_PER_PAGE_PHOTO if _r_photo else P4_ROWS_PER_PAGE
+                        _r_pages = len(p4_att_months(_r_dates)) * -(-len(_p4r) // _r_rpp)
                         p3s_stats([(len(_p4r), "👥 कुल students"), (len(_r_dates), "📅 कुल Dates"), (_r_pages, "📄 PDF के pages")])
                         p3s_sec("📋 P / A Register")
                         st.caption("✍️ Date वाले खाली box में teacher **P** (Present / उपस्थित) या **A** (Absent / अनुपस्थित) लिखें।")
@@ -7100,8 +7157,8 @@ setTimeout(fit,400);
                                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                                key="p4r_excel_download", use_container_width=True)
                         with _x2:
-                            components.html(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub), height=56)
-                        st.caption(f"📄 PDF / 🖨️ Print A4 Landscape में बनता है — हर महीने का अलग page (एक page पर {P4_ROWS_PER_PAGE} students)।")
+                            components.html(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo), height=56)
+                        st.caption(f"📄 PDF / 🖨️ Print A4 Landscape में बनता है — हर महीने का अलग page (एक page पर {_r_rpp} students)।")
 
         elif current_panel_id == "P5":
             st.markdown("""
@@ -7910,11 +7967,12 @@ setTimeout(fit,400);
                                       key="p8_autofit_btn", use_container_width=True,
                                       type="primary" if _p8_fit_on else "secondary",
                                       on_click=lambda: st.session_state.update(p8_autofit=not st.session_state.get("p8_autofit", False)))
+                            _p8_photo = pphoto_button("p8")      # 📷 Photo Column button
                             _p8_fname = f"master_database_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}"
                             _p8_css, _p8_pages, _p8_grp = p3_build_report_pages_grouped(
                                 _p8_view, _p8_cols,
                                 find_college_logo_uri() or get_image_base64(st.session_state.pre_login_config.get("logo_path", "logo pratap.png")),
-                                find_short_term_logo_uri(), show_photo=False, sign_cfg=p3_sign_load(),
+                                find_short_term_logo_uri(), show_photo=_p8_photo, sign_cfg=p3_sign_load(),
                                 autofit=bool(st.session_state.get("p8_autofit", False)))
                             if len(_p8_grp) > 1:
                                 st.info(f"📑 Course / Session अलग-अलग हैं, इसलिए PDF / Print में {len(_p8_grp)} अलग हिस्से बनेंगे: "
