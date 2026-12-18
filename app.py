@@ -6729,6 +6729,14 @@ else:
                             st.rerun()
                         if _sg_lock:
                             st.info("🔒 Signature List Lock है — नाम, Sign और Size बदले नहीं जा सकते। बदलना हो तो ऊपर के बटन से Unlock करें।")
+                        st.markdown("""<style>
+[class*="st-key-p3_sg_"][class*="_sz"] input{font-weight:800;font-size:18px;text-align:center;color:#0F2A4A;}
+[class*="st-key-p3_sg_"][class*="_sz"] [data-baseweb="input"]{border:2px solid #C9973F;border-radius:12px;overflow:hidden;background:#FFFBF2;}
+[class*="st-key-p3_sg_"][class*="_sz"] button{background:#0F2A4A;color:#fff;border:0;font-weight:800;}
+[class*="st-key-p3_sg_"][class*="_sz"] button:hover:not(:disabled){background:#C9973F;color:#0F2A4A;}
+[class*="st-key-p3_sg_"][class*="_sz"] button:disabled{opacity:.45;}
+.sgsz-cap{margin-top:2px;text-align:center;font-size:12px;color:#5a6577;}
+</style>""", unsafe_allow_html=True)
                         st.caption("हर Course के लिए अलग नाम रख सकते हैं। किसी Course के लिए अलग नाम सेव नहीं है तो Default वाले नाम आएँगे। "
                                    "नाम खाली छोड़ेंगे तो सिर्फ़ पद (Designation) छपेगा।")
                         _sg_sel = st.selectbox("किस Course की list बदलनी है?", [_SG_ALL] + _sg_courses, key="p3_sg_sel")
@@ -6744,7 +6752,7 @@ else:
                         _hc1.markdown("**पद / Designation**")
                         _hc2.markdown("**नाम / Name**")
                         _hc3.markdown("**✍️ Sign Upload (फोटो)**")
-                        _hc4.markdown("**📏 Sign Size %**")
+                        _hc4.markdown("**📏 Sign Size (%)**")
                         for _i in range(3):
                             _x1, _x2, _x3, _x4 = st.columns([3, 3, 3, 2])
                             _kd = f"p3_sg_{abs(hash(_sg_sel))}_{_i}_d"
@@ -6753,9 +6761,10 @@ else:
                             _d_ = _x1.text_input(f"पद {_i + 1}", value=_sg_cur[_i]["designation"], key=_kd, label_visibility="collapsed", disabled=_sg_lock)
                             _n_ = _x2.text_input(f"नाम {_i + 1}", value=_sg_cur[_i]["name"], key=_kn, label_visibility="collapsed", placeholder="नाम लिखें", disabled=_sg_lock)
                             _up_ = _x3.file_uploader(f"Sign {_i + 1}", type=["png", "jpg", "jpeg"], key=_ku, label_visibility="collapsed", disabled=_sg_lock)
-                            _sz_ = _x4.slider(f"Size {_i + 1}", 40, 250, p3_sign_size_val(_sg_cur[_i].get("size")), step=5,
-                                              key=f"p3_sg_{abs(hash(_sg_sel))}_{_i}_sz", label_visibility="collapsed", disabled=_sg_lock,
-                                              help="100% = normal. छोटा करने के लिए 100 से कम, बड़ा करने के लिए 100 से ज़्यादा।")
+                            _sz_ = _x4.number_input(f"Size {_i + 1}", min_value=40, max_value=250, value=p3_sign_size_val(_sg_cur[_i].get("size")), step=5, format="%d",
+                                                    key=f"p3_sg_{abs(hash(_sg_sel))}_{_i}_sz", label_visibility="collapsed", disabled=_sg_lock,
+                                                    help="− / + दबाएँ या सीधे नंबर लिखें (40 से 250)। 100% = normal, उससे कम = छोटी, ज़्यादा = बड़ी Sign।")
+                            _x4.markdown(f'<div class="sgsz-cap">{"🔹 Normal" if int(_sz_) == 100 else ("🔸 बड़ी" if int(_sz_) > 100 else "🔸 छोटी")} · <b>{int(_sz_)}%</b></div>', unsafe_allow_html=True)
                             _img_ = _sg_cur[_i].get("img", "")
                             _img_err = ""
                             if _up_ is not None:
