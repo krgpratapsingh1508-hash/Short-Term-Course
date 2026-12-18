@@ -3230,11 +3230,15 @@ def p3_sign_size_val(v):
         return 100
 
 
+P3_SIGN_MAX = 6
+
+
 def _p3_sign_norm(lst):
     out = []
-    for i in range(3):
+    _n = min(len(lst), P3_SIGN_MAX) if isinstance(lst, list) and len(lst) > 0 else 3
+    for i in range(_n):
         _d = lst[i] if isinstance(lst, list) and i < len(lst) and isinstance(lst[i], dict) else {}
-        out.append({"designation": str(_d.get("designation", P3_SIGN_DEFAULT[i]["designation"]) or "").strip(),
+        out.append({"designation": str(_d.get("designation", (P3_SIGN_DEFAULT[i]["designation"] if i < len(P3_SIGN_DEFAULT) else "")) or "").strip(),
                     "name": str(_d.get("name", "") or "").strip(),
                     "img": str(_d.get("img", "") or "").strip(),
                     "size": p3_sign_size_val(_d.get("size"))})
@@ -5136,7 +5140,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
             if pno == n_pages:
                 _sg = p3_sign_for(sign_cfg, _course_u[0] if len(_course_u) == 1 else "")
                 sign = '<div class="sign">' + "".join(
-                    f'<div class="sgc">' + (f'<img class="sgi" src="{p3_sign_trim(x["img"])}" style="height:{round(72 * p3_sign_size_val(x.get("size")) / 100)}px;max-width:{round(200 * p3_sign_size_val(x.get("size")) / 100)}px">' if x.get("img") else '') + '<div class="sgl">' + (f'<b class="sgn">{_esc(x["name"])}</b>' if x["name"] else '') + f'<span class="sgd">{_esc(x["designation"])}</span></div></div>'
+                    f'<div class="sgc" style="width:{270 if len(_sg) <= 3 else int(960 / len(_sg))}px">' + (f'<img class="sgi" src="{p3_sign_trim(x["img"])}" style="height:{round(72 * p3_sign_size_val(x.get("size")) / 100)}px;max-width:{round(200 * p3_sign_size_val(x.get("size")) / 100)}px">' if x.get("img") else '') + '<div class="sgl">' + (f'<b class="sgn">{_esc(x["name"])}</b>' if x["name"] else '') + f'<span class="sgd">{_esc(x["designation"])}</span></div></div>'
                     for x in _sg) + '</div>'
 
             part = f" — Part {gi + 1} of {n_groups}" if n_groups > 1 else ""
@@ -6748,24 +6752,41 @@ else:
                                                   placeholder="जैसे: विधि विभाग / Department of Law",
                                                   help="PDF / Print में इस Course के पेज पर कॉलेज के नाम के नीचे 'Organized by :- ...' छपेगा। खाली रखेंगे तो कुछ नहीं छपेगा।")
                         _sg_new = []
+                        _sg_ck = f"p3_sg_{abs(hash(_sg_sel))}_cnt"
+                        if _sg_ck not in st.session_state:
+                            st.session_state[_sg_ck] = len(_sg_cur)
+                        _sg_cnt = int(st.session_state[_sg_ck])
+                        _ab1, _ab2, _ab3 = st.columns([2, 2, 3])
+                        if _ab1.button(f"➕ और Sign जोड़ें ({_sg_cnt}/{P3_SIGN_MAX})", key="p3_sg_add", use_container_width=True,
+                                       disabled=_sg_lock or _sg_cnt >= P3_SIGN_MAX,
+                                       help="किसी भी व्यक्ति की Sign / पद जोड़ें (ज़्यादा से ज़्यादा 6)"):
+                            st.session_state[_sg_ck] = _sg_cnt + 1
+                            st.rerun()
+                        if _ab2.button("➖ आख़िरी Sign हटाएँ", key="p3_sg_less", use_container_width=True,
+                                       disabled=_sg_lock or _sg_cnt <= 1):
+                            st.session_state[_sg_ck] = _sg_cnt - 1
+                            st.rerun()
+                        _ab3.caption("➕ / ➖ के बाद नीचे **💾 Signature List सेव करें** ज़रूर दबाएँ।")
                         _hc1, _hc2, _hc3, _hc4 = st.columns([3, 3, 3, 2])
                         _hc1.markdown("**पद / Designation**")
                         _hc2.markdown("**नाम / Name**")
                         _hc3.markdown("**✍️ Sign Upload (फोटो)**")
                         _hc4.markdown("**📏 Sign Size (%)**")
-                        for _i in range(3):
+                        _sg_blank = {"designation": "", "name": "", "img": "", "size": 100}
+                        for _i in range(_sg_cnt):
+                            _sgc_i = _sg_cur[_i] if _i < len(_sg_cur) else _sg_blank
                             _x1, _x2, _x3, _x4 = st.columns([3, 3, 3, 2])
                             _kd = f"p3_sg_{abs(hash(_sg_sel))}_{_i}_d"
                             _kn = f"p3_sg_{abs(hash(_sg_sel))}_{_i}_n"
                             _ku = f"p3_sg_{abs(hash(_sg_sel))}_{_i}_u"
-                            _d_ = _x1.text_input(f"पद {_i + 1}", value=_sg_cur[_i]["designation"], key=_kd, label_visibility="collapsed", disabled=_sg_lock)
-                            _n_ = _x2.text_input(f"नाम {_i + 1}", value=_sg_cur[_i]["name"], key=_kn, label_visibility="collapsed", placeholder="नाम लिखें", disabled=_sg_lock)
+                            _d_ = _x1.text_input(f"पद {_i + 1}", value=_sgc_i["designation"], key=_kd, label_visibility="collapsed", disabled=_sg_lock)
+                            _n_ = _x2.text_input(f"नाम {_i + 1}", value=_sgc_i["name"], key=_kn, label_visibility="collapsed", placeholder="नाम लिखें", disabled=_sg_lock)
                             _up_ = _x3.file_uploader(f"Sign {_i + 1}", type=["png", "jpg", "jpeg"], key=_ku, label_visibility="collapsed", disabled=_sg_lock)
-                            _sz_ = _x4.number_input(f"Size {_i + 1}", min_value=40, max_value=250, value=p3_sign_size_val(_sg_cur[_i].get("size")), step=5, format="%d",
+                            _sz_ = _x4.number_input(f"Size {_i + 1}", min_value=40, max_value=250, value=p3_sign_size_val(_sgc_i.get("size")), step=5, format="%d",
                                                     key=f"p3_sg_{abs(hash(_sg_sel))}_{_i}_sz", label_visibility="collapsed", disabled=_sg_lock,
                                                     help="− / + दबाएँ या सीधे नंबर लिखें (40 से 250)। 100% = normal, उससे कम = छोटी, ज़्यादा = बड़ी Sign।")
                             _x4.markdown(f'<div class="sgsz-cap">{"🔹 Normal" if int(_sz_) == 100 else ("🔸 बड़ी" if int(_sz_) > 100 else "🔸 छोटी")} · <b>{int(_sz_)}%</b></div>', unsafe_allow_html=True)
-                            _img_ = _sg_cur[_i].get("img", "")
+                            _img_ = _sgc_i.get("img", "")
                             _img_err = ""
                             if _up_ is not None:
                                 try:
@@ -6802,6 +6823,7 @@ else:
                             if _sg_sel != _SG_ALL and (_sg_sel in _sg_cfg["courses"] or _sg_sel in _sg_cfg.get("dept_courses", {})) and st.button("↩️ इस Course का अलग नाम हटाएँ", key="p3_sg_reset", disabled=_sg_lock, use_container_width=True):
                                 _sg_cfg["courses"].pop(_sg_sel, None)
                                 _sg_cfg.get("dept_courses", {}).pop(_sg_sel, None)
+                                st.session_state.pop(_sg_ck, None)
                                 p3_sign_save(_sg_cfg)
                                 st.rerun()
 
