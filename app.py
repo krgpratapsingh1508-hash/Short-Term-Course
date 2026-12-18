@@ -7799,6 +7799,7 @@ setTimeout(fit,400);
                                         "var u=URL.createObjectURL(new Blob([a],{type:'application/zip'})),l=document.createElement('a');"
                                         "l.href=u;l.download=%s;document.body.appendChild(l);l.click();})();</script>"
                                         % (json.dumps(base64.b64encode(_bz).decode()), json.dumps(_bfn)), height=0)
+                                    st.success(f"✅ Download Successfully — `{_bfn}` ({_bn} रिकॉर्ड, {_bp} फोटो)")
                                 except Exception as _bk_err:
                                     st.error(f"Backup बनाने में समस्या आई: {_bk_err} (requirements.txt में `openpyxl` और `Pillow` जोड़ें)")
 
