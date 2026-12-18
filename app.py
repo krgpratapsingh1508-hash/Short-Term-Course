@@ -3222,13 +3222,22 @@ P3_SIGN_DEFAULT = [
 ]
 
 
+def p3_sign_size_val(v):
+    """Sign ka size (% me): 40 se 250, default 100 (= normal)."""
+    try:
+        return max(40, min(250, int(float(v))))
+    except Exception:
+        return 100
+
+
 def _p3_sign_norm(lst):
     out = []
     for i in range(3):
         _d = lst[i] if isinstance(lst, list) and i < len(lst) and isinstance(lst[i], dict) else {}
         out.append({"designation": str(_d.get("designation", P3_SIGN_DEFAULT[i]["designation"]) or "").strip(),
                     "name": str(_d.get("name", "") or "").strip(),
-                    "img": str(_d.get("img", "") or "").strip()})
+                    "img": str(_d.get("img", "") or "").strip(),
+                    "size": p3_sign_size_val(_d.get("size"))})
     return out
 
 
@@ -3273,9 +3282,10 @@ def p3_sign_load():
         return {"default": _p3_sign_norm(_j.get("default")),
                 "courses": {str(k): _p3_sign_norm(v) for k, v in (_j.get("courses") or {}).items()},
                 "dept_default": str(_j.get("dept_default") or "").strip(),
-                "dept_courses": {str(k): str(v or "").strip() for k, v in (_j.get("dept_courses") or {}).items()}}
+                "dept_courses": {str(k): str(v or "").strip() for k, v in (_j.get("dept_courses") or {}).items()},
+                "locked": bool(_j.get("locked", False))}
     except Exception:
-        return {"default": _p3_sign_norm(None), "courses": {}, "dept_default": "", "dept_courses": {}}
+        return {"default": _p3_sign_norm(None), "courses": {}, "dept_default": "", "dept_courses": {}, "locked": False}
 
 
 def p3_sign_save(cfg):
@@ -4929,7 +4939,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
     CAP -= _org_extra
     _sg_pre = p3_sign_for(sign_cfg, _course_u[0] if len(_course_u) == 1 else "")
     if any(x.get("img") for x in _sg_pre):
-        SIGN_H = 136                                  # sign ki photo (bada size) ke liye zyada jagah
+        SIGN_H = 44 + round(72 * max(p3_sign_size_val(x.get("size")) for x in _sg_pre if x.get("img")) / 100)                                 # sign ki photo (bada size) ke liye zyada jagah
     # 🟢 Course / Duration khali ho to header me default dikhao (blank box nahi)
     if not _course_u:
         _course_u = [P1_DEFAULT_COURSE]
@@ -5126,7 +5136,7 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
             if pno == n_pages:
                 _sg = p3_sign_for(sign_cfg, _course_u[0] if len(_course_u) == 1 else "")
                 sign = '<div class="sign">' + "".join(
-                    f'<div class="sgc">' + (f'<img class="sgi" src="{p3_sign_trim(x["img"])}">' if x.get("img") else '') + '<div class="sgl">' + (f'<b class="sgn">{_esc(x["name"])}</b>' if x["name"] else '') + f'<span class="sgd">{_esc(x["designation"])}</span></div></div>'
+                    f'<div class="sgc">' + (f'<img class="sgi" src="{p3_sign_trim(x["img"])}" style="height:{round(72 * p3_sign_size_val(x.get("size")) / 100)}px;max-width:{round(200 * p3_sign_size_val(x.get("size")) / 100)}px">' if x.get("img") else '') + '<div class="sgl">' + (f'<b class="sgn">{_esc(x["name"])}</b>' if x["name"] else '') + f'<span class="sgd">{_esc(x["designation"])}</span></div></div>'
                     for x in _sg) + '</div>'
 
             part = f" — Part {gi + 1} of {n_groups}" if n_groups > 1 else ""
@@ -5181,9 +5191,9 @@ def p3_build_report_pages(df_view, cols, logo_uri="", right_logo_uri="", fs_over
  tbody tr:nth-child(even) td{background:#F6F8FC;}
  th.c,td.c{text-align:center;}
  .sign{position:absolute;left:0;right:0;bottom:%dpx;display:flex;justify-content:space-between;padding:0 30px;font-size:11px;color:#333;}
- .sign .sgc{width:250px;text-align:center;line-height:1.3;}
+ .sign .sgc{width:270px;text-align:center;line-height:1.3;}
  .sign .sgl{border-top:1px solid #333;padding-top:4px;}
- .sign .sgi{display:block;margin:0 auto 2px auto;height:90px;max-width:230px;object-fit:contain;}
+ .sign .sgi{display:block;margin:0 auto 2px auto;height:72px;max-width:200px;object-fit:contain;}
  .sign .sgn{display:block;font-size:12px;color:#0F2A4A;}
  .sign .sgd{display:block;font-size:10.5px;color:#444;}
  .ft{position:absolute;left:0;right:0;bottom:0;height:%dpx;border-top:1px solid #C9D3E0;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#666;padding:0 4px;}
@@ -5585,11 +5595,11 @@ def p8_build_backup_zip():
                 _n_ph += 1
         # 4) sign_list folder: Excel + signatures folder
         # (Student list nahi — sirf Signature List ki settings: Course / Department / Designation / Name / Sign file)
-        _j = {"default": [], "courses": {}, "dept_default": cfg.get("dept_default", ""), "dept_courses": cfg.get("dept_courses", {}), "backup_time": stamp}
+        _j = {"default": [], "courses": {}, "dept_default": cfg.get("dept_default", ""), "dept_courses": cfg.get("dept_courses", {}), "locked": bool(cfg.get("locked", False)), "backup_time": stamp}
         def _pack(lst, tag):
             out = []
             for i, x in enumerate(lst):
-                d = {"designation": x.get("designation", ""), "name": x.get("name", ""), "img": ""}
+                d = {"designation": x.get("designation", ""), "name": x.get("name", ""), "img": "", "size": p3_sign_size_val(x.get("size"))}
                 _raw = p3_photo_bytes(x.get("img", ""))
                 if _raw:
                     _fnm = f"{tag}_{i + 1}.{_p8_img_ext(_raw)}"
@@ -5671,11 +5681,12 @@ def p8_restore_backup_zip(zbytes):
                 _p = f"sign_list/signatures/{x.get('img', '')}"
                 if x.get("img") and _p in names:
                     _img = _p8_bytes_to_uri(zf.read(_p)); _cnt[0] += 1
-                out.append({"designation": x.get("designation", ""), "name": x.get("name", ""), "img": _img})
+                out.append({"designation": x.get("designation", ""), "name": x.get("name", ""), "img": _img, "size": x.get("size", 100)})
             return _p3_sign_norm(out)
         _cfg = {"default": _unpack(_j.get("default")),
                 "courses": {k: _unpack(v) for k, v in (_j.get("courses") or {}).items()},
-                "dept_default": _j.get("dept_default", ""), "dept_courses": _j.get("dept_courses", {})}
+                "dept_default": _j.get("dept_default", ""), "dept_courses": _j.get("dept_courses", {}),
+                "locked": bool(_j.get("locked", False))}
         p3_sign_save(_cfg)
         _n_sg = _cnt[0]
     return len(_m), len(photos), _n_forms, _n_sg
@@ -6710,6 +6721,14 @@ else:
                             if _c and _c.lower() != "nan" and _c not in _sg_courses:
                                 _sg_courses.append(_c)
                         _SG_ALL = "सभी Course के लिए (Default)"
+                        _sg_lock = bool(_sg_cfg.get("locked", False))
+                        if st.button("🔒 Signature List Lock है — बदलने के लिए Unlock करें" if _sg_lock else "🔓 Signature List Lock करें",
+                                     key="p3_sg_lock_btn", use_container_width=True, type="primary" if _sg_lock else "secondary"):
+                            _sg_cfg["locked"] = not _sg_lock
+                            p3_sign_save(_sg_cfg)
+                            st.rerun()
+                        if _sg_lock:
+                            st.info("🔒 Signature List Lock है — नाम, Sign और Size बदले नहीं जा सकते। बदलना हो तो ऊपर के बटन से Unlock करें।")
                         st.caption("हर Course के लिए अलग नाम रख सकते हैं। किसी Course के लिए अलग नाम सेव नहीं है तो Default वाले नाम आएँगे। "
                                    "नाम खाली छोड़ेंगे तो सिर्फ़ पद (Designation) छपेगा।")
                         _sg_sel = st.selectbox("किस Course की list बदलनी है?", [_SG_ALL] + _sg_courses, key="p3_sg_sel")
@@ -6717,22 +6736,26 @@ else:
                         if _sg_sel != _SG_ALL and _sg_sel not in _sg_cfg["courses"]:
                             st.info("इस Course के लिए अलग नाम अभी सेव नहीं है — अभी Default वाले नाम आ रहे हैं। नीचे बदलकर सेव करने पर सिर्फ़ इसी Course के लिए लगेंगे।")
                         _dept_cur = _sg_cfg.get("dept_default", "") if _sg_sel == _SG_ALL else _sg_cfg.get("dept_courses", {}).get(_sg_sel, _sg_cfg.get("dept_default", ""))
-                        _dept_new = st.text_input("🏢 विभाग / Department (Organized by)", value=_dept_cur, key=f"p3_dept_{abs(hash(_sg_sel))}",
+                        _dept_new = st.text_input("🏢 विभाग / Department (Organized by)", value=_dept_cur, key=f"p3_dept_{abs(hash(_sg_sel))}", disabled=_sg_lock,
                                                   placeholder="जैसे: विधि विभाग / Department of Law",
                                                   help="PDF / Print में इस Course के पेज पर कॉलेज के नाम के नीचे 'Organized by :- ...' छपेगा। खाली रखेंगे तो कुछ नहीं छपेगा।")
                         _sg_new = []
-                        _hc1, _hc2, _hc3 = st.columns([3, 3, 3])
+                        _hc1, _hc2, _hc3, _hc4 = st.columns([3, 3, 3, 2])
                         _hc1.markdown("**पद / Designation**")
                         _hc2.markdown("**नाम / Name**")
                         _hc3.markdown("**✍️ Sign Upload (फोटो)**")
+                        _hc4.markdown("**📏 Sign Size %**")
                         for _i in range(3):
-                            _x1, _x2, _x3 = st.columns([3, 3, 3])
+                            _x1, _x2, _x3, _x4 = st.columns([3, 3, 3, 2])
                             _kd = f"p3_sg_{abs(hash(_sg_sel))}_{_i}_d"
                             _kn = f"p3_sg_{abs(hash(_sg_sel))}_{_i}_n"
                             _ku = f"p3_sg_{abs(hash(_sg_sel))}_{_i}_u"
-                            _d_ = _x1.text_input(f"पद {_i + 1}", value=_sg_cur[_i]["designation"], key=_kd, label_visibility="collapsed")
-                            _n_ = _x2.text_input(f"नाम {_i + 1}", value=_sg_cur[_i]["name"], key=_kn, label_visibility="collapsed", placeholder="नाम लिखें")
-                            _up_ = _x3.file_uploader(f"Sign {_i + 1}", type=["png", "jpg", "jpeg"], key=_ku, label_visibility="collapsed")
+                            _d_ = _x1.text_input(f"पद {_i + 1}", value=_sg_cur[_i]["designation"], key=_kd, label_visibility="collapsed", disabled=_sg_lock)
+                            _n_ = _x2.text_input(f"नाम {_i + 1}", value=_sg_cur[_i]["name"], key=_kn, label_visibility="collapsed", placeholder="नाम लिखें", disabled=_sg_lock)
+                            _up_ = _x3.file_uploader(f"Sign {_i + 1}", type=["png", "jpg", "jpeg"], key=_ku, label_visibility="collapsed", disabled=_sg_lock)
+                            _sz_ = _x4.slider(f"Size {_i + 1}", 40, 250, p3_sign_size_val(_sg_cur[_i].get("size")), step=5,
+                                              key=f"p3_sg_{abs(hash(_sg_sel))}_{_i}_sz", label_visibility="collapsed", disabled=_sg_lock,
+                                              help="100% = normal. छोटा करने के लिए 100 से कम, बड़ा करने के लिए 100 से ज़्यादा।")
                             _img_ = _sg_cur[_i].get("img", "")
                             _img_err = ""
                             if _up_ is not None:
@@ -6744,7 +6767,7 @@ else:
                                 _x3.error(_img_err)
                             elif _img_:
                                 _x3.image(_img_, width=120, caption="नई Sign (सेव करना बाकी)" if _up_ is not None else "सेव की हुई Sign")
-                                if _up_ is None and _x3.button("🗑️ Sign हटाएँ", key=f"p3_sg_{abs(hash(_sg_sel))}_{_i}_rm"):
+                                if _up_ is None and not _sg_lock and _x3.button("🗑️ Sign हटाएँ", key=f"p3_sg_{abs(hash(_sg_sel))}_{_i}_rm"):
                                     if _sg_sel == _SG_ALL:
                                         _sg_cfg["default"][_i]["img"] = ""
                                     else:
@@ -6753,10 +6776,10 @@ else:
                                         _sg_cfg["courses"][_sg_sel] = _tmp
                                     p3_sign_save(_sg_cfg)
                                     st.rerun()
-                            _sg_new.append({"designation": _d_.strip(), "name": _n_.strip(), "img": _img_})
+                            _sg_new.append({"designation": _d_.strip(), "name": _n_.strip(), "img": _img_, "size": int(_sz_)})
                         _sb1, _sb2 = st.columns(2)
                         with _sb1:
-                            if st.button("💾 Signature List सेव करें", key="p3_sg_save", type="primary", use_container_width=True):
+                            if st.button("💾 Signature List सेव करें", key="p3_sg_save", type="primary", use_container_width=True, disabled=_sg_lock):
                                 if _sg_sel == _SG_ALL:
                                     _sg_cfg["default"] = _sg_new
                                     _sg_cfg["dept_default"] = _dept_new.strip()
@@ -6767,7 +6790,7 @@ else:
                                 st.success("✅ Signature List और Department सेव हो गए — Preview / PDF / Print में दिखेंगे।")
                                 st.rerun()
                         with _sb2:
-                            if _sg_sel != _SG_ALL and (_sg_sel in _sg_cfg["courses"] or _sg_sel in _sg_cfg.get("dept_courses", {})) and st.button("↩️ इस Course का अलग नाम हटाएँ", key="p3_sg_reset", use_container_width=True):
+                            if _sg_sel != _SG_ALL and (_sg_sel in _sg_cfg["courses"] or _sg_sel in _sg_cfg.get("dept_courses", {})) and st.button("↩️ इस Course का अलग नाम हटाएँ", key="p3_sg_reset", disabled=_sg_lock, use_container_width=True):
                                 _sg_cfg["courses"].pop(_sg_sel, None)
                                 _sg_cfg.get("dept_courses", {}).pop(_sg_sel, None)
                                 p3_sign_save(_sg_cfg)
