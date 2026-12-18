@@ -1051,7 +1051,73 @@ def to_proper_name_case(name_val):
         return s
     return " ".join(word.capitalize() for word in s.split(" "))
 
+# 🔤 Father / Mother Name hamesha English me — Hindi (Devanagari) me likha ho to apne aap English me badal dena
+_DV_IND_V = {"अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u", "ऋ": "ri", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au", "ऑ": "o", "ऍ": "e"}
+_DV_MAT = {"ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॉ": "o", "ॅ": "e"}
+_DV_CON = {"क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "n", "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "n",
+           "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n", "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+           "प": "p", "फ": "f", "ब": "b", "भ": "bh", "म": "m", "य": "y", "र": "r", "ल": "l", "व": "v", "श": "sh",
+           "ष": "sh", "स": "s", "ह": "h", "ळ": "l"}
+
+def _dv_word_to_latin(w):
+    import unicodedata as _ud
+    w = _ud.normalize("NFD", w).replace("़", "")
+    w = w.replace("क्ष", "\u0001").replace("ज्ञ", "\u0002")        # ksh, gya
+    # tokens: (consonant_latin, matra_or_None, has_halant)
+    toks, i, n = [], 0, len(w)
+    while i < n:
+        ch = w[i]
+        if ch == "\u0001" or ch == "\u0002" or ch in _DV_CON:
+            base = "ksh" if ch == "\u0001" else ("gy" if ch == "\u0002" else _DV_CON[ch])
+            i += 1
+            vow, halant = "\x00", False
+            if i < n and w[i] in _DV_MAT:
+                vow = _DV_MAT[w[i]]; i += 1
+            elif i < n and w[i] == "्":
+                vow, halant = "", True; i += 1
+            toks.append(["C", base, vow, halant])
+        elif ch in _DV_IND_V:
+            toks.append(["V", _DV_IND_V[ch], "", False]); i += 1
+        elif ch in "ंँ":
+            nxt = w[i + 1] if i + 1 < n else ""
+            toks.append(["N", "m" if nxt in "पफबभम" else ("ng" if nxt == "ह" else "n"), "", False]); i += 1
+        elif ch == "ः":
+            toks.append(["N", "h", "", False]); i += 1
+        else:
+            toks.append(["O", ch, "", False]); i += 1
+    # schwa deletion: final 'a' hata do; beech me V C[a] C V pattern me bhi
+    cidx = [k for k, t in enumerate(toks) if t[0] in ("C", "V", "O")]
+    for pos, k in enumerate(cidx):
+        t = toks[k]
+        if t[0] != "C" or t[2] != "\x00":
+            continue
+        nxt_ = toks[k + 1] if k + 1 < len(toks) else None
+        if k == max(cidx) and (nxt_ is None):
+            _pv = toks[k - 1] if k > 0 else None
+            if not (_pv is not None and _pv[0] == "C" and _pv[3] and t[1] in ("r", "y", "l", "v")):
+                t[2] = ""                                     # shabd ke ant ka 'a' (द्र/त्र जैसे conjunct me rehne do)
+            continue
+        if pos > 0 and nxt_ is not None and nxt_[0] == "C":
+            prev = toks[k - 1] if k > 0 else None
+            nn = toks[k + 2] if k + 2 < len(toks) else None
+            nxt_has_vowel = nxt_[2] != "" and not (nxt_[2] == "\x00" and (nn is None))
+            if prev is not None and prev[0] in ("C", "V") and (prev[0] == "V" or prev[2] != "") and nxt_has_vowel:
+                t[2] = ""
+    return "".join(t[1] + t[2].replace("\x00", "a") if t[0] == "C" else t[1] for t in toks)
+
+def to_english_parent_name(v):
+    """Devanagari wale hisse ko English (Latin) me badalta hai; English naam jaisa hai waisa hi rehta hai."""
+    s = str(v or "")
+    if not re.search(r"[\u0900-\u097F]", s):
+        return s
+    out = re.sub(r"[\u0900-\u097F]+", lambda m: _dv_word_to_latin(m.group(0)), s)
+    out = re.sub(r"[।॥]", " ", out)
+    return " ".join(w.capitalize() for w in out.split())
+
 def apply_name_proper_case(df):
+    for name_col in ("Father Name", "Mother Name"):
+        if name_col in df.columns:
+            df[name_col] = df[name_col].apply(to_english_parent_name)
     for name_col in NAME_CASE_COLUMNS:
         if name_col in df.columns:
             df[name_col] = df[name_col].apply(to_proper_name_case)
@@ -1326,6 +1392,9 @@ def save_live_data(df_to_save):
         return
 
     df_temp = df_to_save.copy()
+    for _pn in ("Father Name", "Mother Name"):
+        if _pn in df_temp.columns:
+            df_temp[_pn] = df_temp[_pn].apply(to_english_parent_name)
     
     # 🔄 P11 डायनेमिक सेव-टाइम सिंक इंजन (Twin Sync)
     twin_maps = load_twin_mappings()
@@ -2996,6 +3065,8 @@ def p1_form_load():
             for _c in P1_FORM_COLUMNS:
                 if _c not in _d.columns:
                     _d[_c] = ""
+            for _pn in ("Father Name", "Mother Name"):
+                _d[_pn] = _d[_pn].apply(to_english_parent_name)
             return p1_fill_course_duration_df(_d[P1_FORM_COLUMNS])
         except Exception:
             pass
@@ -3117,6 +3188,8 @@ def p1_form_save(df_to_save, sync=False):
     for _c in P1_FORM_COLUMNS:
         if _c not in df_to_save.columns:
             df_to_save[_c] = ""
+    for _pn in ("Father Name", "Mother Name"):
+        df_to_save[_pn] = df_to_save[_pn].apply(to_english_parent_name)
     df_to_save[P1_FORM_COLUMNS].to_csv(P1_FORM_FILE, index=False, encoding="utf-8-sig")
     if sync:
         try:
