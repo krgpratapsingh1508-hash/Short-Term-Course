@@ -5325,6 +5325,65 @@ def p8_sign_list_xlsx(pv, cfg):
     return buf.getvalue()
 
 
+def p8_master_list_xlsx(pv):
+    """Backup ki Master List: P8 ki list jaisi (S.No., Photo, Form No., Session ... Naam Hindi/English, Father + detail, Mother + detail ...)
+    aur Photo column me student ki photo Excel ke andar lagi hui."""
+    from openpyxl import Workbook
+    from openpyxl.drawing.image import Image as XlImg
+    from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
+    from openpyxl.utils import get_column_letter
+    from PIL import Image as PILImage
+    cols = [c for c in P1_FORM_COLUMNS if c != "Entry Timestamp"]
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Master Database"
+    thin = Side(style="thin", color="999999")
+    box = Border(left=thin, right=thin, top=thin, bottom=thin)
+    heads = ["S.No."] + cols
+    for j, h in enumerate(heads, start=1):
+        c = ws.cell(row=1, column=j, value=h)
+        c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="0F2A4A")
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True); c.border = box
+    ws.row_dimensions[1].height = 32
+    ws.freeze_panes = "A2"
+    _pj = heads.index("Photo") + 1
+
+    def _xl_img(raw, w, h):
+        im = PILImage.open(io.BytesIO(raw))
+        im = im.convert("RGBA") if im.mode in ("RGBA", "LA", "P") else im.convert("RGB")
+        im.thumbnail((w * 2, h * 2))
+        b = io.BytesIO()
+        im.save(b, format="PNG" if im.mode == "RGBA" else "JPEG")
+        b.seek(0)
+        x = XlImg(b)
+        x.width, x.height = w, h
+        return x
+
+    for i, (_, row) in enumerate(pv.iterrows(), start=1):
+        r = i + 1
+        for j, h in enumerate(heads, start=1):
+            v = i if h == "S.No." else ("" if h == "Photo" else row.get(h, ""))
+            c = ws.cell(row=r, column=j, value=v)
+            c.border = box
+            c.alignment = Alignment(vertical="center", wrap_text=True, horizontal="center" if h in ("S.No.", "Photo", "Form No.") else "left")
+        ws.row_dimensions[r].height = 72
+        _raw = p3_photo_bytes(row.get("Photo", ""))
+        if _raw:
+            try:
+                ws.add_image(_xl_img(_raw, 56, 72), f"{get_column_letter(_pj)}{r}")
+            except Exception:
+                pass
+    for j, h in enumerate(heads, start=1):
+        _w = {"S.No.": 6, "Photo": 11, "Form No.": 12, "Permanent Address": 36}.get(h)
+        if _w is None:
+            _mx = max([len(str(x)) for x in pv[h].astype(str).head(300)] + [len(h)]) if h in pv.columns else len(h)
+            _w = min(max(_mx + 2, 12), 34)
+        ws.column_dimensions[get_column_letter(j)].width = _w
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
 def p8_build_backup_zip():
     """Poora backup ZIP (bina password) — bytes lautata hai."""
     import zipfile
@@ -5338,7 +5397,10 @@ def p8_build_backup_zip():
         _m = master.copy()
         if "Photo" in _m.columns:
             _m["Photo"] = ""
-        zf.writestr("master_database.xlsx", dataframe_to_excel_bytes(_m, "Master Database"))
+        # Master List = P8 jaisi list + photo Excel ke andar
+        zf.writestr("master_database.xlsx", p8_master_list_xlsx(pv))
+        # Restore ke liye poora Master data (sab columns, bina photo — photo alag folder se wapas judti hai)
+        zf.writestr("master_data_restore.csv", _m.to_csv(index=False).encode("utf-8-sig"))
         # 2) P3 ki poori entries (restore ke liye)
         _f = p1_form_load().copy()
         _f["Photo"] = ""
@@ -5403,7 +5465,10 @@ def p8_restore_backup_zip(zbytes):
     import zipfile
     zf = zipfile.ZipFile(io.BytesIO(zbytes))
     names = zf.namelist()
-    _m = pd.read_excel(io.BytesIO(zf.read("master_database.xlsx")), dtype=str).fillna("")
+    if "master_data_restore.csv" in names:
+        _m = pd.read_csv(io.BytesIO(zf.read("master_data_restore.csv")), dtype=str, keep_default_na=False).fillna("")
+    else:   # purana Backup ZIP (sirf master_database.xlsx)
+        _m = pd.read_excel(io.BytesIO(zf.read("master_database.xlsx")), dtype=str).fillna("")
     for c in DEFAULT_COLUMNS:
         if c not in _m.columns:
             _m[c] = ""
@@ -7465,8 +7530,8 @@ setTimeout(fit,400);
                         is_password_correct = (uploader_secure_password == "admin@upload15")
                         
                         uploaded_master_file = st.file_uploader(
-                            "सिस्टम में ओवरराइट करने के लिए मास्टर फ़ाइल चुनें (CSV / XLSX / XLS):", 
-                            type=["csv", "xlsx", "xls"],
+                            "मास्टर फ़ाइल (CSV / XLSX / XLS) या Backup ZIP चुनें:", 
+                            type=["csv", "xlsx", "xls", "zip"],
                             key=f"p15_master_file_widget_run_{st.session_state.p15_uploader_reset_counter}",
                             disabled=not is_password_correct
                         )
@@ -7476,7 +7541,25 @@ setTimeout(fit,400);
                     elif is_password_correct:
                         st.success("🔓 पासवर्ड सत्यापित! आप फ़ाइल अपलोड कर सकते हैं।")
                         
-                        if uploaded_master_file is not None:
+                        if uploaded_master_file is not None and str(uploaded_master_file.name).lower().endswith(".zip"):
+                            # ♻️ Backup ZIP se Restore (Master + P3 entries + photos + Signature List)
+                            _rz_bytes = uploaded_master_file.getvalue()
+                            try:
+                                _ri = p8_inspect_backup_zip(_rz_bytes)
+                                st.info(f"📦 Backup ZIP: `{uploaded_master_file.name}` — ZIP में मिला: 📄 {_ri[0]} रिकॉर्ड • 🖼️ {_ri[1]} फोटो • ✍️ {_ri[2]} Sign")
+                                st.caption("Restore में Master Database, P3 की entries, फोटो और Signature List (Sign / नाम / Department) जहाँ के थे वहीं वापस सेव हो जाएँगे।")
+                                _rz_ok = conf_select("हाँ, मौजूदा Master Database को इस Backup ZIP के डेटा से बदलना चाहता हूँ।",
+                                                     key=f"p15_zip_restore_chk_{st.session_state.p15_uploader_reset_counter}")
+                                if st.button("♻️ BACKUP ZIP से RESTORE करें", type="primary", use_container_width=True,
+                                             disabled=not _rz_ok, key=f"p15_zip_restore_btn_{st.session_state.p15_uploader_reset_counter}"):
+                                    _rr = p8_restore_backup_zip(_rz_bytes)
+                                    st.session_state["p8_restore_msg"] = (f"✅ Restore हो गया — Master में {_rr[0]} रिकॉर्ड, {_rr[1]} फोटो, "
+                                                                          f"P3 की {_rr[2]} entries और {_rr[3]} Sign वापस सेव हुईं।")
+                                    st.session_state.p15_uploader_reset_counter += 1
+                                    st.rerun()
+                            except Exception as _rz_err:
+                                st.error(f"ZIP पढ़ने/Restore में समस्या: {_rz_err}")
+                        elif uploaded_master_file is not None:
                             st.info(f"📁ं चयनित फ़ाइल: `{uploaded_master_file.name}` प्रोसेस होने के लिए तैयार है।")
                             
                             confirm_overwrite_checkbox = conf_select(
@@ -7695,25 +7778,6 @@ setTimeout(fit,400);
                             st.download_button(f"📥 Backup ZIP डाउनलोड करें — {_bkd[1]} रिकॉर्ड, {_bkd[2]} फोटो",
                                                data=_bkd[0], file_name=f"Short Term Course Master Data {_bkd[3]}.zip", mime="application/zip",
                                                key="p8_backup_dl", use_container_width=True)
-
-                with st.container(border=True):
-                    st.markdown("**♻️ Backup ZIP से Restore (वापस डालें)**")
-                    st.caption("पहले डाउनलोड किया हुआ Backup ZIP अपलोड करें — Master Database, P3 की entries, फोटो और Signature List (Sign / नाम / Department) जहाँ के थे वहीं वापस सेव हो जाएँगे। "
-                               "ध्यान दें: मौजूदा Master Database इस ZIP के डेटा से बदल जाएगा।")
-                    _rz = st.file_uploader("Backup ZIP चुनें", type=["zip"], key="p8_restore_zip")
-                    if _rz is not None:
-                        _rz_bytes = _rz.getvalue()
-                        try:
-                            _ri = p8_inspect_backup_zip(_rz_bytes)
-                            st.info(f"ZIP में मिला: 📄 {_ri[0]} रिकॉर्ड • 🖼️ {_ri[1]} फोटो • ✍️ {_ri[2]} Sign")
-                            _rz_ok = conf_select("हाँ, मौजूदा Master Database को इस ZIP के डेटा से बदलना चाहता हूँ।", key="p8_restore_conf")
-                            if st.button("♻️ Restore करें", key="p8_restore_btn", type="primary", use_container_width=True, disabled=not _rz_ok):
-                                _rr = p8_restore_backup_zip(_rz_bytes)
-                                st.session_state["p8_restore_msg"] = (f"✅ Restore हो गया — Master में {_rr[0]} रिकॉर्ड, {_rr[1]} फोटो, "
-                                                                      f"P3 की {_rr[2]} entries और {_rr[3]} Sign वापस सेव हुईं।")
-                                st.rerun()
-                        except Exception as _rz_err:
-                            st.error(f"ZIP पढ़ने/Restore में समस्या: {_rz_err}")
 
                 if not ordered_db_display.empty:
                     # ==================================================================
