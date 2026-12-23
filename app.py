@@ -6339,16 +6339,27 @@ else:
                 _parsed, _errs, _blank = [], list(_p2_exp_errs), []
                 _prog = st.progress(0.0)
                 _stat = st.empty()
+                # 🟢 LIVE: har page padhte hi uska data niche dikhega
+                st.markdown("#### 📄 पढ़ा जा रहा डेटा (live)")
+                _live_tbl = st.empty()
+                _live_log = st.container()
+                st.session_state["p2_parsed_df"] = None
+                st.session_state.pop("p2_review_editor", None)
                 for _i, _f in enumerate(_p2_files):
                     _stat.caption(f"फॉर्म {_i + 1}/{len(_p2_files)} पढ़ रहे हैं: {_f['name']}")
                     _rec, _err = p2_ocr_form_image(p2_image_to_data_url(_f["bytes"], _f["mime"]))
                     if _err:
                         _errs.append(f"{_f['name']}: {_err}")
+                        _live_log.error(f"⚠️ {_f['name']}: {_err}")
                     elif not any(str(_rec.get(k, "")).strip() for k in ("Form No.", "Applicant Name (English)", "Mobile No.")):
                         _blank.append(_f["name"])          # khali / form-jaisa nahi page -> chhod do
+                        _live_log.warning(f"⏭️ {_f['name']}: कोई डेटा नहीं मिला, पेज छोड़ा गया")
                     else:
                         _rec = {"Source File": _f["name"], **_rec}
                         _parsed.append(_rec)
+                        _live_tbl.dataframe(pd.DataFrame(_parsed), hide_index=True, use_container_width=True, column_config=p1_photo_colcfg())
+                        st.session_state["p2_parsed_df"] = pd.DataFrame(_parsed)   # beech me ruke to bhi padha hua data bacha rahe
+                        _live_log.success(f"✅ {_f['name']} — {_rec.get('Applicant Name (English)', '') or '(नाम नहीं मिला)'} | Form No.: {_rec.get('Form No.', '') or '-'}")
                     _prog.progress((_i + 1) / len(_p2_files))
                 _prog.empty()
                 _stat.empty()
