@@ -636,38 +636,25 @@ def p2s_clear(tok):
             pass
 
 
-def p2s_a4(img):
-    """Photo me A4 kaagaz ke 4 kone mil jayein to use seedha karke sirf form rakhta hai (200 dpi A4).
-    Kone saaf na milein ya OpenCV na ho to photo jaisi hai waisi hi rehti hai (kuch katta nahi)."""
-    try:
-        import cv2
-        import numpy as np
-        from PIL import Image
-        _a = np.array(img)
-        _sc = 800.0 / max(_a.shape[:2])
-        _g = cv2.cvtColor(cv2.resize(_a, None, fx=_sc, fy=_sc), cv2.COLOR_RGB2GRAY)
-        _g = cv2.GaussianBlur(_g, (5, 5), 0)
-        _m = cv2.threshold(_g, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]     # safed kaagaz alag
-        _m = cv2.morphologyEx(_m, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
-        _cs = cv2.findContours(_m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
-        _c = max(_cs, key=cv2.contourArea)
-        _q = cv2.approxPolyDP(_c, 0.02 * cv2.arcLength(_c, True), True)
-        if len(_q) != 4 or not cv2.isContourConvex(_q) or cv2.contourArea(_q) < 0.4 * _g.size:
-            return img
-        _pts = _q.reshape(4, 2).astype("float32") / _sc
-        _s, _d = _pts.sum(1), np.diff(_pts, axis=1).ravel()
-        _src = np.array([_pts[_s.argmin()], _pts[_d.argmin()], _pts[_s.argmax()], _pts[_d.argmax()]], dtype="float32")
-        _w = max(np.linalg.norm(_src[1] - _src[0]), np.linalg.norm(_src[2] - _src[3]))
-        _h = max(np.linalg.norm(_src[3] - _src[0]), np.linalg.norm(_src[2] - _src[1]))
-        if not 1.2 <= _h / max(_w, 1) <= 1.7:                                      # A4 = 1.414
-            return img
-        _dst = np.array([[0, 0], [1653, 0], [1653, 2338], [0, 2338]], dtype="float32")
-        return Image.fromarray(cv2.warpPerspective(_a, cv2.getPerspectiveTransform(_src, _dst), (1654, 2339)))
-    except Exception:
-        return img
+def p2s_a4(img, pts):
+    """4 kone (0-1 me: upar-baayan, upar-daayan, neeche-daayan, neeche-baayan) wala hissa seedha karke A4 (200 dpi) banata hai."""
+    from PIL import Image
+    import numpy as np
+    _w, _h = img.size
+    _src = [(min(max(float(x), 0), 1) * _w, min(max(float(y), 0), 1) * _h) for x, y in pts]
+    _d = lambda a, b: ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+    _wide = _d(_src[0], _src[1]) + _d(_src[3], _src[2]) > _d(_src[0], _src[3]) + _d(_src[1], _src[2])
+    _W, _H = (2339, 1654) if _wide else (1654, 2339)
+    _A, _B = [], []
+    for (x, y), (u, v) in zip([(0, 0), (_W, 0), (_W, _H), (0, _H)], _src):
+        _A += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]
+        _B += [u, v]
+    _co = np.linalg.solve(np.array(_A, float), np.array(_B, float))
+    _persp = getattr(Image, "Transform", Image).PERSPECTIVE
+    return img.transform((_W, _H), _persp, tuple(_co), getattr(Image, "Resampling", Image).BICUBIC)
 
 
-def p2s_save(tok, file_bytes):
+def p2s_save(tok, file_bytes, pts=None):
     if not p2s_active(tok) or not file_bytes or len(file_bytes) > 25 * 1024 * 1024:
         return False
     if len(p2s_files(tok)) >= _P2S_MAX:
@@ -675,7 +662,8 @@ def p2s_save(tok, file_bytes):
     try:
         from PIL import Image, ImageOps
         _im = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes))).convert("RGB")
-        _im = p2s_a4(_im)
+        if pts:
+            _im = p2s_a4(_im, pts)
         _im.thumbnail((2400, 2400))
         _final = os.path.join(_p2s_dir(tok), f"{time.time_ns()}.jpg")
         _im.save(_final + ".tmp", format="JPEG", quality=88)
@@ -686,34 +674,78 @@ def p2s_save(tok, file_bytes):
         return False
 
 
+_P2S_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#0F2A4A}
+.btn{display:block;box-sizing:border-box;width:100%;text-align:center;padding:16px 8px;margin:0 0 10px;border:0;border-radius:12px;font-size:16px;font-weight:700;background:#0F2A4A;color:#fff}
+.del{background:#eee;color:#B02A2A}
+input{display:none}
+#edit{display:none}
+canvas{display:block;width:100%;touch-action:none;margin-bottom:10px}
+p{margin:0 0 8px;font-size:14px}
+</style></head><body>
+<label class="btn" id="cam">📷 फॉर्म की फोटो खींचें<input id="file" type="file" accept="image/*" capture="environment"></label>
+<div id="edit">
+<p>👆 चारों <b>पीले गोले</b> ऊँगली से फॉर्म के चार कोनों पर रखें</p>
+<canvas id="cv"></canvas>
+<button class="btn" id="send">📤 A4 बनाकर PC में भेजें</button>
+<button class="btn del" id="del">🗑️ Delete (दोबारा खींचें)</button>
+</div>
+<script>
+function msg(type, data){ window.parent.postMessage(Object.assign({isStreamlitMessage:true, type:type}, data), "*"); }
+function fit(){ msg("streamlit:setFrameHeight", {height:document.body.offsetHeight + 8}); }
+var $ = function(i){ return document.getElementById(i); };
+var cv = $("cv"), cx = cv.getContext("2d"), photo = null, pts = null, drag = -1, count = 0;
+function start(){ return [[.06,.06],[.94,.06],[.94,.94],[.06,.94]]; }
+function draw(){
+  var w = cv.width, h = cv.height, r = w * 0.045;
+  cx.drawImage(photo, 0, 0, w, h);
+  cx.lineWidth = w * 0.008; cx.strokeStyle = "#FFC107"; cx.beginPath();
+  pts.forEach(function(p, i){ cx[i ? "lineTo" : "moveTo"](p[0]*w, p[1]*h); });
+  cx.closePath(); cx.stroke();
+  pts.forEach(function(p){ cx.beginPath(); cx.arc(p[0]*w, p[1]*h, r, 0, 7); cx.fillStyle = "rgba(255,193,7,.45)"; cx.fill(); cx.stroke(); });
+}
+function pos(e){ var b = cv.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX-b.left)/b.width)), Math.min(1, Math.max(0, (e.clientY-b.top)/b.height))]; }
+cv.addEventListener("pointerdown", function(e){
+  var q = pos(e), best = 1e9;
+  pts.forEach(function(p, i){ var d = Math.hypot(p[0]-q[0], (p[1]-q[1])*cv.height/cv.width); if(d < best){ best = d; drag = i; } });
+  if(best > 0.18){ drag = -1; return; }
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener("pointermove", function(e){ if(drag >= 0){ pts[drag] = pos(e); draw(); } });
+cv.addEventListener("pointerup", function(){ drag = -1; });
+cv.addEventListener("pointercancel", function(){ drag = -1; });
+$("file").addEventListener("change", function(e){
+  var f = e.target.files[0]; e.target.value = ""; if(!f) return;
+  var u = URL.createObjectURL(f), im = new Image();
+  im.onload = function(){
+    var sc = Math.min(1, 2400/im.naturalWidth, 2400/im.naturalHeight);
+    photo = document.createElement("canvas");
+    photo.width = Math.round(im.naturalWidth*sc); photo.height = Math.round(im.naturalHeight*sc);
+    photo.getContext("2d").drawImage(im, 0, 0, photo.width, photo.height);
+    URL.revokeObjectURL(u);
+    cv.width = 900; cv.height = Math.round(900*photo.height/photo.width);
+    pts = start(); $("edit").style.display = "block"; $("cam").style.display = "none"; draw(); fit();
+  };
+  im.src = u;
+});
+$("del").addEventListener("click", function(){ photo = null; $("edit").style.display = "none"; $("cam").style.display = "block"; fit(); });
+$("send").addEventListener("click", function(){
+  count += 1;
+  msg("streamlit:setComponentValue", {value:{data:photo.toDataURL("image/jpeg", 0.9), pts:pts, n:count}, dataType:"json"});
+});
+msg("streamlit:componentReady", {apiVersion:1});
+fit();
+</script></body></html>"""
+
+
 def _p2s_component():
-    """P1 wala hi camera component, par badi size me (form ki likhawat padhne layak)."""
-    _d = os.path.join(_p2s_root(), "_component")
+    """P2 ka scanner: camera -> 4 kone set karein -> PC me bhejein / Delete."""
+    _d = os.path.join(_p2s_root(), "_component_a4")
     os.makedirs(_d, exist_ok=True)
-    _html = _P1C_HTML.replace("600/w, 800/h", "2400/w, 2400/h")
-    _html = _html.replace("height(document.body.scrollHeight + 340);",
-                          "pv.onload = function(){ height(document.body.scrollHeight + 10); };")
-    _html = _html.replace("✅ फोटो ली गई। दूसरी लेनी हो तो ऊपर के बटन फिर दबाएँ।",
-                          "👇 फोटो साफ़ है तो नीचे PC में भेजें, नहीं तो Delete करें।")
     with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
-        _fh.write(_html)
-    return components.declare_component("p2_scan_capture", path=_d)
-
-
-def p2s_next_shot():
-    st.session_state["p2s_shot"] = st.session_state.get("p2s_shot", 0) + 1     # camera box khali
-
-
-def p2s_send(tok, data_url):
-    try:
-        _ok = p2s_save(tok, base64.b64decode(data_url.split(",", 1)[1]))
-    except Exception:
-        _ok = False
-    if _ok:
-        st.session_state["p2s_msg"] = "✅ फोटो PC पर पहुँच गई। अगला फॉर्म खींचें।"
-        p2s_next_shot()
-    else:
-        st.session_state["p2s_msg"] = "⚠️ फोटो नहीं पहुँची, दोबारा 'PC में भेजें' दबाएँ।"
+        _fh.write(_P2S_HTML)
+    return components.declare_component("p2_scan_a4", path=_d)
 
 
 def p2s_delete(path):
@@ -751,13 +783,18 @@ def p2s_phone_page(tok):
     _n = st.session_state.setdefault("p2s_shot", 0)
     _val = _p2s_component()(key=f"p2s_cam_{_n}", default=None)
     if isinstance(_val, dict) and str(_val.get("data", "")).startswith("data:image/"):
-        st.button("📤 PC में भेजें", type="primary", use_container_width=True, key="p2s_send",
-                  on_click=p2s_send, args=(tok, _val["data"]))
-        st.button("🗑️ Delete (दोबारा खींचें)", use_container_width=True, key="p2s_discard",
-                  on_click=p2s_next_shot)
+        try:
+            _ok = p2s_save(tok, base64.b64decode(_val["data"].split(",", 1)[1]), _val.get("pts"))
+        except Exception:
+            _ok = False
+        if _ok:
+            st.session_state["p2s_shot"] = _n + 1          # camera box agle form ke liye khali
+            st.session_state["p2s_msg"] = "✅ A4 scan PC पर पहुँच गया।"
+            st.rerun()
+        st.error("⚠️ नहीं पहुँचा — दोबारा 'PC में भेजें' दबाएँ।")
     _msg = st.session_state.pop("p2s_msg", None)
     if _msg:
-        (st.success if _msg.startswith("✅") else st.error)(_msg)
+        st.success(_msg)
     st.info(f"📤 कंप्यूटर पर पहुँची फोटो: **{len(p2s_files(tok))}**")
     if st.button("✅ काम पूरा — Logout", type="primary", use_container_width=True, key="p2s_logout"):
         p2s_close(tok)
