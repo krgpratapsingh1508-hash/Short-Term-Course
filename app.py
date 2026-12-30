@@ -273,35 +273,126 @@ def p1_photo_set(file_bytes):
     return _url
 
 
-def p1_photo_crop(orig, turn=0, zoom=1.0, x=50, y=40):
-    """Ghumao + zoom + jagah (x, y = 0-100) ke hisaab se passport size (413 x 531) photo -> data-URL."""
+def p1_photo_crop4(orig, pts, turn=0):
+    """4 bindu (0-1) wala hissa seedha karke passport size (413 x 531) photo -> data-URL.
+    Chuna hua aakar passport se kaafi alag ho to photo khinchti nahi, kinare safed rehte hain."""
     from PIL import Image
+    import numpy as np
     _im = Image.open(io.BytesIO(orig)).convert("RGB")
     if turn:
-        _im = _im.rotate(-turn, expand=True)
+        _im = _im.rotate(-int(turn), expand=True)
     _w, _h = _im.size
-    _cw = min(_w, _h * 413 / 531) / zoom
-    _ch = _cw * 531 / 413
-    _x0, _y0 = (_w - _cw) * x / 100, (_h - _ch) * y / 100
-    _out = _im.resize((413, 531), Image.LANCZOS, box=(_x0, _y0, _x0 + _cw, _y0 + _ch))
+    _src = [(min(max(float(a), 0), 1) * _w, min(max(float(b), 0), 1) * _h) for a, b in pts]
+    _d = lambda a, b: ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+    _W = max(20, int((_d(_src[0], _src[1]) + _d(_src[3], _src[2])) / 2))
+    _H = max(20, int((_d(_src[0], _src[3]) + _d(_src[1], _src[2])) / 2))
+    _A, _B = [], []
+    for (x, y), (u, v) in zip([(0, 0), (_W, 0), (_W, _H), (0, _H)], _src):
+        _A += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]
+        _B += [u, v]
+    _co = np.linalg.solve(np.array(_A, float), np.array(_B, float))
+    _cut = _im.transform((_W, _H), getattr(Image, "Transform", Image).PERSPECTIVE, tuple(_co),
+                         getattr(Image, "Resampling", Image).BICUBIC)
+    if 0.9 <= (_W / _H) / (413 / 531) <= 1.1:
+        _out = _cut.resize((413, 531), Image.LANCZOS)
+    else:
+        _k = min(413 / _W, 531 / _H)
+        _cut = _cut.resize((max(1, int(_W * _k)), max(1, int(_H * _k))), Image.LANCZOS)
+        _out = Image.new("RGB", (413, 531), "white")
+        _out.paste(_cut, ((413 - _cut.width) // 2, (531 - _cut.height) // 2))
     _buf = io.BytesIO()
     _out.save(_buf, format="JPEG", quality=85, optimize=True)
     return "data:image/jpeg;base64," + base64.b64encode(_buf.getvalue()).decode()
 
 
+_P1X_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8">
+<style>
+body{margin:0;font-family:Segoe UI,Roboto,sans-serif;color:#0F2A4A;font-size:14px}
+.bar{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+button{border:1px solid #0F2A4A;background:#fff;color:#0F2A4A;border-radius:8px;padding:8px 16px;font-size:16px;font-weight:700;cursor:pointer}
+button.go{background:#0F2A4A;color:#fff}
+#box{max-height:460px;overflow:auto;border:1px solid #ccd}
+canvas{display:block;touch-action:none;cursor:crosshair}
+p{margin:6px 0}
+</style></head><body>
+<div class="bar"><button id="plus">➕</button><button id="minus">➖</button><button id="rot">↻ घुमाएँ</button><button id="reset">⟲ Reset</button><button class="go" id="go">✂️ Crop करें</button></div>
+<div id="box"><canvas id="cv"></canvas></div>
+<p>चारों <b>पीले बिन्दु</b> mouse से पकड़कर फोटो के चार कोनों पर रखें, फिर <b>Crop करें</b> दबाएँ।</p>
+<script>
+function msg(type, data){ window.parent.postMessage(Object.assign({isStreamlitMessage:true, type:type}, data), "*"); }
+function fit(){ msg("streamlit:setFrameHeight", {height:Math.max(document.body.scrollHeight + 8, 120)}); }
+var $ = function(i){ return document.getElementById(i); };
+var cv = $("cv"), cx = cv.getContext("2d"), img = null, src = "", view = null, turn = 0, zoom = 1, drag = -1, count = 0;
+function start(){ return [[.05,.05],[.95,.05],[.95,.95],[.05,.95]]; }
+var pts = start();
+function build(){
+  var side = turn % 180 !== 0, w = side ? img.height : img.width, h = side ? img.width : img.height;
+  view = document.createElement("canvas"); view.width = w; view.height = h;
+  var c = view.getContext("2d");
+  c.translate(w/2, h/2); c.rotate(turn*Math.PI/180); c.drawImage(img, -img.width/2, -img.height/2);
+  size();
+}
+function size(){
+  if(!view) return;
+  var bw = Math.min(document.body.clientWidth - 4 || 400, 440 * view.width / view.height);
+  cv.width = Math.round(bw * zoom); cv.height = Math.round(cv.width * view.height / view.width);
+  draw(); fit();
+}
+function draw(){
+  cx.drawImage(view, 0, 0, cv.width, cv.height);
+  cx.lineWidth = 2; cx.strokeStyle = "#FFC107"; cx.beginPath();
+  pts.forEach(function(p, i){ cx[i ? "lineTo" : "moveTo"](p[0]*cv.width, p[1]*cv.height); });
+  cx.closePath(); cx.stroke();
+  pts.forEach(function(p){ cx.beginPath(); cx.arc(p[0]*cv.width, p[1]*cv.height, 9, 0, 7); cx.fillStyle = "rgba(255,193,7,.6)"; cx.fill(); cx.stroke(); });
+}
+function pos(e){ var b = cv.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX-b.left)/b.width)), Math.min(1, Math.max(0, (e.clientY-b.top)/b.height))]; }
+cv.addEventListener("pointerdown", function(e){
+  var q = pos(e), best = 1e9;
+  pts.forEach(function(p, i){ var d = Math.hypot((p[0]-q[0])*cv.width, (p[1]-q[1])*cv.height); if(d < best){ best = d; drag = i; } });
+  if(best > 45){ drag = -1; return; }
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener("pointermove", function(e){ if(drag >= 0){ pts[drag] = pos(e); draw(); } });
+cv.addEventListener("pointerup", function(){ drag = -1; });
+cv.addEventListener("pointercancel", function(){ drag = -1; });
+$("plus").onclick = function(){ zoom = Math.min(4, zoom * 1.25); size(); };
+$("minus").onclick = function(){ zoom = Math.max(0.5, zoom / 1.25); size(); };
+$("rot").onclick = function(){ if(!img) return; turn = (turn + 90) % 360; pts = start(); build(); };
+$("reset").onclick = function(){ if(!img) return; turn = 0; zoom = 1; pts = start(); build(); };
+$("go").onclick = function(){ count += 1; msg("streamlit:setComponentValue", {value:{pts:pts, turn:turn, n:count}, dataType:"json"}); };
+window.addEventListener("message", function(e){
+  if(!e.data || e.data.type !== "streamlit:render") return;
+  var u = e.data.args.image;
+  if(u && u !== src){ src = u; var im = new Image(); im.onload = function(){ img = im; build(); }; im.src = u; }
+  else { fit(); }
+});
+msg("streamlit:componentReady", {apiVersion:1});
+fit();
+</script></body></html>"""
+
+
+def _p1x_component():
+    _d = os.path.join(_p1c_dir(), "_component_crop4")
+    os.makedirs(_d, exist_ok=True)
+    with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
+        _fh.write(_P1X_HTML)
+    return components.declare_component("p1_crop4", path=_d)
+
+
 def p1_photo_editor(kf):
-    """✂️ P1 photo ko Crop / Set karne ke controls."""
+    """✂️ P1 photo ko 4 bindu se Crop karna."""
     _orig = st.session_state.get("p1_photo_orig")
     if not _orig:
         return
     _v = st.session_state.get("p1_edit_ver", 0)
     with st.expander("✂️ फोटो Crop / Set करें", expanded=True):
-        _turn = st.radio("घुमाएँ", [0, 90, 180, 270], format_func=lambda a: f"{a}°", horizontal=True, key=kf(f"ed_turn_{_v}"))
-        _zoom = st.slider("🔍 Zoom (बड़ा / छोटा)", 1.0, 4.0, 1.0, 0.05, key=kf(f"ed_zoom_{_v}"))
-        _x = st.slider("↔️ बाएँ — दाएँ", 0, 100, 50, key=kf(f"ed_x_{_v}"))
-        _y = st.slider("↕️ ऊपर — नीचे", 0, 100, 40, key=kf(f"ed_y_{_v}"))
-        st.caption("अगर किसी तरफ़ फोटो न खिसके तो पहले Zoom थोड़ा बढ़ाएँ।")
-        st.session_state["p1_photo_url"] = p1_photo_crop(_orig, _turn, _zoom, _x, _y)
+        _val = _p1x_component()(image="data:image/jpeg;base64," + base64.b64encode(_orig).decode(),
+                                key=kf(f"crop4_{_v}"), default=None)
+        if isinstance(_val, dict) and len(_val.get("pts") or []) == 4:
+            try:
+                st.session_state["p1_photo_url"] = p1_photo_crop4(_orig, _val["pts"], _val.get("turn", 0))
+            except Exception:
+                st.warning("चारों बिन्दु अलग-अलग कोनों पर रखकर दोबारा Crop करें।")
 
 
 def p3_photo_bytes(photo_val):
