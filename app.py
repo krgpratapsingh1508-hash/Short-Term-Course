@@ -691,9 +691,48 @@ def _p2s_component():
     _d = os.path.join(_p2s_root(), "_component")
     os.makedirs(_d, exist_ok=True)
     _html = _P1C_HTML.replace("600/w, 800/h", "2400/w, 2400/h")
+    _html = _html.replace("height(document.body.scrollHeight + 340);",
+                          "pv.onload = function(){ height(document.body.scrollHeight + 10); };")
+    _html = _html.replace("✅ फोटो ली गई। दूसरी लेनी हो तो ऊपर के बटन फिर दबाएँ।",
+                          "👇 फोटो साफ़ है तो नीचे PC में भेजें, नहीं तो Delete करें।")
     with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
         _fh.write(_html)
     return components.declare_component("p2_scan_capture", path=_d)
+
+
+def p2s_next_shot():
+    st.session_state["p2s_shot"] = st.session_state.get("p2s_shot", 0) + 1     # camera box khali
+
+
+def p2s_send(tok, data_url):
+    try:
+        _ok = p2s_save(tok, base64.b64decode(data_url.split(",", 1)[1]))
+    except Exception:
+        _ok = False
+    if _ok:
+        st.session_state["p2s_msg"] = "✅ फोटो PC पर पहुँच गई। अगला फॉर्म खींचें।"
+        p2s_next_shot()
+    else:
+        st.session_state["p2s_msg"] = "⚠️ फोटो नहीं पहुँची, दोबारा 'PC में भेजें' दबाएँ।"
+
+
+def p2s_delete(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def p2s_photo_list(tok):
+    """Bheji hui har photo ke saath apna Delete button (phone aur PC dono par)."""
+    for _i, _p in enumerate(p2s_files(tok), 1):
+        _c1, _c2 = st.columns([1, 2])
+        try:
+            _c1.image(_p, width=90)
+        except Exception:
+            _c1.caption("—")
+        _c2.button(f"🗑️ Photo {_i} Delete करें", key="p2s_del_" + os.path.basename(_p),
+                   on_click=p2s_delete, args=(_p,))
 
 
 def p2s_phone_page(tok):
@@ -708,24 +747,22 @@ def p2s_phone_page(tok):
     if not p2s_active(tok):
         st.success("🔒 यह फोन Logout हो चुका है / QR बंद है। अब इससे कोई फोटो नहीं भेजी जा सकती। यह पेज बंद कर दें।")
         return
-    st.caption("📄 A4 फॉर्म को गहरे रंग की सतह पर सपाट रखें, फोन सीधा (खड़ा) पकड़ें, चारों कोने दिखें और परछाईं न पड़े। फोटो अपने आप कंप्यूटर पर पहुँच जाती है।")
-    _val = _p2s_component()(key="p2s_cam", default=None)
+    st.caption("📄 A4 फॉर्म को गहरे रंग की सतह पर सपाट रखें, फोन सीधा (खड़ा) पकड़ें, चारों कोने दिखें और परछाईं न पड़े। फोटो खींचकर 'PC में भेजें' दबाएँ।")
+    _n = st.session_state.setdefault("p2s_shot", 0)
+    _val = _p2s_component()(key=f"p2s_cam_{_n}", default=None)
     if isinstance(_val, dict) and str(_val.get("data", "")).startswith("data:image/"):
-        _sig = f"{_val.get('n')}-{hash(_val['data'])}"
-        if st.session_state.get("p2s_last") != _sig:       # ek photo sirf ek baar save ho
-            try:
-                _ok = p2s_save(tok, base64.b64decode(_val["data"].split(",", 1)[1]))
-            except Exception:
-                _ok = False
-            if _ok:
-                st.session_state["p2s_last"] = _sig
-                st.toast("✅ फोटो कंप्यूटर पर पहुँच गई")
-            else:
-                st.error("फोटो नहीं पहुँची, दोबारा खींचें।")
+        st.button("📤 PC में भेजें", type="primary", use_container_width=True, key="p2s_send",
+                  on_click=p2s_send, args=(tok, _val["data"]))
+        st.button("🗑️ Delete (दोबारा खींचें)", use_container_width=True, key="p2s_discard",
+                  on_click=p2s_next_shot)
+    _msg = st.session_state.pop("p2s_msg", None)
+    if _msg:
+        (st.success if _msg.startswith("✅") else st.error)(_msg)
     st.info(f"📤 कंप्यूटर पर पहुँची फोटो: **{len(p2s_files(tok))}**")
     if st.button("✅ काम पूरा — Logout", type="primary", use_container_width=True, key="p2s_logout"):
         p2s_close(tok)
         st.rerun()
+    p2s_photo_list(tok)
 
     @st.fragment(run_every=3)
     def _watch():                                          # computer se logout hua to phone turant band
@@ -772,13 +809,14 @@ def p2s_desktop_panel():
             if st.button("🗑️ Phone वाली सभी फोटो हटाएँ", key="p2s_clear"):
                 p2s_clear(_tok)
                 st.rerun()
+            p2s_photo_list(_tok)
 
         if _tok:
-            _seen = (len(_paths), p2s_active(_tok))
+            _seen = (p2s_files(_tok), p2s_active(_tok))
 
             @st.fragment(run_every=2)
             def _poll():
-                if (len(p2s_files(_tok)), p2s_active(_tok)) != _seen:
+                if (p2s_files(_tok), p2s_active(_tok)) != _seen:
                     st.rerun()
             _poll()
 
