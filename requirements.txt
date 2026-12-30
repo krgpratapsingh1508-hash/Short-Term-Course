@@ -12,3 +12,4 @@ pyzipper
 anthropic
 qrcode[pil]
 pypdfium2
+opencv-python-headless
