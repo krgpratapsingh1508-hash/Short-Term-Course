@@ -693,7 +693,7 @@ p{margin:0 0 8px;font-size:14px}
 </div>
 <script>
 function msg(type, data){ window.parent.postMessage(Object.assign({isStreamlitMessage:true, type:type}, data), "*"); }
-function fit(){ msg("streamlit:setFrameHeight", {height:document.body.offsetHeight + 8}); }
+function fit(){ msg("streamlit:setFrameHeight", {height:Math.max(document.body.scrollHeight + 8, 90)}); }
 var $ = function(i){ return document.getElementById(i); };
 var cv = $("cv"), cx = cv.getContext("2d"), photo = null, pts = null, drag = -1, count = 0;
 function start(){ return [[.06,.06],[.94,.06],[.94,.94],[.06,.94]]; }
@@ -736,6 +736,10 @@ $("send").addEventListener("click", function(){
 });
 msg("streamlit:componentReady", {apiVersion:1});
 fit();
+window.addEventListener("message", function(e){ if(e.data && e.data.type === "streamlit:render") fit(); });
+window.addEventListener("resize", fit);
+if(window.ResizeObserver){ new ResizeObserver(fit).observe(document.body); }
+setTimeout(fit, 500); setTimeout(fit, 1500);
 </script></body></html>"""
 
 
