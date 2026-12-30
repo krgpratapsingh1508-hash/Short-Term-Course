@@ -249,6 +249,61 @@ def p1_photo_prepare(file_bytes, as_bytes=False):
         return None if as_bytes else ""
 
 
+def p1_photo_original(file_bytes):
+    """Photo ko sirf seedha (EXIF) aur chhota karta hai — crop nahi, taaki baad me apne hisaab se set ho sake."""
+    try:
+        from PIL import Image, ImageOps
+        _im = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes))).convert("RGB")
+        _im.thumbnail((1400, 1400))
+        _buf = io.BytesIO()
+        _im.save(_buf, format="JPEG", quality=92)
+        return _buf.getvalue()
+    except Exception:
+        return None
+
+
+def p1_photo_set(file_bytes):
+    """Nayi photo: original sambhal kar rakho aur pehle auto passport crop lagao."""
+    _orig = p1_photo_original(file_bytes)
+    _url = p1_photo_prepare(_orig) if _orig else ""
+    if _url:
+        st.session_state["p1_photo_orig"] = _orig
+        st.session_state["p1_photo_url"] = _url
+        st.session_state["p1_edit_ver"] = st.session_state.get("p1_edit_ver", 0) + 1     # sliders reset
+    return _url
+
+
+def p1_photo_crop(orig, turn=0, zoom=1.0, x=50, y=40):
+    """Ghumao + zoom + jagah (x, y = 0-100) ke hisaab se passport size (413 x 531) photo -> data-URL."""
+    from PIL import Image
+    _im = Image.open(io.BytesIO(orig)).convert("RGB")
+    if turn:
+        _im = _im.rotate(-turn, expand=True)
+    _w, _h = _im.size
+    _cw = min(_w, _h * 413 / 531) / zoom
+    _ch = _cw * 531 / 413
+    _x0, _y0 = (_w - _cw) * x / 100, (_h - _ch) * y / 100
+    _out = _im.resize((413, 531), Image.LANCZOS, box=(_x0, _y0, _x0 + _cw, _y0 + _ch))
+    _buf = io.BytesIO()
+    _out.save(_buf, format="JPEG", quality=85, optimize=True)
+    return "data:image/jpeg;base64," + base64.b64encode(_buf.getvalue()).decode()
+
+
+def p1_photo_editor(kf):
+    """✂️ P1 photo ko Crop / Set karne ke controls."""
+    _orig = st.session_state.get("p1_photo_orig")
+    if not _orig:
+        return
+    _v = st.session_state.get("p1_edit_ver", 0)
+    with st.expander("✂️ फोटो Crop / Set करें", expanded=True):
+        _turn = st.radio("घुमाएँ", [0, 90, 180, 270], format_func=lambda a: f"{a}°", horizontal=True, key=kf(f"ed_turn_{_v}"))
+        _zoom = st.slider("🔍 Zoom (बड़ा / छोटा)", 1.0, 4.0, 1.0, 0.05, key=kf(f"ed_zoom_{_v}"))
+        _x = st.slider("↔️ बाएँ — दाएँ", 0, 100, 50, key=kf(f"ed_x_{_v}"))
+        _y = st.slider("↕️ ऊपर — नीचे", 0, 100, 40, key=kf(f"ed_y_{_v}"))
+        st.caption("अगर किसी तरफ़ फोटो न खिसके तो पहले Zoom थोड़ा बढ़ाएँ।")
+        st.session_state["p1_photo_url"] = p1_photo_crop(_orig, _turn, _zoom, _x, _y)
+
+
 def p3_photo_bytes(photo_val):
     """Photo column ki value (data-URL) -> raw image bytes. Khali / kharab ho to None."""
     try:
@@ -320,7 +375,7 @@ def p1_cam_save(tok, file_bytes):
     """Phone se aayi photo ko token ke naam se rakhta hai. Return: True/False."""
     if not p1_cam_token_ok(tok) or not file_bytes or len(file_bytes) > 25 * 1024 * 1024:
         return False
-    _raw = p1_photo_prepare(file_bytes, as_bytes=True)
+    _raw = p1_photo_original(file_bytes)
     if not _raw:
         return False
     _d = _p1c_dir()
@@ -519,9 +574,7 @@ def p1_photo_camera_ui(kf, gen):
         st.caption("📱 नीचे के बटन से कैमरा चुनें (पीछे वाला / सामने वाला) — फोन का कैमरा खुलेगा।")
         _shot = p1_phone_capture(kf("cam_shot") + f"_{gen}", "📷 आवेदक की फोटो — कैमरा चुनकर खींचें")
         if _shot is not None:
-            _u = p1_photo_prepare(_shot)
-            if _u:
-                st.session_state["p1_photo_url"] = _u
+            if p1_photo_set(_shot):
                 st.rerun()
             st.error("फोटो पढ़ी नहीं जा सकी, दोबारा खींचें।")
         return
@@ -554,7 +607,7 @@ def p1_photo_camera_ui(kf, gen):
         def _p1_cam_poll():
             _got = p1_cam_fetch(_tok)
             if _got:
-                st.session_state["p1_photo_url"] = _got
+                p1_photo_set(base64.b64decode(_got.split(",", 1)[1]))
                 st.rerun()
             st.caption("⏳ फोन से फोटो का इंतज़ार… (हर 2 सेकंड में अपने आप जाँचता है)")
         _p1_cam_poll()
@@ -562,7 +615,7 @@ def p1_photo_camera_ui(kf, gen):
     if b1.button("🔄 फोटो आ गई? जाँचें", key=kf("cam_check") + f"_{gen}", use_container_width=True):
         _got = p1_cam_fetch(_tok)
         if _got:
-            st.session_state["p1_photo_url"] = _got
+            p1_photo_set(base64.b64decode(_got.split(",", 1)[1]))
             st.rerun()
         st.info("अभी फोटो नहीं आई।")
     if b2.button("♻️ नया QR बनाएँ", key=kf("cam_newqr") + f"_{gen}", use_container_width=True):
@@ -6547,10 +6600,13 @@ else:
             _p1_photo_url = st.session_state.get("p1_photo_url", "")
             if _p1_photo_url:
                 _ph1, _ph2 = st.columns([1, 4])
-                _ph1.image(_p1_photo_url, width=140)
+                with _ph2:
+                    p1_photo_editor(_k)
+                _ph1.image(st.session_state.get("p1_photo_url", ""), width=140)
                 _ph2.success("✅ फोटो जुड़ गई — 'Save Entry' दबाते ही फॉर्म के साथ सेव होगी।")
                 if _ph2.button("🗑️ फोटो हटाएँ / दोबारा लें", key=_k("photo_remove")):
                     st.session_state["p1_photo_url"] = ""
+                    st.session_state.pop("p1_photo_orig", None)
                     st.session_state.pop("p1_cam_token", None)
                     st.session_state["p1_photo_gen"] = _p1_gen + 1
                     st.rerun()
@@ -6559,9 +6615,7 @@ else:
                 with _p1_tab_up:
                     _p1_up = st.file_uploader("आवेदक की फोटो चुनें (JPG / PNG)", type=["jpg", "jpeg", "png", "webp"], key=_k("photo_upload") + f"_{_p1_gen}")
                     if _p1_up is not None:
-                        _p1_u = p1_photo_prepare(_p1_up.getvalue())
-                        if _p1_u:
-                            st.session_state["p1_photo_url"] = _p1_u
+                        if p1_photo_set(_p1_up.getvalue()):
                             st.rerun()
                         st.error("फोटो पढ़ी नहीं जा सकी — दूसरी फोटो चुनें।")
                 with _p1_tab_cam:
@@ -6604,6 +6658,7 @@ else:
                     }
                     p1_form_save(pd.concat([_p1_df, pd.DataFrame([_new])], ignore_index=True))
                     st.session_state["p1_photo_url"] = ""                # अगली एंट्री के लिए फोटो भी खाली
+                    st.session_state.pop("p1_photo_orig", None)
                     st.session_state.pop("p1_cam_token", None)
                     st.session_state["p1_photo_gen"] = st.session_state.get("p1_photo_gen", 0) + 1
                     st.session_state["p1_form_round"] = _n + 1          # सारे fields खाली
