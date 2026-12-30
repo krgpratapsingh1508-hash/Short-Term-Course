@@ -636,6 +636,37 @@ def p2s_clear(tok):
             pass
 
 
+def p2s_a4(img):
+    """Photo me A4 kaagaz ke 4 kone mil jayein to use seedha karke sirf form rakhta hai (200 dpi A4).
+    Kone saaf na milein ya OpenCV na ho to photo jaisi hai waisi hi rehti hai (kuch katta nahi)."""
+    try:
+        import cv2
+        import numpy as np
+        from PIL import Image
+        _a = np.array(img)
+        _sc = 800.0 / max(_a.shape[:2])
+        _g = cv2.cvtColor(cv2.resize(_a, None, fx=_sc, fy=_sc), cv2.COLOR_RGB2GRAY)
+        _g = cv2.GaussianBlur(_g, (5, 5), 0)
+        _m = cv2.threshold(_g, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]     # safed kaagaz alag
+        _m = cv2.morphologyEx(_m, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+        _cs = cv2.findContours(_m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
+        _c = max(_cs, key=cv2.contourArea)
+        _q = cv2.approxPolyDP(_c, 0.02 * cv2.arcLength(_c, True), True)
+        if len(_q) != 4 or not cv2.isContourConvex(_q) or cv2.contourArea(_q) < 0.4 * _g.size:
+            return img
+        _pts = _q.reshape(4, 2).astype("float32") / _sc
+        _s, _d = _pts.sum(1), np.diff(_pts, axis=1).ravel()
+        _src = np.array([_pts[_s.argmin()], _pts[_d.argmin()], _pts[_s.argmax()], _pts[_d.argmax()]], dtype="float32")
+        _w = max(np.linalg.norm(_src[1] - _src[0]), np.linalg.norm(_src[2] - _src[3]))
+        _h = max(np.linalg.norm(_src[3] - _src[0]), np.linalg.norm(_src[2] - _src[1]))
+        if not 1.2 <= _h / max(_w, 1) <= 1.7:                                      # A4 = 1.414
+            return img
+        _dst = np.array([[0, 0], [1653, 0], [1653, 2338], [0, 2338]], dtype="float32")
+        return Image.fromarray(cv2.warpPerspective(_a, cv2.getPerspectiveTransform(_src, _dst), (1654, 2339)))
+    except Exception:
+        return img
+
+
 def p2s_save(tok, file_bytes):
     if not p2s_active(tok) or not file_bytes or len(file_bytes) > 25 * 1024 * 1024:
         return False
@@ -644,7 +675,8 @@ def p2s_save(tok, file_bytes):
     try:
         from PIL import Image, ImageOps
         _im = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes))).convert("RGB")
-        _im.thumbnail((2200, 2200))
+        _im = p2s_a4(_im)
+        _im.thumbnail((2400, 2400))
         _final = os.path.join(_p2s_dir(tok), f"{time.time_ns()}.jpg")
         _im.save(_final + ".tmp", format="JPEG", quality=88)
         os.replace(_final + ".tmp", _final)
@@ -658,7 +690,7 @@ def _p2s_component():
     """P1 wala hi camera component, par badi size me (form ki likhawat padhne layak)."""
     _d = os.path.join(_p2s_root(), "_component")
     os.makedirs(_d, exist_ok=True)
-    _html = _P1C_HTML.replace("600/w, 800/h", "1650/w, 2200/h")
+    _html = _P1C_HTML.replace("600/w, 800/h", "2400/w, 2400/h")
     with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
         _fh.write(_html)
     return components.declare_component("p2_scan_capture", path=_d)
@@ -676,7 +708,7 @@ def p2s_phone_page(tok):
     if not p2s_active(tok):
         st.success("🔒 यह फोन Logout हो चुका है / QR बंद है। अब इससे कोई फोटो नहीं भेजी जा सकती। यह पेज बंद कर दें।")
         return
-    st.caption("हर फॉर्म की एक साफ़, पूरी और सीधी फोटो खींचें। फोटो अपने आप कंप्यूटर पर पहुँच जाती है।")
+    st.caption("📄 A4 फॉर्म को गहरे रंग की सतह पर सपाट रखें, फोन सीधा (खड़ा) पकड़ें, चारों कोने दिखें और परछाईं न पड़े। फोटो अपने आप कंप्यूटर पर पहुँच जाती है।")
     _val = _p2s_component()(key="p2s_cam", default=None)
     if isinstance(_val, dict) and str(_val.get("data", "")).startswith("data:image/"):
         _sig = f"{_val.get('n')}-{hash(_val['data'])}"
