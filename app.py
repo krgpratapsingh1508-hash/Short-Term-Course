@@ -570,6 +570,196 @@ def p1_photo_camera_ui(kf, gen):
         st.rerun()
 
 
+# ==========================================================
+# 📱 P2 PHONE SCANNER — QR scan -> phone se form ki photo -> P2 me live
+#    Har QR ek "session" hai. Phone ya computer, dono me se koi bhi Logout kare to wo QR band.
+#    Photos `p2_scan_inbox` folder me rehti hain; P3 me Save hote hi hata di jati hain.
+# ==========================================================
+_P2S_IDLE = 30 * 60        # 30 minute tak koi photo na aaye to QR apne aap band
+_P2S_MAX = 100             # ek QR se zyada se zyada itni photos
+
+
+def _p2s_root():
+    _d = os.path.join(os.path.dirname(_p1c_dir()), "p2_scan_inbox")
+    os.makedirs(_d, exist_ok=True)
+    return _d
+
+
+def _p2s_dir(tok):
+    return os.path.join(_p2s_root(), str(tok))
+
+
+def p2s_new():
+    import secrets as _sec, shutil as _sh
+    for _n in os.listdir(_p2s_root()):                  # 2 ghante se purana data saaf
+        _p = os.path.join(_p2s_root(), _n)
+        try:
+            if time.time() - os.path.getmtime(_p) > 2 * 60 * 60:
+                _sh.rmtree(_p)
+        except Exception:
+            pass
+    _tok = _sec.token_urlsafe(16)
+    os.makedirs(_p2s_dir(_tok))
+    open(os.path.join(_p2s_dir(_tok), "active"), "w").close()
+    return _tok
+
+
+def p2s_active(tok):
+    if not _p1c_valid_token(tok):
+        return False
+    try:
+        return time.time() - os.path.getmtime(os.path.join(_p2s_dir(tok), "active")) <= _P2S_IDLE
+    except OSError:
+        return False
+
+
+def p2s_close(tok):
+    """Logout: QR hamesha ke liye band. Aa chuki photos bani rehti hain."""
+    if _p1c_valid_token(tok):
+        try:
+            os.remove(os.path.join(_p2s_dir(tok), "active"))
+        except OSError:
+            pass
+
+
+def p2s_files(tok):
+    if not _p1c_valid_token(tok) or not os.path.isdir(_p2s_dir(tok)):
+        return []
+    return sorted(os.path.join(_p2s_dir(tok), _n) for _n in os.listdir(_p2s_dir(tok)) if _n.endswith(".jpg"))
+
+
+def p2s_clear(tok):
+    for _p in p2s_files(tok):
+        try:
+            os.remove(_p)
+        except OSError:
+            pass
+
+
+def p2s_save(tok, file_bytes):
+    if not p2s_active(tok) or not file_bytes or len(file_bytes) > 25 * 1024 * 1024:
+        return False
+    if len(p2s_files(tok)) >= _P2S_MAX:
+        return False
+    try:
+        from PIL import Image, ImageOps
+        _im = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes))).convert("RGB")
+        _im.thumbnail((2200, 2200))
+        _final = os.path.join(_p2s_dir(tok), f"{time.time_ns()}.jpg")
+        _im.save(_final + ".tmp", format="JPEG", quality=88)
+        os.replace(_final + ".tmp", _final)
+        os.utime(os.path.join(_p2s_dir(tok), "active"))
+        return True
+    except Exception:
+        return False
+
+
+def _p2s_component():
+    """P1 wala hi camera component, par badi size me (form ki likhawat padhne layak)."""
+    _d = os.path.join(_p2s_root(), "_component")
+    os.makedirs(_d, exist_ok=True)
+    _html = _P1C_HTML.replace("600/w, 800/h", "1650/w, 2200/h")
+    with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
+        _fh.write(_html)
+    return components.declare_component("p2_scan_capture", path=_d)
+
+
+def p2s_phone_page(tok):
+    """Phone par khulne wala page: photo kheencho -> apne aap computer par -> Logout."""
+    st.markdown(
+        "<style>[data-testid='stSidebar'],[data-testid='collapsedControl'],[data-testid='stSidebarCollapsedControl'],"
+        "header[data-testid='stHeader']{display:none !important}"
+        ".block-container{padding-top:1.2rem !important;max-width:560px !important}</style>",
+        unsafe_allow_html=True,
+    )
+    st.title("📄 Form Scanner")
+    if not p2s_active(tok):
+        st.success("🔒 यह फोन Logout हो चुका है / QR बंद है। अब इससे कोई फोटो नहीं भेजी जा सकती। यह पेज बंद कर दें।")
+        return
+    st.caption("हर फॉर्म की एक साफ़, पूरी और सीधी फोटो खींचें। फोटो अपने आप कंप्यूटर पर पहुँच जाती है।")
+    _val = _p2s_component()(key="p2s_cam", default=None)
+    if isinstance(_val, dict) and str(_val.get("data", "")).startswith("data:image/"):
+        _sig = f"{_val.get('n')}-{hash(_val['data'])}"
+        if st.session_state.get("p2s_last") != _sig:       # ek photo sirf ek baar save ho
+            try:
+                _ok = p2s_save(tok, base64.b64decode(_val["data"].split(",", 1)[1]))
+            except Exception:
+                _ok = False
+            if _ok:
+                st.session_state["p2s_last"] = _sig
+                st.toast("✅ फोटो कंप्यूटर पर पहुँच गई")
+            else:
+                st.error("फोटो नहीं पहुँची, दोबारा खींचें।")
+    st.info(f"📤 कंप्यूटर पर पहुँची फोटो: **{len(p2s_files(tok))}**")
+    if st.button("✅ काम पूरा — Logout", type="primary", use_container_width=True, key="p2s_logout"):
+        p2s_close(tok)
+        st.rerun()
+
+    @st.fragment(run_every=3)
+    def _watch():                                          # computer se logout hua to phone turant band
+        if not p2s_active(tok):
+            st.rerun()
+    _watch()
+
+
+def p2s_desktop_panel():
+    """P2 (computer): QR, live photos, phone ko Logout. Return: P2 ke liye items."""
+    with st.container(border=True):
+        st.markdown("#### 📱 Phone से Form की फोटो लें (QR)")
+        _tok = st.session_state.get("p2s_token")
+        if p2s_active(_tok):
+            _base = st.text_input("App का पता (URL)", value=p1_app_base_url(), key="p2s_base",
+                                  help="localhost पर चला रहे हों तो कंप्यूटर का network पता डालें, जैसे http://192.168.1.5:8501").strip().rstrip("/")
+            _c1, _c2 = st.columns([1, 2])
+            if _base:
+                _url = f"{_base}/?p2scan={_tok}"
+                _png = p1_qr_png(_url)
+                if _png:
+                    _c1.image(_png, width=220)
+                else:
+                    _c1.warning("requirements.txt में `qrcode[pil]` जोड़ें।")
+                _c2.markdown("1. फोन के camera / Google Lens से QR scan करें\n2. एक-एक फॉर्म की फोटो खींचते जाएँ\n3. काम होने पर फोन या यहाँ से Logout करें")
+                _c2.code(_url, language=None)
+            if st.button("🔒 Phone को Logout करें", key="p2s_kick", use_container_width=True):
+                p2s_close(_tok)
+                st.rerun()
+        else:
+            if _tok:
+                st.success("🔒 Phone logout हो गया — पुराना QR अब काम नहीं करेगा।")
+            if st.button("📱 नया QR बनाएँ", key="p2s_start", use_container_width=True):
+                p2s_close(_tok)
+                _old = p2s_files(_tok)
+                st.session_state["p2s_token"] = _new = p2s_new()
+                for _p in _old:                            # pichhli, abhi save na hui photos saath le chalo
+                    os.replace(_p, os.path.join(_p2s_dir(_new), os.path.basename(_p)))
+                st.rerun()
+
+        _paths = p2s_files(_tok)
+        if _paths:
+            st.caption(f"📥 Phone से आई फोटो: {len(_paths)}")
+            if st.button("🗑️ Phone वाली सभी फोटो हटाएँ", key="p2s_clear"):
+                p2s_clear(_tok)
+                st.rerun()
+
+        if _tok:
+            _seen = (len(_paths), p2s_active(_tok))
+
+            @st.fragment(run_every=2)
+            def _poll():
+                if (len(p2s_files(_tok)), p2s_active(_tok)) != _seen:
+                    st.rerun()
+            _poll()
+
+    _items = []
+    for _i, _p in enumerate(_paths, 1):
+        try:
+            with open(_p, "rb") as _fh:
+                _items.append({"name": f"Phone photo {_i}", "bytes": _fh.read(), "mime": "image/jpeg"})
+        except OSError:
+            pass
+    return _items
+
+
 # 📲 QR scan karke phone me khulne par: sirf camera page dikhao (login / sidebar / baaki app nahi)
 try:
     _p1c_qp = st.query_params.get("p1cam")
@@ -577,6 +767,12 @@ except Exception:
     _p1c_qp = None
 if _p1c_qp:
     p1_cam_phone_page(str(_p1c_qp))
+    st.stop()
+
+# 📱 P2 scanner wala QR: sirf scanner page (login / baaki app nahi)
+_p2s_qp = st.query_params.get("p2scan")
+if _p2s_qp:
+    p2s_phone_page(str(_p2s_qp))
     st.stop()
 
 # ==========================================================
@@ -6328,6 +6524,7 @@ else:
             _p2_files, _p2_exp_errs = p2_expand_uploads(_p2_up)
             for _e in _p2_exp_errs:
                 st.error("⚠️ " + _e)
+            _p2_files = _p2_files + p2s_desktop_panel()          # 📱 phone se aayi photos bhi
             if _p2_files:
                 _n_pdf = sum(1 for _u in (_p2_up or []) if _u.name.lower().endswith(".pdf"))
                 st.info(f"📄 कुल {len(_p2_files)} फॉर्म मिले" + (f" (PDF: {_n_pdf} फाइल)" if _n_pdf else "") + " — हर फॉर्म अलग-अलग पढ़ा जाएगा।")
@@ -6417,6 +6614,9 @@ else:
                             _cur = pd.concat([_cur, pd.DataFrame([_rec])], ignore_index=True)
                             _added += 1
                     p1_form_save(_cur)
+                    # 📱 Form upload ho gaya -> phone apne aap logout, uski photos hata do
+                    p2s_close(st.session_state.get("p2s_token"))
+                    p2s_clear(st.session_state.get("p2s_token"))
                     st.session_state["p2_parsed_df"] = None
                     st.session_state["p2_parse_errors"] = []
                     st.session_state["p2_save_msg"] = f"✅ {_added} नई एंट्री जुड़ी, {_updated} अपडेट हुई — P3 (Data Panel) में देखें। अब कुल एंट्रियाँ: {len(_cur)}"
