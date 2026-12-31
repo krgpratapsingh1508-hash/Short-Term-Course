@@ -4714,20 +4714,50 @@ def p4_att_dates(d_from, d_to, skip_sunday=True):
     return [d for d in _all if not (skip_sunday and d.weekday() == 6)]
 
 
-def p4_att_holidays(dates, text):
-    """Sunday + haath se likhi chuttiyan. Return: ({"YYYYMMDD": naam}, galat lines)."""
-    _hol = {f"{d:%Y%m%d}": "रविवार (SUNDAY)" for d in dates if d.weekday() == 6}
-    _bad = []
-    for _line in str(text or "").splitlines():
-        if not _line.strip():
-            continue
-        _m = re.match(r"^\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\s*[=:,\-]?\s*(.*)$", _line)
-        try:
-            _d = pd.Timestamp(int(_m.group(3)), int(_m.group(2)), int(_m.group(1)))
-            _hol[f"{_d:%Y%m%d}"] = _m.group(4).strip() or "अवकाश (HOLIDAY)"
-        except Exception:
-            _bad.append(_line.strip())
-    return _hol, _bad
+# MP शासन सामान्य अवकाश 2027 (समाचार रिपोर्टों से; नए साल की list यहाँ जोड़ें)
+P4_GOVT_HOLIDAYS = {
+    "20270126": "गणतंत्र दिवस",
+    "20270220": "संत रविदास जयंती",
+    "20270306": "महाशिवरात्रि",
+    "20270310": "ईद-उल-फितर",
+    "20270323": "होली",
+    "20270326": "गुड फ्राइडे",
+    "20270407": "गुड़ी पड़वा",
+    "20270408": "चेटीचंड",
+    "20270414": "डॉ. आंबेडकर जयंती / बैसाखी",
+    "20270415": "रामनवमी",
+    "20270419": "महावीर जयंती",
+    "20270517": "ईद-उल-जुहा",
+    "20270520": "बुद्ध पूर्णिमा",
+    "20270607": "महाराणा प्रताप जयंती",
+    "20270616": "मोहर्रम",
+    "20270815": "स्वतंत्रता दिवस",
+    "20270817": "रक्षाबंधन",
+    "20270825": "जन्माष्टमी",
+    "20270904": "गणेश चतुर्थी",
+    "20271002": "गांधी जयंती",
+    "20271007": "दुर्गाष्टमी",
+    "20271009": "दशहरा",
+    "20271015": "महर्षि वाल्मीकि जयंती",
+    "20271029": "दीपावली",
+    "20271030": "गोवर्धन पूजा",
+    "20271114": "गुरु नानक जयंती",
+    "20271115": "जनजातीय गौरव दिवस",
+    "20271225": "क्रिसमस",
+}
+
+
+def p4_att_holidays(dates, extra=None, removed=()):
+    """Sunday + सरकारी + calendar से जोड़ी छुट्टियां. Return: {"YYYYMMDD": naam}."""
+    _hol = {}
+    for d in dates:
+        _k = f"{d:%Y%m%d}"
+        if d.weekday() == 6:
+            _hol[_k] = "रविवार (SUNDAY)"
+        if _k in P4_GOVT_HOLIDAYS and _k not in removed:
+            _hol[_k] = P4_GOVT_HOLIDAYS[_k]
+    _hol.update(extra or {})
+    return _hol
 
 
 def p4_att_months(dates):
@@ -8477,7 +8507,18 @@ setTimeout(fit,400);
                     _r_sy = _r_from.year if _r_from.month >= 7 else _r_from.year - 1
                     _r_session = _b5.text_input("🎓 Session", value=f"{_r_sy}-{(_r_sy + 1) % 100:02d}", key="p4r_session").strip()
                     _r_skip = conf_select("🚫 रविवार (Sunday) की date हटाएँ", value=False, key="p4r_skip_sunday")
-                    _r_hol_text = st.text_area("🎉 बाकी छुट्टियाँ (हर line में: तारीख = नाम)", placeholder="26/01/2027 = गणतंत्र दिवस", key="p4r_holidays")
+                    st.markdown("**🎉 अपनी छुट्टी जोड़ें** (सरकारी छुट्टियाँ अपने-आप जुड़ी हैं)")
+                    _r_extra = st.session_state.setdefault("p4r_extra_hol", {})
+                    _h1, _h2 = st.columns(2)
+                    _r_hdate = _h1.date_input("📅 छुट्टी की तारीख", value=_today, format="DD/MM/YYYY", key="p4r_hdate")
+                    _r_hname = _h2.text_input("✏️ छुट्टी का नाम", key="p4r_hname")
+                    if st.button("➕ छुट्टी जोड़ें", key="p4r_hadd", use_container_width=True):
+                        _r_extra[f"{_r_hdate:%Y%m%d}"] = _r_hname.strip() or "अवकाश (HOLIDAY)"
+                    for _k in sorted(_r_extra):
+                        if st.button(f"❌ {_k[6:]}/{_k[4:6]}/{_k[:4]} — {_r_extra[_k]}", key=f"p4r_hdel_{_k}"):
+                            del _r_extra[_k]
+                            st.rerun()
+                    _r_removed = st.multiselect("कोई सरकारी छुट्टी हटानी हो तो चुनें", list(P4_GOVT_HOLIDAYS), format_func=lambda k: f"{k[6:]}/{k[4:6]}/{k[:4]} — {P4_GOVT_HOLIDAYS[k]}", key="p4r_hremove")
                     _r_dates = p4_att_dates(_r_from, _r_to, _r_skip) if _r_from <= _r_to else []
                     if _r_from > _r_to:
                         st.error("⚠️ 'किस Date तक' वाली date, 'किस Date से' के बाद की होनी चाहिए।")
@@ -8486,9 +8527,7 @@ setTimeout(fit,400);
                     elif not _r_dates:
                         st.warning("⚠️ चुनी हुई range में सिर्फ़ रविवार है — दूसरी date चुनें।")
                     else:
-                        _r_hol, _r_bad = p4_att_holidays(_r_dates, _r_hol_text)
-                        if _r_bad:
-                            st.warning("⚠️ ये line समझ नहीं आई: " + " | ".join(_r_bad))
+                        _r_hol = p4_att_holidays(_r_dates, _r_extra, _r_removed)
                         _p4r = _p4_all
                         if _r_sort == "Name A → Z":
                             _p4r = _p4r.sort_values("Student Name", key=lambda c: c.str.lower()).reset_index(drop=True)
