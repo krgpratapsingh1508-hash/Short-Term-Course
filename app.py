@@ -4722,6 +4722,16 @@ def p4_att_months(dates):
     return list(_g.values())
 
 
+def pformno_button(key):
+    """🔢 'Form No. Column' toggle button (Photo Column button jaisa). Return: True = Form No. column chalu."""
+    _k = "pformno_" + key
+    _on = bool(st.session_state.get(_k, False))
+    st.button("✅ Form No. Column चालू है (हटाने के लिए दबाएँ)" if _on else "🔢 Form No. Column जोड़ें (PDF / Print)",
+              key=_k + "_btn", use_container_width=True, type="primary" if _on else "secondary",
+              on_click=lambda: st.session_state.update({_k: not st.session_state.get(_k, False)}))
+    return bool(st.session_state.get(_k, False))
+
+
 def p4_att_month_line(month_dates, session):
     _d = month_dates[0]
     return (f"Year: {_d.year}     |     " + (f"Session: {session}     |     " if session else "")
@@ -4813,7 +4823,7 @@ def p4_att_excel_bytes(df_out, title, dates, session="", subtitle=""):
     return buf.getvalue()
 
 
-def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", photo=False, autofit=False):
+def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", photo=False, autofit=False, form_no=True):
     """S4.2 ka PDF / Print (A4 Landscape). Har page alag banta hai, isliye badi list bhi sahi aati hai."""
     import html as _h
     _df = df_out.fillna("").astype(str).reset_index(drop=True)
@@ -4825,6 +4835,9 @@ def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", phot
     _total = len(_chunks) * len(_starts)
     _ph_map = pphoto_map() if photo else {}
     _fns = _df["Form No."].tolist() if "Form No." in _df.columns else [""] * len(_rows)
+    if not form_no:          # Form No. column band ho to chhupao (photo phir bhi Form No. se hi milti hai)
+        _df = _df.drop(columns=["Form No."], errors="ignore")
+        _rows = _df.values.tolist()
     _colgrp, _tbl_attr = "", ""
     if autofit:
         _wd = pfit_widths(list(_df.columns), _rows, 1050 - 12 - 28 - (34 if photo else 0) - 20 * 31, mx=260)
@@ -8422,7 +8435,10 @@ setTimeout(fit,400);
                             _p4r = _p4r.sort_values("Student Name", key=lambda c: c.str.lower()).reset_index(drop=True)
                         elif _r_sort == "Form No. के क्रम में":
                             _p4r = _p4r.sort_values("Form No.", key=lambda c: c.map(_cce_nat_key)).reset_index(drop=True)
-                        _rb_a, _rb_b = st.columns(2)
+                        _rb_a, _rb_c, _rb_b = st.columns(3)
+                        with _rb_c:
+                            _r_formno = pformno_button("p4r")    # 🔢 Form No. Column button
+                        _r_view = _p4r if _r_formno else _p4r.drop(columns=["Form No."], errors="ignore")
                         with _rb_a:
                             _r_photo = pphoto_button("p4r")      # 📷 Photo Column button
                         with _rb_b:
@@ -8432,22 +8448,22 @@ setTimeout(fit,400);
                         p3s_stats([(len(_p4r), "👥 कुल students"), (len(_r_dates), "📅 कुल Dates"), (_r_pages, "📄 PDF के pages")])
                         p3s_sec("📋 P / A Register")
                         st.caption("✍️ Date वाले खाली box में teacher **P** (Present / उपस्थित) या **A** (Absent / अनुपस्थित) लिखें।")
-                        render_inline_filter_table(_p4r.assign(**{f"{d:%d-%m}": "" for d in _r_dates}), height=520)
+                        render_inline_filter_table(_r_view.assign(**{f"{d:%d-%m}": "" for d in _r_dates}), height=520)
                         p3s_sec("📤 Export / Print")
                         _r_title = "Attendance Register"
                         _r_sub = f"{_r_course} | {_r_dur}"   # 🟢 label के बिना, सिर्फ़ Course | Duration
                         _r_fname = f"attendance_register_{_r_from:%d%m%Y}_{_r_to:%d%m%Y}"
                         _x1, _x2 = st.columns([1, 2])
                         with _x1:
-                            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p4_att_excel_bytes(_p4r, _r_title, _r_dates, _r_session, subtitle=_r_sub),
+                            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p4_att_excel_bytes(_r_view, _r_title, _r_dates, _r_session, subtitle=_r_sub),
                                                file_name=f"{_r_fname}.xlsx",
                                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                                key="p4r_excel_download", use_container_width=True)
                         with _x2:
-                            components.html(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo, autofit=_r_fit), height=56)
+                            components.html(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo, autofit=_r_fit, form_no=_r_formno), height=56)
                         st.caption(f"📄 PDF / 🖨️ Print A4 Landscape में बनता है — हर महीने का अलग page (एक page पर {_r_rpp} students)।")
                         if pprev_button("p4r"):                  # 👁️ Print / PDF Preview button
-                            components.html(pprev_wrap(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo, autofit=_r_fit), 1050), height=780, scrolling=True)
+                            components.html(pprev_wrap(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo, autofit=_r_fit, form_no=_r_formno), 1050), height=780, scrolling=True)
 
         elif current_panel_id == "P5":
             st.markdown("""
