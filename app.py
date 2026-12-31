@@ -1070,7 +1070,7 @@ def p2s_desktop_panel():
     for _i, _p in enumerate(_paths, 1):
         try:
             with open(_p, "rb") as _fh:
-                _items.append({"name": f"Phone photo {_i}", "bytes": _fh.read(), "mime": "image/jpeg", "id": os.path.basename(_p)})
+                _items.append({"name": f"Phone photo {os.path.basename(_p)[-10:-4]}", "bytes": _fh.read(), "mime": "image/jpeg", "id": os.path.basename(_p)})
         except OSError:
             pass
     return _items
@@ -3559,11 +3559,43 @@ def p1_prune_to_master(_d):
         return _d
 
 
+# 🗂️ Form ki bheji hui photo hamesha ke liye: form_scans/<FormNo>.jpg
+FORM_SCAN_DIR = "form_scans"
+
+
+def scan_path(form_no, folder=""):
+    _n = re.sub(r"[^\w\-]+", "_", str(form_no or "").strip())
+    return os.path.join(FORM_SCAN_DIR, folder, _n + ".jpg")
+
+
+def scan_store(form_no, raw, folder=""):
+    from PIL import Image, ImageOps
+    _p = scan_path(form_no, folder)
+    os.makedirs(os.path.dirname(_p), exist_ok=True)
+    ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB").save(_p, format="JPEG", quality=88)
+
+
+def scan_rename(pairs):
+    """Form No. badalne par photo ka naam bhi badlo (do number aapas me badalna bhi chalta hai)."""
+    _moves = []
+    for _i, (_old, _new) in enumerate(pairs):
+        _o, _n = scan_path(_old), scan_path(_new)
+        if _o != _n and os.path.exists(_o):
+            os.replace(_o, _o + f".{_i}.tmp")
+            _moves.append((_o + f".{_i}.tmp", _n))
+    for _t, _n in _moves:
+        os.replace(_t, _n)
+
+
 def p1_master_delete(form_nos):
     """P1/P3 se hatayi gayi entries ko P8 Master Database se bhi hata deta hai (taaki P6/P7 me bhi na dikhein)."""
     _set = {str(x).strip() for x in form_nos if str(x).strip()}
     if not _set:
         return
+    for _fn in _set:                       # delete hui entry ki photo alag folder me (naye number se na jude)
+        if os.path.exists(scan_path(_fn)):
+            os.makedirs(os.path.join(FORM_SCAN_DIR, "_deleted"), exist_ok=True)
+            os.replace(scan_path(_fn), scan_path(_fn, "_deleted"))
     _m = load_live_data().fillna("").astype(str)
     _mask = _m.apply(lambda _r: p67_row_id(_r) in _set, axis=1)
     if _mask.any():
@@ -3643,6 +3675,7 @@ def p1_master_renumber(old_df, new_df):
     """Renumber ke baad Master DB ke Form No. bhi naye number se badal deta hai (pehle sab match, phir ek saath badlav)."""
     master = load_live_data()
     olds = p1_sort_entries(old_df).reset_index(drop=True)
+    scan_rename([(olds.at[i, "Form No."], new_df.at[i, "Form No."]) for i in range(min(len(olds), len(new_df)))])
     plan = []
     for i in range(min(len(olds), len(new_df))):
         o_no = str(olds.at[i, "Form No."]).strip()
@@ -3661,6 +3694,7 @@ def p1_master_rename(changes):
     Pehle sab match hote hain, phir ek saath badlav (isliye do bacchon ke number aapas me badalna bhi chalta hai)."""
     if not changes:
         return
+    scan_rename([(o, n) for o, _nm, n in changes])
     master = load_live_data()
     plan = []
     for o_no, nm, n_no in changes:
@@ -6223,6 +6257,15 @@ def p8_build_backup_zip():
             if _fn and _raw:
                 zf.writestr(f"photos/{_p8_safe(_fn, 20)}_{_p8_safe(r.get('Applicant Name (English)', ''))}.{_p8_img_ext(_raw)}", _raw)
                 _n_ph += 1
+        # form ki poori photo, Form No. ke naam se
+        for _, r in pv.iterrows():
+            _fn = str(r.get("Form No.", "")).strip()
+            if _fn and os.path.exists(scan_path(_fn)):
+                zf.write(scan_path(_fn), f"form_scans/{_p8_safe(_fn, 20)}_{_p8_safe(r.get('Applicant Name (English)', ''))}.jpg")
+        _ul = os.path.join(FORM_SCAN_DIR, "_unlinked")
+        if os.path.isdir(_ul):
+            for _n in sorted(os.listdir(_ul)):
+                zf.write(os.path.join(_ul, _n), f"form_scans/_unlinked/{_n}")
         # 4) sign_list folder: Excel + signatures folder
         # (Student list nahi — sirf Signature List ki settings: Course / Department / Designation / Name / Sign file)
         _j = {"default": [], "courses": {}, "dept_default": cfg.get("dept_default", ""), "dept_courses": cfg.get("dept_courses", {}), "locked": bool(cfg.get("locked", False)), "backup_time": stamp}
@@ -6299,6 +6342,12 @@ def p8_restore_backup_zip(zbytes):
     # 2) P3 entries + photo
     p1_form_save(_f[P1_FORM_COLUMNS])
     _n_forms = len(_f)
+    # form ki photo wapas (purani files mitayi nahi jaati, same Form No. wali badal jaati hai)
+    for n in names:
+        if n.startswith("form_scans/") and n.endswith(".jpg"):
+            _stem = os.path.splitext(os.path.basename(n))[0]
+            _un = n.startswith("form_scans/_unlinked/")
+            scan_store(_stem if _un else _stem.split("_", 1)[0], zf.read(n), "_unlinked" if _un else "")
     # 3) Signature list (sign images + naam + Department)
     _n_sg = 0
     if "sign_list/signatories.json" in names:
@@ -6953,6 +7002,8 @@ else:
                     _ed = _p2_edit.fillna("").astype(str)
                     _added, _updated, _skipped, _autos = 0, 0, [], []
                     _stamp = pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S")
+                    _src = {f["name"]: f["bytes"] for f in _p2_files}
+                    _scans, _used = {}, set()
                     for _, _r in _ed.iterrows():
                         _fn = _r.get("Form No.", "").strip()
                         _rec = {c: str(_r.get(c, "")).strip() for c in P1_FORM_COLUMNS}
@@ -6964,6 +7015,10 @@ else:
                         _rec["Applied Certificate Course"], _rec["Duration"] = p1_default_course_duration(_rec.get("Applied Certificate Course"), _rec.get("Duration"))
                         _rec["Entry Timestamp"] = _stamp
                         _hit = _cur.index[_cur["Form No."].astype(str).str.strip() == _fn]
+                        _sn = _r.get("Source File", "")
+                        if _sn in _src and (not len(_hit) or _p2_over):
+                            _scans[_fn] = _src[_sn]
+                            _used.add(_sn)
                         if len(_hit):
                             if _p2_over:
                                 if not _rec.get("Photo"):
@@ -6976,6 +7031,19 @@ else:
                             _cur = pd.concat([_cur, pd.DataFrame([_rec])], ignore_index=True)
                             _added += 1
                     p1_form_save(_cur)
+                    _scan_errs = []
+                    for _k, _raw in _scans.items():
+                        try:
+                            scan_store(_k, _raw)
+                        except Exception as _se:
+                            _scan_errs.append(f"{_k}: {_se}")
+                    # jo photo kisi entry se nahi judi wo bhi mitne na paye
+                    for _f in _p2_files:
+                        if _f.get("id") and _f["name"] not in _used:
+                            try:
+                                scan_store(os.path.splitext(_f["id"])[0], _f["bytes"], "_unlinked")
+                            except Exception as _se:
+                                _scan_errs.append(f"{_f['name']}: {_se}")
                     # 📱 Form upload ho gaya -> phone apne aap logout, uski photos hata do
                     p2s_close(st.session_state.get("p2s_token"))
                     p2s_clear(st.session_state.get("p2s_token"))
@@ -6987,6 +7055,8 @@ else:
                         _w.append("Form No. खाली था, इसलिए अपने आप नंबर दिया गया (P3 में Edit करके असली नंबर डाल सकते हैं): " + "; ".join(_autos))
                     if _skipped:
                         _w.append("छोड़ी गई एंट्रियाँ: " + "; ".join(_skipped))
+                    if _scan_errs:
+                        _w.append("कुछ form की photo store नहीं हो पाई: " + "; ".join(_scan_errs))
                     st.session_state["p2_save_warn"] = _w
                     st.rerun()
             _p2_msg = st.session_state.pop("p2_save_msg", None)
