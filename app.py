@@ -5307,7 +5307,17 @@ def p3_form_folder():
         _fn = str(_r.get("Form No.", "")).strip()
         if _fn and os.path.exists(scan_path(_fn)):
             _have.append((_fn, str(_r.get("Applicant Name (English)", "")).strip()))
-    if not st.toggle(f"📁 Form Folder खोलें ({len(_have)} form)", key="p3_folder_open"):
+    _open = st.session_state.get("p3_folder_open", False)
+    st.markdown("""<style>
+.st-key-p3_folder_btn .stButton > button[kind]{min-height:96px;width:100%;border:0 !important;border-radius:18px;background:linear-gradient(135deg,#0F2A4A,#1D5A94) !important;border-bottom:6px solid #C9973F !important;box-shadow:0 8px 20px rgba(15,42,74,.28);transition:transform .12s,filter .12s}
+.st-key-p3_folder_btn .stButton > button[kind]:hover{filter:brightness(1.12);transform:translateY(-2px)}
+.st-key-p3_folder_btn .stButton > button[kind]:active{transform:scale(.98)}
+.st-key-p3_folder_btn .stButton > button[kind] p{color:#fff !important;font-size:23px !important;font-weight:800 !important}
+</style>""", unsafe_allow_html=True)
+    st.button(f"✖️  Form Folder बंद करें" if _open else f"📂  Form Folder खोलें  •  {len(_have)} form",
+              key="p3_folder_btn", use_container_width=True,
+              on_click=lambda: st.session_state.update(p3_folder_open=not st.session_state.get("p3_folder_open", False)))
+    if not _open:
         return
     with st.container(border=True):
         if not _have:
