@@ -4714,6 +4714,22 @@ def p4_att_dates(d_from, d_to, skip_sunday=True):
     return [d for d in _all if not (skip_sunday and d.weekday() == 6)]
 
 
+def p4_att_holidays(dates, text):
+    """Sunday + haath se likhi chuttiyan. Return: ({"YYYYMMDD": naam}, galat lines)."""
+    _hol = {f"{d:%Y%m%d}": "रविवार (SUNDAY)" for d in dates if d.weekday() == 6}
+    _bad = []
+    for _line in str(text or "").splitlines():
+        if not _line.strip():
+            continue
+        _m = re.match(r"^\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\s*[=:,\-]?\s*(.*)$", _line)
+        try:
+            _d = pd.Timestamp(int(_m.group(3)), int(_m.group(2)), int(_m.group(1)))
+            _hol[f"{_d:%Y%m%d}"] = _m.group(4).strip() or "अवकाश (HOLIDAY)"
+        except Exception:
+            _bad.append(_line.strip())
+    return _hol, _bad
+
+
 def p4_att_months(dates):
     """Dates ko mahine ke hisab se alag karo: har mahine ka apna page / sheet."""
     _g = {}
@@ -4738,7 +4754,7 @@ def p4_att_month_line(month_dates, session):
             + f"Month: {P4_MONTHS[_d.month - 1]}")
 
 
-def p4_att_excel_bytes(df_out, title, dates, session="", subtitle=""):
+def p4_att_excel_bytes(df_out, title, dates, session="", subtitle="", holidays=None):
     """S4.2 ki Excel: har mahine ki ek sheet, S4.1 jaisa header; date wale box me sirf P / A."""
     import base64 as _b64
     from openpyxl import Workbook
@@ -4793,6 +4809,18 @@ def p4_att_excel_bytes(df_out, title, dates, session="", subtitle=""):
             _dv.error, _dv.showErrorMessage = "Sirf P ya A likhein.", True
             ws.add_data_validation(_dv)
             _dv.add(f"{get_column_letter(_n_info + 1)}{_hdr + 1}:{_last}{_hdr + len(_df)}")
+        # 🔴 Holiday column: saari rows jodkar naam neeche se upar
+        if len(_df):
+            for _j, _d in enumerate(_chunk, start=_n_info + 1):
+                _name = (holidays or {}).get(f"{_d:%Y%m%d}")
+                if not _name:
+                    continue
+                ws.merge_cells(start_row=_hdr + 1, start_column=_j, end_row=_hdr + len(_df), end_column=_j)
+                _c = ws.cell(row=_hdr + 1, column=_j)
+                _c.value = _name
+                _c.font = Font(bold=True, color="A32D2D")
+                _c.fill = PatternFill("solid", fgColor="FDE8E8")
+                _c.alignment = Alignment(horizontal="center", vertical="center", text_rotation=90)
         for i, c in enumerate(_cols, start=1):
             if i > _n_info:
                 _w = 4.5
@@ -4823,7 +4851,7 @@ def p4_att_excel_bytes(df_out, title, dates, session="", subtitle=""):
     return buf.getvalue()
 
 
-def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", photo=False, autofit=False, form_no=True):
+def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", photo=False, autofit=False, form_no=True, holidays=None):
     """S4.2 ka PDF / Print (A4 Landscape). Har page alag banta hai, isliye badi list bhi sahi aati hai."""
     import html as _h
     _df = df_out.fillna("").astype(str).reset_index(drop=True)
@@ -4848,12 +4876,22 @@ def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", phot
     for _chunk in _chunks:
         _date_head = "".join(f"<th class='dt'>{d:%d}<br><small>{d:%a}</small></th>" for d in _chunk)
         for _s in _starts:
+            _page_rows = _rows[_s:_s + _rpp]
+            def _date_cells(i):
+                _out = ""
+                for d in _chunk:
+                    _name = (holidays or {}).get(f"{d:%Y%m%d}")
+                    if not _name:
+                        _out += "<td class='dt'></td>"
+                    elif i == 0:
+                        _out += f"<td class='dt hol' rowspan='{len(_page_rows)}' data-t='{_h.escape(_name, quote=True)}'></td>"
+                return _out
             _body = "".join(
                 f"<tr><td class='sn'>{_s + i + 1}</td>"
                 + (f"<td class='ph'>{pphoto_cell(_ph_map.get(str(_fns[_s + i]).strip(), ''), 30, 39)}</td>" if photo else "")
                 + "".join(f"<td>{_h.escape(v)}</td>" for v in row)
-                + "<td class='dt'></td>" * len(_chunk) + "</tr>"
-                for i, row in enumerate(_rows[_s:_s + _rpp]))
+                + _date_cells(i) + "</tr>"
+                for i, row in enumerate(_page_rows))
             _pages.append(
                 '<div class="pg"><div class="hd">'
                 + ('<img class="logo l">' if _lg_l else '<div class="logo none"></div>')
@@ -4895,6 +4933,8 @@ def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", phot
  th.ph,td.ph{width:34px;min-width:34px;padding:1px 2px;text-align:center;}
  th.dt,td.dt{width:20px;min-width:20px;padding:2px 0;text-align:center;}
  th.dt{border-color:#fff;font-size:10.5px;} th small{font-weight:400;font-size:8px;}
+ td.dt.hol{background:#FDE8E8;padding:0;vertical-align:middle;}
+ td.hol img{display:block;margin:auto;width:16px;}
  @media print{
   .bar{display:none;} #area{position:static;} .pg{break-after:page;} .pg:last-child{break-after:auto;}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
@@ -4913,12 +4953,27 @@ var LG={l:"__LGL__",r:"__LGR__"};
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
+function drawHol(){
+  document.querySelectorAll('#area td.hol').forEach(function(td){
+    td.innerHTML='';
+    var h=Math.max(td.clientHeight-6,20), w=16, k=4;
+    var c=document.createElement('canvas'); c.width=w*k; c.height=h*k;
+    var x=c.getContext('2d'); x.scale(k,k); x.translate(w/2,h/2); x.rotate(-Math.PI/2);
+    x.font='700 11px "Noto Sans Devanagari",Arial'; x.fillStyle='#A32D2D';
+    x.textAlign='center'; x.textBaseline='middle';
+    x.fillText(td.getAttribute('data-t'),0,0,h);
+    var im=new Image(); im.style.height=h+'px'; im.src=c.toDataURL(); td.appendChild(im);
+  });
+}
+drawHol();
+if(document.fonts){ document.fonts.load('700 11px "Noto Sans Devanagari"','रवि').then(drawHol); }
 async function mkpdf(){
   var b=document.getElementById('pdfBtn');
   if(!window.html2canvas||!window.jspdf){alert('PDF library load nahi hui (internet check karein). Tab tak Print -> Save as PDF use karein.');return;}
   b.disabled=true;
   try{
     try{ await document.fonts.load('400 14px "Noto Sans Devanagari"','अआइईक'); await document.fonts.ready; }catch(e){}
+    drawHol();
     var pages=document.querySelectorAll('#area .pg');
     var pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:'landscape'});
     for(var i=0;i<pages.length;i++){
@@ -8421,7 +8476,8 @@ setTimeout(fit,400);
                     _r_sort = _b4.selectbox("↕️ Order", ["Master के क्रम में", "Name A → Z", "Form No. के क्रम में"], key="p4r_sort")
                     _r_sy = _r_from.year if _r_from.month >= 7 else _r_from.year - 1
                     _r_session = _b5.text_input("🎓 Session", value=f"{_r_sy}-{(_r_sy + 1) % 100:02d}", key="p4r_session").strip()
-                    _r_skip = conf_select("🚫 रविवार (Sunday) की date हटाएँ", value=True, key="p4r_skip_sunday")
+                    _r_skip = conf_select("🚫 रविवार (Sunday) की date हटाएँ", value=False, key="p4r_skip_sunday")
+                    _r_hol_text = st.text_area("🎉 बाकी छुट्टियाँ (हर line में: तारीख = नाम)", placeholder="26/01/2027 = गणतंत्र दिवस", key="p4r_holidays")
                     _r_dates = p4_att_dates(_r_from, _r_to, _r_skip) if _r_from <= _r_to else []
                     if _r_from > _r_to:
                         st.error("⚠️ 'किस Date तक' वाली date, 'किस Date से' के बाद की होनी चाहिए।")
@@ -8430,6 +8486,9 @@ setTimeout(fit,400);
                     elif not _r_dates:
                         st.warning("⚠️ चुनी हुई range में सिर्फ़ रविवार है — दूसरी date चुनें।")
                     else:
+                        _r_hol, _r_bad = p4_att_holidays(_r_dates, _r_hol_text)
+                        if _r_bad:
+                            st.warning("⚠️ ये line समझ नहीं आई: " + " | ".join(_r_bad))
                         _p4r = _p4_all
                         if _r_sort == "Name A → Z":
                             _p4r = _p4r.sort_values("Student Name", key=lambda c: c.str.lower()).reset_index(drop=True)
@@ -8448,22 +8507,22 @@ setTimeout(fit,400);
                         p3s_stats([(len(_p4r), "👥 कुल students"), (len(_r_dates), "📅 कुल Dates"), (_r_pages, "📄 PDF के pages")])
                         p3s_sec("📋 P / A Register")
                         st.caption("✍️ Date वाले खाली box में teacher **P** (Present / उपस्थित) या **A** (Absent / अनुपस्थित) लिखें।")
-                        render_inline_filter_table(_r_view.assign(**{f"{d:%d-%m}": "" for d in _r_dates}), height=520)
+                        render_inline_filter_table(_r_view.assign(**{f"{d:%d-%m}": _r_hol.get(f"{d:%Y%m%d}", "") for d in _r_dates}), height=520)
                         p3s_sec("📤 Export / Print")
                         _r_title = "Attendance Register"
                         _r_sub = f"{_r_course} | {_r_dur}"   # 🟢 label के बिना, सिर्फ़ Course | Duration
                         _r_fname = f"attendance_register_{_r_from:%d%m%Y}_{_r_to:%d%m%Y}"
                         _x1, _x2 = st.columns([1, 2])
                         with _x1:
-                            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p4_att_excel_bytes(_r_view, _r_title, _r_dates, _r_session, subtitle=_r_sub),
+                            st.download_button("📥 Excel डाउनलोड (.xlsx)", data=p4_att_excel_bytes(_r_view, _r_title, _r_dates, _r_session, subtitle=_r_sub, holidays=_r_hol),
                                                file_name=f"{_r_fname}.xlsx",
                                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                                key="p4r_excel_download", use_container_width=True)
                         with _x2:
-                            components.html(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo, autofit=_r_fit, form_no=_r_formno), height=56)
+                            components.html(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo, autofit=_r_fit, form_no=_r_formno, holidays=_r_hol), height=56)
                         st.caption(f"📄 PDF / 🖨️ Print A4 Landscape में बनता है — हर महीने का अलग page (एक page पर {_r_rpp} students)।")
                         if pprev_button("p4r"):                  # 👁️ Print / PDF Preview button
-                            components.html(pprev_wrap(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo, autofit=_r_fit, form_no=_r_formno), 1050), height=780, scrolling=True)
+                            components.html(pprev_wrap(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo, autofit=_r_fit, form_no=_r_formno, holidays=_r_hol), 1050), height=780, scrolling=True)
 
         elif current_panel_id == "P5":
             st.markdown("""
