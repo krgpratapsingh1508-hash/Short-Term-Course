@@ -1070,7 +1070,7 @@ def p2s_desktop_panel():
     for _i, _p in enumerate(_paths, 1):
         try:
             with open(_p, "rb") as _fh:
-                _items.append({"name": f"Phone photo {_i}", "bytes": _fh.read(), "mime": "image/jpeg"})
+                _items.append({"name": f"Phone photo {_i}", "bytes": _fh.read(), "mime": "image/jpeg", "id": os.path.basename(_p)})
         except OSError:
             pass
     return _items
@@ -5207,6 +5207,46 @@ def p2_expand_uploads(files):
     return _items, _errs
 
 
+def p2_auto_read_phone(items):
+    """📱 QR se aayi har nayi photo ko apne aap padhkar review table (p2_parsed_df) me jodta hai."""
+    _done = st.session_state.setdefault("p2_auto_done", set())
+    _new = [f for f in items if f.get("id") and f["id"] not in _done]
+    if _new:
+        # table me haath se kiye sudhaar pehle sambhal lo, warna nayi row judte hi mit jayenge
+        _df = st.session_state.get("p2_parsed_df")
+        _ed = st.session_state.get("p2_review_editor")
+        _rows = [] if _df is None else _df.to_dict("records")
+        if _ed:
+            for _i, _chg in _ed.get("edited_rows", {}).items():
+                _rows[int(_i)].update(_chg)
+            _gone = {int(_i) for _i in _ed.get("deleted_rows", [])}
+            _rows = [r for _i, r in enumerate(_rows) if _i not in _gone] + [dict(r) for r in _ed.get("added_rows", [])]
+            st.session_state["p2_parsed_df"] = pd.DataFrame(_rows) if _rows else None
+            st.session_state.pop("p2_review_editor", None)
+        for _f in _new:
+            with st.spinner(f"📖 {_f['name']} से फॉर्म पढ़ रहे हैं..."):
+                _rec, _err = p2_ocr_form_image(p2_image_to_data_url(_f["bytes"], _f["mime"]))
+                if not _err and any(str(_rec.get(k, "")).strip() for k in ("Form No.", "Applicant Name (English)", "Mobile No.")):
+                    _rec = p2_fix_hindi_names([{"Source File": _f["name"], **_rec}])[0]
+                    _rows.append(_rec)
+                    st.session_state["p2_parsed_df"] = pd.DataFrame(_rows)
+                    st.session_state.pop("p2_review_editor", None)
+                else:
+                    st.session_state.setdefault("p2_auto_failed", {})[_f["id"]] = f"{_f['name']}: {_err or 'कोई डेटा नहीं मिला — फोटो साफ़ खींचकर दोबारा भेजें'}"
+                _done.add(_f["id"])
+
+    _failed = st.session_state.get("p2_auto_failed", {})
+    _now = {f.get("id") for f in items}
+    _bad = {k: v for k, v in _failed.items() if k in _now}
+    for _msg in _bad.values():
+        st.error("⚠️ " + _msg)
+    if _bad and st.button("🔁 दोबारा पढ़ें", key="p2_auto_retry"):
+        for _k in _bad:
+            _done.discard(_k)
+            _failed.pop(_k, None)
+        st.rerun()
+
+
 def p3_edit_colcfg(df_all):
     """P3 Edit mode: kuch columns me scroll list. Pehle se bhari value waisi hi dikhti hai; cell kholne par list aati hai."""
     def _opts(col, base):
@@ -6860,6 +6900,8 @@ else:
                 _live_log = st.container()
                 st.session_state["p2_parsed_df"] = None
                 st.session_state.pop("p2_review_editor", None)
+                st.session_state.setdefault("p2_auto_done", set()).update(f["id"] for f in _p2_files if f.get("id"))
+                st.session_state["p2_auto_failed"] = {}
                 for _i, _f in enumerate(_p2_files):
                     _stat.caption(f"फॉर्म {_i + 1}/{len(_p2_files)} पढ़ रहे हैं: {_f['name']}")
                     _rec, _err = p2_ocr_form_image(p2_image_to_data_url(_f["bytes"], _f["mime"]))
@@ -6889,6 +6931,8 @@ else:
 
             for _e in st.session_state.get("p2_parse_errors", []):
                 st.error("⚠️ " + _e)
+
+            p2_auto_read_phone(_p2_files)          # 📱 QR wali photo apne aap padho
 
             _p2_df = st.session_state.get("p2_parsed_df")
             if _p2_df is not None and not _p2_df.empty:
