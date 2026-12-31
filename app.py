@@ -5300,6 +5300,56 @@ def p2_auto_read_phone(items):
         st.rerun()
 
 
+def p3_form_folder():
+    """📁 Upload hui form ki photo — sirf unki jinka data P3 me abhi maujood hai."""
+    _have = []
+    for _r in p1_sort_entries(p1_form_load()).to_dict(orient="records"):
+        _fn = str(_r.get("Form No.", "")).strip()
+        if _fn and os.path.exists(scan_path(_fn)):
+            _have.append((_fn, str(_r.get("Applicant Name (English)", "")).strip()))
+    if not st.toggle(f"📁 Form Folder खोलें ({len(_have)} form)", key="p3_folder_open"):
+        return
+    with st.container(border=True):
+        if not _have:
+            st.info("अभी किसी form की photo store नहीं है। P2 में photo upload करके 'P3 में Save करें' दबाने पर यहाँ दिखेगी।")
+            return
+        _q = st.text_input("🔎 Form No. या नाम से खोजें", key="p3_folder_q").strip().casefold()
+        _list = [x for x in _have if _q in f"{x[0]} {x[1]}".casefold()]
+
+        _big = st.session_state.get("p3_folder_view")
+        _hit = [x for x in _have if x[0] == _big]
+        if _hit:
+            st.markdown(f"**{_hit[0][0]} — {_hit[0][1]}**")
+            st.image(scan_path(_big), use_container_width=True)
+            st.button("✖️ बंद करें", key="p3_folder_close", use_container_width=True,
+                      on_click=lambda: st.session_state.pop("p3_folder_view", None))
+
+        _pages = max(1, (len(_list) + 11) // 12)
+        _pg = st.selectbox("पेज", range(1, _pages + 1), key=f"p3_folder_pg_{_pages}_{_q}") if _pages > 1 else 1
+        _part = _list[(_pg - 1) * 12:_pg * 12]
+        for _i in range(0, len(_part), 4):
+            for _col, (_fn, _nm) in zip(st.columns(4), _part[_i:_i + 4]):
+                with _col:
+                    st.image(scan_path(_fn), use_container_width=True)
+                    st.markdown(f"**{_fn}**  \n{_nm}")
+                    st.button("🔍 बड़ा देखें", key=f"p3_folder_v_{_fn}", use_container_width=True,
+                              on_click=lambda f=_fn: st.session_state.update(p3_folder_view=f))
+                    with open(scan_path(_fn), "rb") as _fh:
+                        st.download_button("⬇️ Download", _fh.read(), file_name=f"{_p8_safe(_fn, 20)}_{_p8_safe(_nm)}.jpg",
+                                           mime="image/jpeg", key=f"p3_folder_d_{_fn}", use_container_width=True)
+        if not _list:
+            st.warning("कोई form मैच नहीं हुआ।")
+            return
+        if st.button(f"📦 सभी {len(_list)} form की ZIP बनाएँ", key="p3_folder_zip", use_container_width=True):
+            import zipfile
+            _buf = io.BytesIO()
+            with zipfile.ZipFile(_buf, "w") as _zf:
+                for _fn, _nm in _list:
+                    _zf.write(scan_path(_fn), f"{_p8_safe(_fn, 20)}_{_p8_safe(_nm)}.jpg")
+            st.download_button("⬇️ ZIP Download करें", _buf.getvalue(), file_name="Forms.zip",
+                               mime="application/zip", key="p3_folder_zip_dl", use_container_width=True)
+
+
 def p3_edit_colcfg(df_all):
     """P3 Edit mode: kuch columns me scroll list. Pehle se bhari value waisi hi dikhti hai; cell kholne par list aati hai."""
     def _opts(col, base):
@@ -7143,6 +7193,8 @@ else:
             st.markdown(f'<div class="p3-hero"><div><div class="t">📊 {_p3_title}</div>'
                         f'<div class="s">Admission Form की सभी एंट्रियाँ — Excel view, Search, Print और Download</div></div>{_p3_badge}</div>',
                         unsafe_allow_html=True)
+
+            p3_form_folder()          # 📁 upload hui form ki photo
 
             def _p3_nuniq(_df, _c):
                 if _c not in _df.columns:
