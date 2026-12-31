@@ -831,7 +831,9 @@ p{margin:0 0 8px;font-size:14px}
 <label class="btn" id="cam">📷 फॉर्म की फोटो खींचें<input id="file" type="file" accept="image/*" capture="environment"></label>
 <div id="edit">
 <p>👆 चारों <b>पीले गोले</b> ऊँगली से फॉर्म के चार कोनों पर रखें</p>
+<p id="st"></p>
 <canvas id="cv"></canvas>
+<button class="btn" id="auto">✨ Auto Crop</button>
 <button class="btn" id="send">📤 A4 बनाकर PC में भेजें</button>
 <button class="btn del" id="del">🗑️ Delete (दोबारा खींचें)</button>
 </div>
@@ -841,6 +843,64 @@ function fit(){ msg("streamlit:setFrameHeight", {height:Math.max(document.body.s
 var $ = function(i){ return document.getElementById(i); };
 var cv = $("cv"), cx = cv.getContext("2d"), photo = null, pts = null, drag = -1, count = 0;
 function start(){ return [[.06,.06],[.94,.06],[.94,.94],[.06,.94]]; }
+// ✨ AUTO CROP: safed kagaz ko pehchan kar 4 kone khud lagata hai
+function detect(src){
+  var W = 360, H = Math.round(W*src.height/src.width), N = W*H;
+  var c = document.createElement("canvas"); c.width = W; c.height = H;
+  var x = c.getContext("2d"); x.drawImage(src, 0, 0, W, H);
+  var d = x.getImageData(0, 0, W, H).data, g = new Uint8Array(N), hist = new Array(256).fill(0), i, t;
+  for(i = 0; i < N; i++){ g[i] = Math.min(d[4*i], d[4*i+1], d[4*i+2]); hist[g[i]]++; }
+  var sum = 0, sb = 0, wb = 0, best = 0, th = 128;
+  for(t = 0; t < 256; t++) sum += t*hist[t];
+  for(t = 0; t < 256; t++){
+    wb += hist[t]; if(!wb || wb === N) continue;
+    sb += t*hist[t];
+    var diff = sb/wb - (sum-sb)/(N-wb), v = wb*(N-wb)*diff*diff;
+    if(v > best){ best = v; th = t; }
+  }
+  var tries = [th, th*1.15, th*0.85, th*1.3, th*0.7];
+  for(var k = 0; k < tries.length; k++){ var q = quad(g, W, H, tries[k]); if(q) return q; }
+  return null;
+}
+function quad(g, W, H, th){
+  var N = W*H, m = new Uint8Array(N), e = new Uint8Array(N), seen = new Uint8Array(N), i, x, y, E = 2;
+  for(i = 0; i < N; i++) m[i] = g[i] > th ? 1 : 0;
+  for(y = E; y < H-E; y++) for(x = E; x < W-E; x++){
+    i = y*W+x;
+    e[i] = m[i] & m[i-E] & m[i+E] & m[i-E*W] & m[i+E*W];
+  }
+  var top = null, stack = new Int32Array(N);
+  for(var s = 0; s < N; s++){
+    if(!e[s] || seen[s]) continue;
+    var n = 0, sp = 0, a = [1e9,0,0], b = [-1e9,0,0], cc = [-1e9,0,0], dd = [1e9,0,0];
+    stack[sp++] = s; seen[s] = 1;
+    while(sp){
+      var p = stack[--sp]; x = p % W; y = (p - x)/W; n++;
+      if(x+y < a[0]) a = [x+y,x,y];
+      if(x-y > b[0]) b = [x-y,x,y];
+      if(x+y > cc[0]) cc = [x+y,x,y];
+      if(x-y < dd[0]) dd = [x-y,x,y];
+      [x>0 ? p-1 : -1, x<W-1 ? p+1 : -1, p-W, p+W].forEach(function(j){
+        if(j >= 0 && j < N && e[j] && !seen[j]){ seen[j] = 1; stack[sp++] = j; }
+      });
+    }
+    if(!top || n > top.n) top = {n:n, c:[a,b,cc,dd]};
+  }
+  if(!top) return null;
+  var c = top.c.map(function(v){ return [v[1], v[2]]; }), area = 0;
+  for(i = 0; i < 4; i++){ var u = c[i], w = c[(i+1)%4]; area += u[0]*w[1] - w[0]*u[1]; }
+  area = Math.abs(area)/2;
+  if(area < 0.15*N || area > 0.93*N || top.n/area < 0.7 || top.n/area > 1.25) return null;
+  var out = [[-E,-E],[E,-E],[E,E],[-E,E]];
+  return c.map(function(v, j){ return [Math.min(1, Math.max(0, (v[0]+out[j][0])/W)), Math.min(1, Math.max(0, (v[1]+out[j][1])/H))]; });
+}
+function autoCrop(){
+  var q = null;
+  try{ q = detect(photo); }catch(err){}
+  pts = q || start();
+  $("st").textContent = q ? "✅ कोने अपने आप लग गए — जाँचकर नीचे 'भेजें' दबाएँ।" : "⚠️ कोने पहचान में नहीं आए — पीले गोले हाथ से रखें।";
+  draw(); fit();
+}
 function draw(){
   var w = cv.width, h = cv.height, r = w * 0.045;
   cx.drawImage(photo, 0, 0, w, h);
@@ -869,10 +929,11 @@ $("file").addEventListener("change", function(e){
     photo.getContext("2d").drawImage(im, 0, 0, photo.width, photo.height);
     URL.revokeObjectURL(u);
     cv.width = 900; cv.height = Math.round(900*photo.height/photo.width);
-    pts = start(); $("edit").style.display = "block"; $("cam").style.display = "none"; draw(); fit();
+    $("edit").style.display = "block"; $("cam").style.display = "none"; autoCrop();
   };
   im.src = u;
 });
+$("auto").addEventListener("click", autoCrop);
 $("del").addEventListener("click", function(){ photo = null; $("edit").style.display = "none"; $("cam").style.display = "block"; fit(); });
 $("send").addEventListener("click", function(){
   count += 1;
