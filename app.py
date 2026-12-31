@@ -986,16 +986,49 @@ def p2s_delete(path):
         pass
 
 
+def p2_zoom_view(path):
+    """Form ko bada karke dekhne ka viewer: + / − button ya photo par tap; ungli/mouse se sarka kar padhein."""
+    with open(path, "rb") as _fh:
+        _b64 = base64.b64encode(_fh.read()).decode()
+    components.html("""<style>
+body{margin:0;font-family:sans-serif}
+.bar{display:flex;gap:8px;margin-bottom:8px}
+.bar button{flex:1;height:56px;border:0;border-radius:14px;background:#0F2A4A;color:#fff;font-size:20px;font-weight:800;cursor:pointer}
+#box{height:620px;overflow:auto;border:2px solid #C5D5EA;border-radius:12px;background:#eef2f7}
+#im{display:block;width:100%}
+</style>
+<div class="bar"><button onclick="z(z0-0.5)">➖ छोटा</button><button onclick="z(1)">पूरा</button><button onclick="z(z0+0.5)">➕ बड़ा</button></div>
+<div id="box"><img id="im" src="data:image/jpeg;base64,""" + _b64 + """" onclick="z(z0>=3?1:z0+1)"></div>
+<script>
+var z0=1;
+function z(v){
+  var b=document.getElementById("box"),old=z0;
+  z0=Math.min(5,Math.max(1,v));
+  var cx=(b.scrollLeft+b.clientWidth/2)/old,cy=(b.scrollTop+b.clientHeight/2)/old;
+  document.getElementById("im").style.width=(z0*100)+"%";
+  b.scrollLeft=cx*z0-b.clientWidth/2; b.scrollTop=cy*z0-b.clientHeight/2;
+}
+</script>""", height=690)
+
+
 def p2s_photo_list(tok):
-    """Bheji hui har photo ke saath apna Delete button (phone aur PC dono par)."""
-    for _i, _p in enumerate(p2s_files(tok), 1):
+    """Har photo ke saath Bada dekhein aur Delete button (phone aur PC dono par)."""
+    for _p in p2s_files(tok):
+        _id = os.path.basename(_p)
+        _no = _id[-10:-4]
+        _open = st.session_state.get("p2_zoom") == _id
         _c1, _c2 = st.columns([1, 2])
         try:
-            _c1.image(_p, width=90)
+            _c1.image(_p, use_container_width=True)
         except Exception:
             _c1.caption("—")
-        _c2.button(f"🗑️ Photo {os.path.basename(_p)[-10:-4]} Delete करें", key="p2s_del_" + os.path.basename(_p),
-                   on_click=p2s_delete, args=(_p,))
+        _c2.button(f"✖️ Photo {_no} बंद करें" if _open else f"🔍 Photo {_no} बड़ा देखें", key="p2s_zoom_" + _id,
+                   use_container_width=True,
+                   on_click=lambda v=None if _open else _id: st.session_state.update(p2_zoom=v))
+        _c2.button(f"🗑️ Photo {_no} Delete करें", key="p2s_del_" + _id,
+                   on_click=p2s_delete, args=(_p,), use_container_width=True)
+        if _open:
+            p2_zoom_view(_p)
 
 
 def p2s_phone_page(tok):
@@ -5356,7 +5389,7 @@ def p3_form_folder():
         _hit = [x for x in _have if x[0] == _big]
         if _hit:
             st.markdown(f"**{_hit[0][0]} — {_hit[0][1]}**")
-            st.image(scan_path(_big), use_container_width=True)
+            p2_zoom_view(scan_path(_big))
             st.button("✖️ बंद करें", key="p3_folder_close", use_container_width=True,
                       on_click=lambda: st.session_state.pop("p3_folder_view", None))
 
