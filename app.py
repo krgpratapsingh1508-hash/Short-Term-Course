@@ -5419,6 +5419,48 @@ def p3_form_folder():
                                mime="application/zip", key="p3_folder_zip_dl", use_container_width=True)
 
 
+def p3_bulk_fill(df_all, view):
+    """✍️ Column chuno → students tick karo → value ek baar likho → sab tick walon me bhar jaye."""
+    _msg = st.session_state.pop("p3_bulk_msg", None)
+    if _msg:
+        st.success(_msg)
+    with st.container(border=True):
+        st.markdown('<div class="p3-sec">✍️ एक साथ भरें (कई students में)</div>', unsafe_allow_html=True)
+        _col = st.selectbox("1️⃣ कौन सा Column भरना है?", [c for c in P1_FORM_COLUMNS if c not in ("Form No.", "Photo", "Entry Timestamp")],
+                            index=None, placeholder="Column चुनें", key="p3_bulk_col")
+        if not _col:
+            return
+        st.markdown("2️⃣ **Students पर tick करें**")
+        _all = st.checkbox(f"सभी {len(view)} students चुनें", key="p3_bulk_all")
+        _tbl = pd.DataFrame({"✅": _all, "Form No.": view["Form No."], "नाम": view["Applicant Name (English)"]}, index=view.index)
+        if _col != "Applicant Name (English)":
+            _tbl["अभी: " + _col] = view[_col]
+        _sig = abs(hash((_col, _all, tuple(view.index), tuple(view["Form No."].astype(str)))))
+        _tick = st.data_editor(_tbl, hide_index=True, use_container_width=True, key=f"p3_bulk_tick_{_sig}",
+                               disabled=[c for c in _tbl.columns if c != "✅"],
+                               column_config={"✅": st.column_config.CheckboxColumn("✅")})
+        _sel = list(_tick.index[_tick["✅"].astype(bool)])
+
+        _opts = p3_edit_colcfg(df_all).get(_col, {}).get("type_config", {}).get("options")
+        _typed = "✍️ खुद लिखें"
+        _pick = st.selectbox("3️⃣ List से चुनें या खुद लिखें", [_typed] + list(_opts), key=f"p3_bulk_pick_{_col}") if _opts else _typed
+        _val = st.text_input(f"3️⃣ '{_col}' में क्या भरना है? (एक बार लिखें)", key=f"p3_bulk_val_{_col}") if _pick == _typed else _pick
+        _val = str(_val).strip()
+
+        _had = sum(1 for i in _sel if str(df_all.at[i, _col]).strip() not in ("", "nan", _val))
+        if _had and _val:
+            st.warning(f"⚠️ {_had} students में पहले से अलग value है — वह बदल जाएगी।")
+        if st.button(f"4️⃣ ✅ {len(_sel)} students में भरें और Save करें", type="primary", key="p3_bulk_btn",
+                     disabled=not (_sel and _val), use_container_width=True):
+            _full = df_all.copy()
+            _full[_col] = _full[_col].astype(object)
+            _full.loc[_sel, _col] = _val
+            p1_form_save(_full)
+            st.session_state.pop("p3_editor", None)
+            st.session_state["p3_bulk_msg"] = f"✅ {len(_sel)} students के '{_col}' में “{_val}” भर दिया गया।"
+            st.rerun()
+
+
 def p3_edit_colcfg(df_all):
     """P3 Edit mode: kuch columns me scroll list. Pehle se bhari value waisi hi dikhti hai; cell kholne par list aati hai."""
     def _opts(col, base):
@@ -7352,6 +7394,7 @@ else:
             st.markdown(f'<div class="p3-sec">📋 एंट्रियों की सूची</div>', unsafe_allow_html=True)
             if _p3_editing:
                 st.info("✏️ सेल पर डबल-क्लिक करके बदलें। रो हटाने के लिए उसे चुनकर Delete दबाएँ (Delete सिर्फ़ तब, जब सभी Search खाली हों)। फिर 'Save Changes' दबाएँ।")
+                p3_bulk_fill(_p3_df, _p3_view)
                 _p3_edit = st.data_editor(_p3_view, num_rows="fixed" if _p3_filtered else "dynamic",
                                           use_container_width=True, hide_index=True, key="p3_editor", column_config=p3_edit_colcfg(_p3_df))
                 if st.button("💾 Save Changes", type="primary", key="p3_save_changes"):
