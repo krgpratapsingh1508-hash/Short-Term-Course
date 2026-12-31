@@ -5461,6 +5461,133 @@ def p3_bulk_fill(df_all, view):
             st.rerun()
 
 
+def p3_letter_boxes(text, count=28):
+    """Naam ko ek-ek khane me (Hindi me matra / aadha akshar apne akshar ke saath)."""
+    import unicodedata
+    _cells = []
+    for ch in str(text).strip():
+        if _cells and (unicodedata.category(ch).startswith("M") or ch in "\u200c\u200d" or _cells[-1].endswith(("\u094d", "\u200d"))):
+            _cells[-1] += ch
+        else:
+            _cells.append(ch)
+    _cells += [""] * (count - len(_cells))
+    return '<div class="boxes">' + "".join(f"<i>{_html_escape_lib.escape(c)}</i>" for c in _cells) + "</div>"
+
+
+def p3_digital_form_page(r, logo_uri="", right_logo_uri=""):
+    """Ek student ka bhara hua Admission Form (A4) — college ke chhape hue form jaisa."""
+    def raw(col):
+        _t = str(r.get(col, "")).strip()
+        return "" if _t.lower() == "nan" else _t
+
+    def v(col):
+        return _html_escape_lib.escape(raw(col))
+
+    def dot(value, grow=1):
+        return f'<b class="d" style="flex:{grow}">{value}</b>'
+
+    _cat = re.sub(r"[^a-z]", "", raw("Category").lower())
+    _boxes = "".join(f'<span class="cb"><u>{"✔" if _cat == re.sub(r"[^a-z]", "", c.lower()) else ""}</u>{c}</span>'
+                     for c in ("S.C.", "S.T", "O.B.C.", "P.H", "Mino", "Gen."))
+    _d = [x for x in re.split(r"[^0-9]+", raw("Date of Birth")) if x]
+    if len(_d) >= 3 and len(_d[0]) == 4:                      # yyyy-mm-dd
+        _day, _mon, _yr = _d[2], _d[1], _d[0]
+    elif len(_d) == 3:
+        _day, _mon, _yr = _d
+    else:
+        _day, _mon, _yr = v("Date of Birth"), "", ""
+    _l = f'<img class="lg" src="{logo_uri}">' if logo_uri else '<span class="lg"></span>'
+    _rt = f'<img class="lg" src="{right_logo_uri}">' if right_logo_uri else '<span class="lg"></span>'
+    _ph = p3_print_photo_tag(r.get("Photo", "")) if raw("Photo") else ""
+    _course = v("Applied Certificate Course") or P1_DEFAULT_COURSE
+    _dur = v("Duration") or P1_DEFAULT_DURATION
+    return f"""<div class="pg">
+<div class="hd">{_l}<div class="tt"><div class="hi">शासकीय कमलाराजा कन्या स्नातकोत्तर स्वशासी महाविद्यालय ग्वालियर (म.प्र.)</div>
+<div class="en">Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M. P.)</div></div>{_rt}</div>
+<div class="top">
+<div class="fno"><div class="rw">फॉर्म नं. {dot(v("Form No."))}</div><div class="rw">Form No. :- {dot(v("Form No."))}</div></div>
+<div class="mid"><div>प्रवेश–आवेदन पत्र</div><div>Application For Admission</div>
+<div>लघुअवधि वोकेशनल/ कौशल विकास सर्टिफिकेट पाठ्यक्रम</div><div>Short Term Vocational/ Skill Based Certificate Course</div>
+<div class="rw ses">सत्र/ Session :– {dot(v("Session"))}</div></div>
+<div class="ph">{_ph}<hr></div></div>
+<div>Category : संवर्ग–सही का निशान बॉक्स में लगायें (जो लागू हो)</div>
+<div class="ind">Mark <u class="sq"></u> in the box (which ever is Applicable)</div>
+<div class="cbs">{_boxes}</div>
+<div>अनुसूचित जाति/ अनुसूचित जन जाति/ अन्य पिछड़ावर्ग/ नि:शक्तजन/ अल्पसंख्यक/ सामान्य</div>
+<div class="rw">अध्ययनरत कक्षा/ Class Studying {dot(v("Class Studying"))}</div>
+<div>विगत परीक्षा के प्राप्तांक/ Mark of the last exam</div>
+<table><tr><th>वर्ष<br>Year</th><th>कक्षा<br>Class</th><th>प्राप्तांक<br>Obtained</th><th>पूर्णांक<br>Total</th><th>प्रतिशत<br>Percentage</th></tr>
+<tr><td>{v("Last Exam Year")}</td><td>{v("Last Exam Class")}</td><td>{v("Last Exam Marks Obtained")}</td><td>{v("Last Exam Marks Total")}</td><td>{v("Last Exam Percentage")}</td></tr></table>
+<div class="gap">आवेदित सर्टिफिकेट कोर्स का नाम</div>
+<div class="rw">Name of Applied Certificate Course : {dot(_course)}</div>
+<div class="rw">अवधि/ Duration : {dot(_dur)}</div>
+<div class="rw">जन्मतिथि (अंको में)/Date of Birth : दिनांक/Date {dot(_day)} माह/Month {dot(_mon)} वर्ष/Year {dot(_yr)}</div>
+<div class="num">1. आवेदक का पूरा नाम (हिन्दी में)/ Full Name of Applicat (in Hindi)</div>{p3_letter_boxes(raw("Applicant Name (Hindi)"))}
+<div class="num">2. आवेदक का पूरा नाम (अंग्रेजी में केपिटल लेटर)/ Full Name of Applicat (Capital letter in English)</div>{p3_letter_boxes(raw("Applicant Name (English)").upper())}
+<div class="rw num">3. पिता का नाम एवं व्यवसाय &nbsp;नाम {dot(v("Father Name"))} व्यवसाय (शास./अशास.)</div>
+<div class="rw sub">Father's Name &amp; Occupation {dot(v("Father Occupation"))} Occupation(Govt/Non Govt) {dot(v("Father Occupation Type"), .5)}</div>
+<div class="rw num">4. माता का नाम एवं व्यवसाय &nbsp;नाम {dot(v("Mother Name"))} व्यवसाय (शास./अशास.)</div>
+<div class="rw sub">Mother's Name &amp; Occupation {dot(v("Mother Occupation"))} Occupation(Govt/Non Govt) {dot(v("Mother Occupation Type"), .5)}</div>
+<div class="rw num">5. स्थायी पता / Permanent Address {dot(v("Permanent Address"))}</div>
+<div class="rw num">6. मोबा. नं./ (Mob. No.) {dot(v("Mobile No."))} Email ID {dot(v("Email ID"), 1.3)}</div>
+<div class="dt"><div class="rw">दिनांक {dot(v("Form Date"))}</div><div class="rw">स्थान {dot(v("Place"))}</div></div>
+<div class="sg">छात्रा के हस्ताक्षर</div></div>"""
+
+
+def p3_digital_forms_html(rows):
+    _logo, _rlogo = find_college_logo_uri(), find_short_term_logo_uri()
+    _pages = "".join(p3_digital_form_page(r, _logo, _rlogo) for r in rows)
+    return """<!doctype html><html><head><meta charset="utf-8"><title>Admission Forms</title><style>
+*{box-sizing:border-box}body{margin:0;background:#dfe5ee;font-family:'Times New Roman','Noto Serif Devanagari','Noto Sans Devanagari','Nirmala UI',Mangal,serif;color:#111}
+.bar{position:sticky;top:0;padding:8px;background:#dfe5ee;z-index:2}.bar button{width:100%;height:54px;border:0;border-radius:12px;background:#0F2A4A;color:#fff;font-size:19px;font-weight:700;cursor:pointer}
+.pg{width:794px;height:1120px;margin:10px auto;background:#fff;padding:30px 34px;font-size:14px;line-height:1.5;overflow:hidden}
+.hd{display:flex;align-items:center;gap:6px;border-bottom:1.5px solid #222;padding-bottom:6px}.lg{width:70px;height:70px;object-fit:contain;flex-shrink:0}
+.tt{flex:1;text-align:center;font-weight:700}.hi{font-size:16.5px}.en{font-size:15px}
+.top{display:flex;gap:8px;margin:8px 0;min-height:178px}.fno{width:150px;margin-right:-12px}.fno .d{font-size:13.5px;padding:0 2px}.mid{flex:1;text-align:center;font-weight:700;line-height:1.6}
+.ph{width:122px;height:172px;border:1.5px solid #333;border-radius:16px;position:relative;overflow:hidden;text-align:center}
+.ph hr{position:absolute;left:0;right:0;top:128px;margin:0;border:0;border-top:1px solid #333}.stph{width:104px;height:124px;object-fit:contain;margin-top:2px}
+.rw{display:flex;gap:6px;align-items:flex-end;margin-top:4px;white-space:nowrap}
+.d{min-width:0;border-bottom:1px dotted #222;min-height:20px;padding:0 5px;color:#12327a;font-size:14.5px;text-align:left;overflow:hidden}
+.ses{justify-content:center}.ses .d{flex:0 0 160px!important;text-align:center}
+.ind{padding-left:100px}u{text-decoration:none}.sq,.cb u{display:inline-block;width:19px;height:19px;border:1.3px solid #222;vertical-align:middle;line-height:17px;text-align:center;font-weight:700;color:#12327a}
+.cbs{display:flex;justify-content:space-between;padding:3px 90px 3px 30px}.cb u{margin-right:3px}
+table{width:100%;border-collapse:collapse;text-align:center;margin-top:2px}th,td{border:1px solid #222;width:20%;padding:2px}th{font-weight:400}td{height:36px;color:#12327a;font-weight:700}
+.gap{margin-top:14px}.num{margin-top:7px}.sub{padding-left:18px}
+.boxes{display:flex;margin:2px 0 0 18px;border-left:1px solid #222}.boxes i{flex:1;height:27px;border:1px solid #222;border-left:0;font-style:normal;font-weight:700;text-align:center;line-height:25px;color:#12327a;font-size:14px}
+.dt{width:250px;margin-top:22px}.sg{text-align:right;padding-right:24px;margin-top:30px}
+@media screen and (max-width:820px){.pg{zoom:.44}}
+@media print{@page{size:A4 portrait;margin:0}body{background:#fff}.bar{display:none}.pg{margin:0 auto;zoom:1;page-break-after:always;break-after:page;-webkit-print-color-adjust:exact}.pg:last-child{page-break-after:auto;break-after:auto}}
+</style></head><body><div class="bar"><button onclick="window.print()">🖨️ Print / PDF Save करें</button></div>""" + _pages + "</body></html>"
+
+
+def p3_digital_forms(view):
+    """🧾 P3 ke data se bhare hue digital form."""
+    _open = st.session_state.get("p3_dform_open", False)
+    st.markdown("""<style>
+.st-key-p3_dform_btn .stButton > button[kind]{min-height:84px;border:0 !important;border-radius:18px;background:linear-gradient(135deg,#0E7C86,#14606E) !important;border-bottom:6px solid #C9973F !important}
+.st-key-p3_dform_btn .stButton > button[kind] p{color:#fff !important;font-size:22px !important;font-weight:800 !important}
+</style>""", unsafe_allow_html=True)
+    st.button("✖️  Digital Form बंद करें" if _open else f"🧾  Digital Form देखें  •  {len(view)} student",
+              key="p3_dform_btn", use_container_width=True,
+              on_click=lambda: st.session_state.update(p3_dform_open=not st.session_state.get("p3_dform_open", False)))
+    if not _open:
+        return
+    with st.container(border=True):
+        if view.empty:
+            st.info("अभी कोई एंट्री नहीं है।")
+            return
+        _rows = view.to_dict(orient="records")
+        _mode = st.radio("किसका form?", ["👤 एक student", f"👥 सभी {len(_rows)} student"], horizontal=True, key="p3_dform_mode")
+        if _mode.startswith("👤"):
+            _i = st.selectbox("Student चुनें", range(len(_rows)), key="p3_dform_sel",
+                              format_func=lambda k: f'{_rows[k].get("Form No.", "")} — {_rows[k].get("Applicant Name (English)", "")}')
+            _rows = [_rows[_i or 0]]
+        _html = p3_digital_forms_html(_rows)
+        st.download_button("⬇️ Form Download करें", _html.encode("utf-8"), file_name="Admission_Forms.html",
+                           mime="text/html", key="p3_dform_dl", use_container_width=True)
+        components.html(_html, height=640, scrolling=True)
+
+
 def p3_edit_colcfg(df_all):
     """P3 Edit mode: kuch columns me scroll list. Pehle se bhari value waisi hi dikhti hai; cell kholne par list aati hai."""
     def _opts(col, base):
@@ -7277,6 +7404,7 @@ else:
                         unsafe_allow_html=True)
 
             p3_form_folder()          # 📁 upload hui form ki photo
+            p3_digital_forms(_p3_view)   # 🧾 bhare hue digital form
 
             def _p3_nuniq(_df, _c):
                 if _c not in _df.columns:
