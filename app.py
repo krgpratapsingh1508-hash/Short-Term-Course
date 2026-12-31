@@ -3780,7 +3780,70 @@ def p1_occupation_type(occupation):
         return "Non Govt"
     return ""
 
+def p1_date_format(value):
+    """Har date ko DD/MM/YYYY banata hai (saath me time ho to rehta hai). Samajh na aaye to jaisi thi waisi."""
+    import datetime as _dtm
+    v = " ".join(str(value or "").split())
+    if not v or v.lower() in ("nan", "nat", "none"):
+        return ""
+    time_part = ""
+    m = re.match(r"(.*?)[ T](\d{1,2}:\d{2}(?::\d{2})?)(?:\.\d+)?$", v)
+    if m:
+        v_date, time_part = m.group(1), " " + m.group(2)
+    else:
+        v_date = v
+    try:
+        if m := re.fullmatch(r"(\d{4})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})", v_date):
+            y, mo, d = (int(x) for x in m.groups())
+        elif m := (re.fullmatch(r"(\d{1,2})\s*[-/. ]\s*(\d{1,2})\s*[-/. ]\s*(\d{4}|\d{2})", v_date)
+                   or re.fullmatch(r"(\d{2})(\d{2})(\d{4})", v_date)):
+            d, mo, y = (int(x) for x in m.groups())
+            if mo > 12 >= d:                      # MM/DD/YYYY likha ho (jaise 05/25/2010)
+                d, mo = mo, d
+            if len(m.group(3)) == 2:
+                y += 2000 if y <= _dtm.date.today().year % 100 else 1900
+        elif m := re.fullmatch(r"(\d{1,2})(?:st|nd|rd|th)?[-/ .]*([A-Za-z]{3,9})[-/ .,]*(\d{4})", v_date):
+            d, y = int(m.group(1)), int(m.group(3))
+            mo = "jan feb mar apr may jun jul aug sep oct nov dec".split().index(m.group(2)[:3].lower()) + 1
+        elif re.fullmatch(r"[1-4]\d{4}(\.0)?", v_date):     # Excel serial number
+            x = _dtm.date(1899, 12, 30) + _dtm.timedelta(days=int(float(v_date)))
+            d, mo, y = x.day, x.month, x.year
+        else:
+            return v
+        return _dtm.date(y, mo, d).strftime("%d/%m/%Y") + time_part
+    except ValueError:
+        return v
+
+def p1_year_range(value, single_is_end=False):
+    """Session / Last Exam Year ko YYYY-YY banata hai. Sirf ek saal likha ho to:
+    Session 2026 -> 2026-27 ; Last Exam Year 2026 (single_is_end) -> 2025-26."""
+    v = " ".join(str(value or "").split())
+    if not v or v.lower() == "nan":
+        return ""
+    if m := re.fullmatch(r"(\d{4}|\d{2})\s*[-–—/ ]\s*(\d{4}|\d{2})", v):
+        a, b = m.groups()
+        y1 = int(a) if len(a) == 4 else 2000 + int(a)
+        y2 = int(b) if len(b) == 4 else y1 // 100 * 100 + int(b)
+        if y2 < y1 and len(b) == 2:
+            y2 += 100
+        if not (1950 <= y1 <= 2099 and 1 <= y2 - y1 <= 6):
+            return v
+    elif m := re.fullmatch(r"(\d{4})(\.0)?", v):
+        y = int(m.group(1))
+        if not 1950 <= y <= 2099:
+            return v
+        y1, y2 = (y - 1, y) if single_is_end else (y, y + 1)
+    else:
+        return v
+    return f"{y1}-{y2 % 100:02d}"
+
 def p1_apply_entry_rules(df):
+    for _c, _end in (("Session", False), ("Last Exam Year", True)):
+        if _c in df.columns:
+            df[_c] = df[_c].fillna("").astype(str).apply(p1_year_range, single_is_end=_end)
+    for _c in ("Date of Birth", "Form Date", "Entry Timestamp"):
+        if _c in df.columns:
+            df[_c] = df[_c].fillna("").astype(str).apply(p1_date_format)
     for _c in ("Class Studying", "Last Exam Class"):
         if _c in df.columns:
             df[_c] = df[_c].fillna("").astype(str).apply(p1_class_format)
@@ -4404,7 +4467,7 @@ def p67_excel_bytes(df_out, title, sign=False, show_date=True, landscape=True, s
         (P67_COLLEGE_HI, Font(bold=True, size=14, color="0F2A4A")),
         (P67_COLLEGE_EN, Font(bold=True, size=11, color="A97A25")),
         ((str(subtitle), Font(bold=True, size=11, color="0F2A4A")) if subtitle else
-         (f"{title} — {pd.Timestamp.now().strftime('%d-%m-%Y')}" if show_date else str(title), Font(size=10, color="555555")))], start=1):
+         (f"{title} — {pd.Timestamp.now().strftime('%d/%m/%Y')}" if show_date else str(title), Font(size=10, color="555555")))], start=1):
         ws.merge_cells(f"A{_r}:{_last}{_r}")
         ws[f"A{_r}"] = _txt
         ws[f"A{_r}"].font = _font
@@ -4412,7 +4475,7 @@ def p67_excel_bytes(df_out, title, sign=False, show_date=True, landscape=True, s
         ws.row_dimensions[_r].height = 24
     if subtitle:   # 🟢 Course | Duration (row 3, bina label ke) ke baad title (row 4)
         ws.merge_cells(f"A4:{_last}4")
-        ws["A4"] = (f"{title} — {pd.Timestamp.now().strftime('%d-%m-%Y')}" if show_date else str(title))
+        ws["A4"] = (f"{title} — {pd.Timestamp.now().strftime('%d/%m/%Y')}" if show_date else str(title))
         ws["A4"].font = Font(size=10, color="555555")
         ws["A4"].alignment = Alignment(horizontal="center", vertical="center")
         ws.row_dimensions[4].height = 24
@@ -4566,7 +4629,7 @@ def p67_export_block(df_out, title, fname, key, sign=False, excel=True, show_dat
         f"<tr><td>{i + 1}</td>" + (f'<td style="padding:2px;text-align:center;width:44px">{pphoto_cell(_ph_map.get(str(_fn_list[i]).strip(), ""))}</td>' if _ph_on else "")
         + "".join(f"<td>{_h.escape(str(v))}</td>" for v in row) + ('<td style="height:30px"></td>' if sign else "") + "</tr>"
         for i, row in enumerate(_df.values.tolist()))
-    _stamp = pd.Timestamp.now().strftime("%d-%m-%Y")
+    _stamp = pd.Timestamp.now().strftime("%d/%m/%Y")
     _html = """
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -4786,7 +4849,7 @@ def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", phot
                 + f'<div class="sub">{_h.escape(title)}</div></div>'
                 + ('<img class="logo r">' if _lg_r else '<div class="logo none"></div>') + '</div>'
                 + f'<div class="mon">{_h.escape(p4_att_month_line(_chunk, session))}</div>'
-                + f'<div class="d"><span>Date: {_chunk[0]:%d-%m-%Y} से {_chunk[-1]:%d-%m-%Y} तक</span>'
+                + f'<div class="d"><span>Date: {_chunk[0]:%d/%m/%Y} से {_chunk[-1]:%d/%m/%Y} तक</span>'
                 + '<span><b>P</b> = Present &nbsp; <b>A</b> = Absent</span>'
                 + f'<span>Page {len(_pages) + 1} / {_total}</span></div>'
                 + f'<table{_tbl_attr}>' + ((_colgrp_head + "<col style='width:20px'>" * len(_chunk) + "</colgroup>") if autofit else "")
@@ -7226,7 +7289,7 @@ else:
 
             st.markdown("**विगत परीक्षा के प्राप्तांक / Mark of the last exam**")
             m1, m2, m3, m4, m5 = st.columns(5)
-            p1_ex_year = m1.text_input("वर्ष / Year", key=_k("ex_year"))
+            p1_ex_year = m1.text_input("वर्ष / Year", placeholder="जैसे 2025-26", key=_k("ex_year"))
             p1_ex_class = m2.text_input("कक्षा / Class", key=_k("ex_class"))
             p1_ex_obt = m3.text_input("प्राप्तांक / Obtained", key=_k("ex_obt"))
             p1_ex_tot = m4.text_input("पूर्णांक / Total", key=_k("ex_tot"))
@@ -7334,7 +7397,7 @@ else:
                         "Mother Name": p1_mother.strip(), "Mother Occupation": p1_mother_occ.strip(), "Mother Occupation Type": p1_mother_type,
                         "Permanent Address": p1_address.strip(), "Mobile No.": p1_mobile.strip(), "Email ID": p1_email.strip(),
                         "Form Date": p1_form_date.strftime("%d/%m/%Y") if p1_form_date else "", "Place": p1_place.strip(),
-                        "Entry Timestamp": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
+                        "Entry Timestamp": pd.Timestamp.now().strftime("%d/%m/%Y %H:%M:%S"),
                     }
                     p1_form_save(pd.concat([_p1_df, pd.DataFrame([_new])], ignore_index=True))
                     st.session_state["p1_photo_url"] = ""                # अगली एंट्री के लिए फोटो भी खाली
@@ -7411,7 +7474,7 @@ else:
                     _cur = p1_form_load()
                     _ed = _p2_edit.fillna("").astype(str)
                     _added, _updated, _skipped, _autos = 0, 0, [], []
-                    _stamp = pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S")
+                    _stamp = pd.Timestamp.now().strftime("%d/%m/%Y %H:%M:%S")
                     _src = {f["name"]: f["bytes"] for f in _p2_files}
                     _scans, _saved, _seen_no = {}, [], set()
                     for _ix, _r in _ed[_p2_ok].iterrows():
@@ -8318,7 +8381,7 @@ setTimeout(fit,400);
                     _p4_dur_in = _a0b.text_input("⏱️ Duration (heading में)", value=P1_DEFAULT_DURATION, key="p4_duration")
                     _p4_course, _p4_dur = p1_default_course_duration(_p4_course_in, _p4_dur_in)  # खाली हो तो default
                     _a2, _a3 = st.columns(2)
-                    _p4_date = _a2.text_input("📅 Date", value=pd.Timestamp.now().strftime("%d-%m-%Y"), key="p4_date")
+                    _p4_date = _a2.text_input("📅 Date", value=pd.Timestamp.now().strftime("%d/%m/%Y"), key="p4_date")
                     _p4_sort = _a3.selectbox("↕️ Order", ["Master के क्रम में", "Name A → Z", "Form No. के क्रम में"], key="p4_sort")
                     if _p4_sort == "Name A → Z":
                         _p4 = _p4.sort_values("Student Name", key=lambda c: c.str.lower()).reset_index(drop=True)
@@ -8340,8 +8403,8 @@ setTimeout(fit,400);
                     _r_course_in = _b1.text_input("🎓 Name of Applied Certificate Course (heading में)", value=P1_DEFAULT_COURSE, key="p4r_course")
                     _r_dur_in = _b1d.text_input("⏱️ Duration (heading में)", value=P1_DEFAULT_DURATION, key="p4r_duration")
                     _r_course, _r_dur = p1_default_course_duration(_r_course_in, _r_dur_in)  # खाली हो तो default
-                    _r_from = _b2.date_input("📅 किस Date से", value=_today, format="DD-MM-YYYY", key="p4r_from")
-                    _r_to = _b3.date_input("📅 किस Date तक", value=_today + pd.Timedelta(days=14), format="DD-MM-YYYY", key="p4r_to")
+                    _r_from = _b2.date_input("📅 किस Date से", value=_today, format="DD/MM/YYYY", key="p4r_from")
+                    _r_to = _b3.date_input("📅 किस Date तक", value=_today + pd.Timedelta(days=14), format="DD/MM/YYYY", key="p4r_to")
                     _r_sort = _b4.selectbox("↕️ Order", ["Master के क्रम में", "Name A → Z", "Form No. के क्रम में"], key="p4r_sort")
                     _r_sy = _r_from.year if _r_from.month >= 7 else _r_from.year - 1
                     _r_session = _b5.text_input("🎓 Session", value=f"{_r_sy}-{(_r_sy + 1) % 100:02d}", key="p4r_session").strip()
