@@ -3665,6 +3665,57 @@ def p1_master_delete(form_nos):
         save_live_data(_m[~_mask].reset_index(drop=True))
 
 
+# 🧩 P1/P2/P3 entry ke auto-sudhar:
+#    (1) Mother Occupation "House Wife" ho to Mother Occupation Type = "Non Govt"
+#    (2) Class Studying / Last Exam Class = "B.A. LL.B. III Semester" (ginti hamesha Roman me)
+_HW_RX = re.compile(r"(?i)(house[\s\-]*wife|home[\s\-]*maker|हाउस\s*वा[इई]फ|गृहिणी|गृहणी|गृहिणि|ग्रहणी)|^\s*h\.?\s*w\.?\s*$")
+
+def p1_is_housewife(occupation):
+    return bool(_HW_RX.search(str(occupation or "")))
+
+_ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
+
+def p1_class_format(value):
+    v = " ".join(str(value or "").split())
+    if not v or v.lower() == "nan":
+        return v
+    # Course ka naam
+    for rx, name in (
+        (r"(?<![a-z])b\.?\s*b\.?\s*a\.?[\s,\-]*l\.?\s*l\.?\s*b(?![a-z])\.?", "B.B.A. LL.B."),
+        (r"(?<![a-z])b\.?\s*com\.?[\s,\-]*l\.?\s*l\.?\s*b(?![a-z])\.?", "B.Com. LL.B."),
+        (r"(?<![a-z])b\.?\s*a\.?[\s,\-]*l\.?\s*l\.?\s*b(?![a-z])\.?", "B.A. LL.B."),
+        (r"बी\.?\s*ए\.?[\s,\-]*एल\.?\s*एल\.?\s*बी\.?", "B.A. LL.B."),
+        (r"(?<![a-z])l\.?\s*l\.?\s*b(?![a-z])\.?", "LL.B."),
+        (r"(?<![a-z])l\.?\s*l\.?\s*m(?![a-z])\.?", "LL.M."),
+    ):
+        v = re.sub("(?i)" + rx, name + " ", v)
+    v = re.sub(r"10\s*\+\s*2", "XII", v)
+    # Semester / Year ki spelling
+    v = re.sub(r"(?i)(\d(?:st|nd|rd|th))(?=[a-z])", r"\1 ", v)
+    v = re.sub(r"(?i)(?<![a-z])([ivx]+)(?=sem)", r"\1 ", v)
+    v = re.sub(r"(?i)(?<![a-z])(?:semester|semister|semster|sem)(?![a-z])\.?|सेमेस्टर|सेमिस्टर", " Semester ", v)
+    v = re.sub(r"(?i)(?<![a-z])(?:year|yr)(?![a-z])\.?", " Year ", v)
+    for n, word in enumerate(("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"), 1):
+        v = re.sub(rf"(?i)\b{word}\b(?=\s*(?:Semester|Year))", _ROMAN[n], v)
+    v = " ".join(v.split())
+    v = re.sub(r"(Semester|Year)\s*[-:–]\s*(?=\d)", r"\1 ", v)
+    v = re.sub(r"(?i)(\d(?:st|nd|rd|th)?)\s*-\s*(?=Semester|Year)", r"\1 ", v)
+    # 1, 2, 3 -> I, II, III (saal jaise 2025-26 ya 85.5 ko nahi chhedte)
+    v = re.sub(r"(?i)(?<![\d./\-])(\d{1,2})(?:\s*(?:st|nd|rd|th)(?![a-z]))?(?![\d/\-]|\.\d)",
+               lambda m: _ROMAN[int(m.group(1))] if 1 <= int(m.group(1)) <= 12 else m.group(0), v)
+    v = re.sub(r"(?i)(?<![a-z.])([ivx]+)(?=\s*(?:Semester|Year))", lambda m: m.group(1).upper(), v)
+    v = re.sub(r"(?<![IVX] )\b(Semester|Year) ([IVX]+)\b", r"\2 \1", v)        # "Semester III" -> "III Semester"
+    v = re.sub(r"(LL\.B\.) ([IVXivx]+)$", lambda m: f"{m.group(1)} {m.group(2).upper()} Semester", v)
+    return " ".join(v.split())
+
+def p1_apply_entry_rules(df):
+    for _c in ("Class Studying", "Last Exam Class"):
+        if _c in df.columns:
+            df[_c] = df[_c].fillna("").astype(str).apply(p1_class_format)
+    if "Mother Occupation" in df.columns and "Mother Occupation Type" in df.columns:
+        df.loc[df["Mother Occupation"].apply(p1_is_housewife), "Mother Occupation Type"] = "Non Govt"
+    return df
+
 def p1_form_load():
     if os.path.exists(P1_FORM_FILE):
         try:
@@ -3674,7 +3725,7 @@ def p1_form_load():
                     _d[_c] = ""
             for _pn in ("Father Name", "Mother Name"):
                 _d[_pn] = _d[_pn].apply(to_english_parent_name)
-            return p1_fill_course_duration_df(_d[P1_FORM_COLUMNS])
+            return p1_apply_entry_rules(p1_fill_course_duration_df(_d[P1_FORM_COLUMNS]))
         except Exception:
             pass
     return pd.DataFrame(columns=P1_FORM_COLUMNS)
@@ -3799,6 +3850,7 @@ def p1_form_save(df_to_save, sync=False):
             df_to_save[_c] = ""
     for _pn in ("Father Name", "Mother Name"):
         df_to_save[_pn] = df_to_save[_pn].apply(to_english_parent_name)
+    df_to_save = p1_apply_entry_rules(df_to_save)
     df_to_save[P1_FORM_COLUMNS].to_csv(P1_FORM_FILE, index=False, encoding="utf-8-sig")
     if sync:
         try:
@@ -7131,6 +7183,8 @@ else:
             mo1, mo2, mo3 = st.columns([3, 3, 2])
             p1_mother = mo1.text_input("माता का नाम / Mother's Name", key=_k("mother"))
             p1_mother_occ = mo2.text_input("व्यवसाय / Occupation", key=_k("mother_occ"))
+            if p1_is_housewife(p1_mother_occ):
+                st.session_state[_k("mother_type")] = "Non Govt"      # House Wife -> apne aap Non Govt
             p1_mother_type = mo3.selectbox("शासकीय / अशासकीय", ["", "Govt", "Non Govt"], key=_k("mother_type"))
 
             p1_address = st.text_area("5. स्थायी पता / Permanent Address", height=80, key=_k("address"))
