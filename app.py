@@ -3708,12 +3708,88 @@ def p1_class_format(value):
     v = re.sub(r"(LL\.B\.) ([IVXivx]+)$", lambda m: f"{m.group(1)} {m.group(2).upper()} Semester", v)
     return " ".join(v.split())
 
+# 🧩 Father / Mother Occupation: Hindi -> English, aur kaam dekh kar Govt / Non Govt
+_OCC_WORDS = {
+    # Hindi
+    "गृहिणी": "House Wife", "गृहणी": "House Wife", "गृहिणि": "House Wife", "ग्रहणी": "House Wife", "हाउस वाइफ": "House Wife", "हाउसवाइफ": "House Wife",
+    "किसान": "Farmer", "कृषक": "Farmer", "कृषि": "Agriculture", "खेती": "Farming", "काश्तकार": "Farmer",
+    "मजदूर": "Labourer", "मजदूरी": "Labour", "श्रमिक": "Labourer", "व्यापार": "Business", "व्यापारी": "Businessman",
+    "व्यवसाय": "Business", "व्यवसायी": "Businessman", "दुकानदार": "Shopkeeper", "दुकान": "Shop",
+    "शिक्षक": "Teacher", "शिक्षिका": "Teacher", "अध्यापक": "Teacher", "अध्यापिका": "Teacher", "प्राध्यापक": "Professor",
+    "नौकरी": "Service", "सेवा": "Service", "सर्विस": "Service", "सेवानिवृत्त": "Retired", "रिटायर्ड": "Retired",
+    "शासकीय": "Government", "सरकारी": "Government", "अशासकीय": "Private", "गैर सरकारी": "Private", "प्राइवेट": "Private", "निजी": "Private",
+    "पुलिस": "Police", "आरक्षक": "Constable", "सिपाही": "Constable", "सेना": "Army", "फौजी": "Soldier", "सैनिक": "Soldier",
+    "रेलवे": "Railway", "पटवारी": "Patwari", "तहसीलदार": "Tehsildar", "बाबू": "Clerk", "लिपिक": "Clerk",
+    "चपरासी": "Peon", "भृत्य": "Peon", "चालक": "Driver", "ड्राइवर": "Driver", "वाहन चालक": "Driver",
+    "दर्जी": "Tailor", "सिलाई": "Tailoring", "मिस्त्री": "Mechanic", "बढ़ई": "Carpenter", "लोहार": "Blacksmith",
+    "वकील": "Advocate", "अधिवक्ता": "Advocate", "डॉक्टर": "Doctor", "चिकित्सक": "Doctor", "नर्स": "Nurse",
+    "अभियंता": "Engineer", "इंजीनियर": "Engineer", "आंगनवाड़ी कार्यकर्ता": "Anganwadi Worker", "आंगनवाड़ी सहायिका": "Anganwadi Helper",
+    "आंगनवाड़ी": "Anganwadi", "बेरोजगार": "Unemployed", "स्वर्गीय": "Late", "मृत": "Deceased",
+    # Roman me likhi Hindi
+    "kisan": "Farmer", "kisaan": "Farmer", "kheti": "Farming", "majdoor": "Labourer", "mazdoor": "Labourer",
+    "majduri": "Labour", "mazdoori": "Labour", "dukandar": "Shopkeeper", "dukaan": "Shop", "vyapar": "Business",
+    "vyapari": "Businessman", "shikshak": "Teacher", "naukri": "Service", "sarkari": "Government",
+    "shaskiya": "Government", "ashaskiya": "Private", "grahni": "House Wife", "grihini": "House Wife",
+}
+
+def _occ_norm(text):
+    import unicodedata
+    return " ".join(unicodedata.normalize("NFD", str(text or "")).replace("\u093c", "").split())
+
+@st.cache_data(show_spinner=False, max_entries=2000)
+def _occ_online(text):
+    # Jo Hindi shabd upar ki list me na ho, uska online anuvad (fail hone par cache nahi hota)
+    r = requests.get("https://translate.googleapis.com/translate_a/single",
+                     params={"client": "gtx", "sl": "hi", "tl": "en", "dt": "t", "q": text}, timeout=4)
+    r.raise_for_status()
+    out = "".join(x[0] for x in r.json()[0] if x and x[0]).strip(" .")
+    if not out or re.search(r"[\u0900-\u097F]", out):
+        raise ValueError("anuvad nahi mila")
+    return out
+
+def p1_occupation_english(value):
+    v = _occ_norm(value)
+    if not v or v.lower() == "nan":
+        return ""
+    words = {_occ_norm(k).lower(): e for k, e in _OCC_WORDS.items()}
+    if v.lower() in words:
+        return words[v.lower()]
+    for k in sorted((k for k in words if " " in k), key=len, reverse=True):
+        v = v.replace(k, words[k])
+    v = "".join(words.get(t.lower(), t) for t in re.split(r"([\s/,()&.\-]+)", v))
+    if re.search(r"[\u0900-\u097F]", v):
+        try:
+            v = _occ_online(_occ_norm(value))
+        except Exception:
+            return " ".join(str(value).split())        # anuvad na ho paye to jaisa likha tha
+    return " ".join((w[:1].upper() + w[1:]) if w.islower() else w for w in v.split())
+
+def p1_occupation_type(occupation):
+    """'Govt' / 'Non Govt'; jahan kaam se pakka na ho (Teacher, Doctor...) wahan ''."""
+    v = p1_occupation_english(occupation).lower()
+    if not v:
+        return ""
+    if re.search(r"\b(non|not)[\s\-]*(govt|government)|\bprivate\b|\bpvt\b", v):
+        return "Non Govt"
+    if re.search(r"\b(govt|government)\b", v):
+        return "Govt"
+    if re.search(r"\b(police|constable|army|soldier|military|air force|navy|bsf|crpf|railways?|patwari|tehsildar|collector)\b", v):
+        return "Govt"
+    if p1_is_housewife(v) or re.search(r"\b(farmer|farming|agriculture|labour|labourer|laborer|business|businessman|shopkeeper|shop|"
+                                       r"tailor|tailoring|mechanic|carpenter|blacksmith|advocate|lawyer|self[\s\-]*employed|unemployed)\b", v):
+        return "Non Govt"
+    return ""
+
 def p1_apply_entry_rules(df):
     for _c in ("Class Studying", "Last Exam Class"):
         if _c in df.columns:
             df[_c] = df[_c].fillna("").astype(str).apply(p1_class_format)
-    if "Mother Occupation" in df.columns and "Mother Occupation Type" in df.columns:
-        df.loc[df["Mother Occupation"].apply(p1_is_housewife), "Mother Occupation Type"] = "Non Govt"
+    for _who in ("Father", "Mother"):
+        _o, _t = f"{_who} Occupation", f"{_who} Occupation Type"
+        if _o in df.columns and _t in df.columns:
+            df[_o] = df[_o].fillna("").astype(str).apply(p1_occupation_english)
+            _auto = df[_o].apply(p1_occupation_type)
+            df.loc[_auto != "", _t] = _auto[_auto != ""]
     return df
 
 def p1_form_load():
@@ -7177,14 +7253,16 @@ else:
             fa1, fa2, fa3 = st.columns([3, 3, 2])
             p1_father = fa1.text_input("पिता का नाम / Father's Name", key=_k("father"))
             p1_father_occ = fa2.text_input("व्यवसाय / Occupation", key=_k("father_occ"))
+            if p1_occupation_type(p1_father_occ):
+                st.session_state[_k("father_type")] = p1_occupation_type(p1_father_occ)      # kaam dekh kar apne aap
             p1_father_type = fa3.selectbox("शासकीय / अशासकीय", ["", "Govt", "Non Govt"], key=_k("father_type"))
 
             st.markdown("**4. माता का नाम एवं व्यवसाय / Mother's Name & Occupation**")
             mo1, mo2, mo3 = st.columns([3, 3, 2])
             p1_mother = mo1.text_input("माता का नाम / Mother's Name", key=_k("mother"))
             p1_mother_occ = mo2.text_input("व्यवसाय / Occupation", key=_k("mother_occ"))
-            if p1_is_housewife(p1_mother_occ):
-                st.session_state[_k("mother_type")] = "Non Govt"      # House Wife -> apne aap Non Govt
+            if p1_occupation_type(p1_mother_occ):
+                st.session_state[_k("mother_type")] = p1_occupation_type(p1_mother_occ)      # kaam dekh kar apne aap
             p1_mother_type = mo3.selectbox("शासकीय / अशासकीय", ["", "Govt", "Non Govt"], key=_k("mother_type"))
 
             p1_address = st.text_area("5. स्थायी पता / Permanent Address", height=80, key=_k("address"))
