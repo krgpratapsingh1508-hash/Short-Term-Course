@@ -766,10 +766,24 @@ def p2s_close(tok):
             pass
 
 
-def p2s_files(tok):
-    if not _p1c_valid_token(tok) or not os.path.isdir(_p2s_dir(tok)):
+P2_INBOX = "p2_inbox"          # photo yahan tab tak rehti hai jab tak delete ya P3 me save na ho
+P2_BATCH = 5                   # ek baar me itne form padhe jaate hain
+
+
+def p2_inbox_add(raw):
+    from PIL import Image, ImageOps
+    os.makedirs(P2_INBOX, exist_ok=True)
+    _im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+    _im.thumbnail((2400, 2400))
+    _final = os.path.join(P2_INBOX, f"{time.time_ns()}.jpg")
+    _im.save(_final + ".tmp", format="JPEG", quality=88)
+    os.replace(_final + ".tmp", _final)
+
+
+def p2s_files(tok=None):
+    if not os.path.isdir(P2_INBOX):
         return []
-    return sorted(os.path.join(_p2s_dir(tok), _n) for _n in os.listdir(_p2s_dir(tok)) if _n.endswith(".jpg"))
+    return sorted(os.path.join(P2_INBOX, _n) for _n in os.listdir(P2_INBOX) if _n.endswith(".jpg"))
 
 
 def p2s_clear(tok):
@@ -808,10 +822,9 @@ def p2s_save(tok, file_bytes, pts=None):
         _im = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes))).convert("RGB")
         if pts:
             _im = p2s_a4(_im, pts)
-        _im.thumbnail((2400, 2400))
-        _final = os.path.join(_p2s_dir(tok), f"{time.time_ns()}.jpg")
-        _im.save(_final + ".tmp", format="JPEG", quality=88)
-        os.replace(_final + ".tmp", _final)
+        _buf = io.BytesIO()
+        _im.save(_buf, format="JPEG", quality=92)
+        p2_inbox_add(_buf.getvalue())
         os.utime(os.path.join(_p2s_dir(tok), "active"))
         return True
     except Exception:
@@ -981,7 +994,7 @@ def p2s_photo_list(tok):
             _c1.image(_p, width=90)
         except Exception:
             _c1.caption("—")
-        _c2.button(f"🗑️ Photo {_i} Delete करें", key="p2s_del_" + os.path.basename(_p),
+        _c2.button(f"🗑️ Photo {os.path.basename(_p)[-10:-4]} Delete करें", key="p2s_del_" + os.path.basename(_p),
                    on_click=p2s_delete, args=(_p,))
 
 
@@ -1062,16 +1075,14 @@ def p2s_desktop_panel():
                 st.success("🔒 Phone logout हो गया — पुराना QR अब काम नहीं करेगा।")
             if st.button("📱 नया QR बनाएँ", key="p2s_start", use_container_width=True):
                 p2s_close(_tok)
-                _old = p2s_files(_tok)
-                st.session_state["p2s_token"] = _new = p2s_new()
-                for _p in _old:                            # pichhli, abhi save na hui photos saath le chalo
-                    os.replace(_p, os.path.join(_p2s_dir(_new), os.path.basename(_p)))
+                st.session_state["p2s_token"] = p2s_new()
                 st.rerun()
 
         _paths = p2s_files(_tok)
         if _paths:
-            st.caption(f"📥 Phone से आई फोटो: {len(_paths)}")
-            if st.button("🗑️ Phone वाली सभी फोटो हटाएँ", key="p2s_clear"):
+            st.caption(f"📥 बाकी फोटो: {len(_paths)} (delete या P3 में Save करने तक यहीं रहेंगी)")
+            _sure = conf_select("सभी फोटो हटानी हों तो Confirmation चुनें", key="p2s_clear_sure")
+            if st.button("🗑️ सभी फोटो हटाएँ", key="p2s_clear", disabled=not _sure):
                 p2s_clear(_tok)
                 st.rerun()
             p2s_photo_list(_tok)
@@ -1089,7 +1100,7 @@ def p2s_desktop_panel():
     for _i, _p in enumerate(_paths, 1):
         try:
             with open(_p, "rb") as _fh:
-                _items.append({"name": f"Phone photo {os.path.basename(_p)[-10:-4]}", "bytes": _fh.read(), "mime": "image/jpeg", "id": os.path.basename(_p)})
+                _items.append({"name": f"Photo {os.path.basename(_p)[-10:-4]}", "bytes": _fh.read(), "mime": "image/jpeg", "id": os.path.basename(_p)})
         except OSError:
             pass
     return _items
@@ -5263,30 +5274,45 @@ def p2_expand_uploads(files):
 def p2_auto_read_phone(items):
     """📱 QR se aayi har nayi photo ko apne aap padhkar review table (p2_parsed_df) me jodta hai."""
     _done = st.session_state.setdefault("p2_auto_done", set())
-    _new = [f for f in items if f.get("id") and f["id"] not in _done]
-    if _new:
-        # table me haath se kiye sudhaar pehle sambhal lo, warna nayi row judte hi mit jayenge
-        _df = st.session_state.get("p2_parsed_df")
-        _ed = st.session_state.get("p2_review_editor")
-        _rows = [] if _df is None else _df.to_dict("records")
-        if _ed:
-            for _i, _chg in _ed.get("edited_rows", {}).items():
-                _rows[int(_i)].update(_chg)
-            _gone = {int(_i) for _i in _ed.get("deleted_rows", [])}
-            _rows = [r for _i, r in enumerate(_rows) if _i not in _gone] + [dict(r) for r in _ed.get("added_rows", [])]
-            st.session_state["p2_parsed_df"] = pd.DataFrame(_rows) if _rows else None
-            st.session_state.pop("p2_review_editor", None)
+    _df = st.session_state.get("p2_parsed_df")
+    _ed = st.session_state.get("p2_review_editor")
+    _rows = [] if _df is None else _df.to_dict("records")
+    if _ed:          # table me haath se kiye sudhaar / tick pehle sambhal lo
+        for _i, _chg in _ed.get("edited_rows", {}).items():
+            _rows[int(_i)].update(_chg)
+        _gone = {int(_i) for _i in _ed.get("deleted_rows", [])}
+        _rows = [r for _i, r in enumerate(_rows) if _i not in _gone] + [dict(r) for r in _ed.get("added_rows", [])]
+    _names = {f["name"] for f in items}
+    _kept = [r for r in _rows if not str(r.get("Source File", "")).startswith("Photo ") or r["Source File"] in _names]
+    _new = [f for f in items if f["id"] not in _done]
+
+    def _commit():
+        st.session_state["p2_parsed_df"] = pd.DataFrame(_kept) if _kept else None
+        st.session_state.pop("p2_review_editor", None)
+
+    if len(_kept) != len(_rows) or (_new and len(_kept) < P2_BATCH):   # delete hui photo ki row hatao / nayi padho
+        _commit()
         for _f in _new:
+            if len(_kept) >= P2_BATCH:
+                break
             with st.spinner(f"📖 {_f['name']} से फॉर्म पढ़ रहे हैं..."):
                 _rec, _err = p2_ocr_form_image(p2_image_to_data_url(_f["bytes"], _f["mime"]))
                 if not _err and any(str(_rec.get(k, "")).strip() for k in ("Form No.", "Applicant Name (English)", "Mobile No.")):
-                    _rec = p2_fix_hindi_names([{"Source File": _f["name"], **_rec}])[0]
-                    _rows.append(_rec)
-                    st.session_state["p2_parsed_df"] = pd.DataFrame(_rows)
-                    st.session_state.pop("p2_review_editor", None)
+                    _kept.append(p2_fix_hindi_names([{"Source File": _f["name"], **_rec}])[0])
+                    _commit()
                 else:
                     st.session_state.setdefault("p2_auto_failed", {})[_f["id"]] = f"{_f['name']}: {_err or 'कोई डेटा नहीं मिला — फोटो साफ़ खींचकर दोबारा भेजें'}"
                 _done.add(_f["id"])
+
+    _wait = sum(1 for f in items if f["id"] not in _done)
+    if _wait:
+        st.info(f"⏳ {_wait} photo बाकी हैं — नीचे वाले form P3 में भेजते ही अगले अपने आप पढ़े जाएँगे।")
+    _in_table = {r.get("Source File") for r in _kept}
+    _lost = [f["id"] for f in items if f["id"] in _done and f["name"] not in _in_table
+             and f["id"] not in st.session_state.get("p2_auto_failed", {})]
+    if _lost and st.button(f"🔁 Table से हटे {len(_lost)} form दोबारा पढ़ें", key="p2_auto_redo"):
+        _done.difference_update(_lost)
+        st.rerun()
 
     _failed = st.session_state.get("p2_auto_failed", {})
     _now = {f.get("id") for f in items}
@@ -7005,60 +7031,21 @@ else:
             st.header(f"📷 {get_panel_title('P2')} (Form Photo Upload → P3 Entry)")
             st.caption("Admission form ki photo/scan ya PDF upload karein (PDF ka har page ek form) — data ek-ek karke apne aap padh liya jata hai. Check karke Save karte hi entry P3 (Excel) me aa jati hai.")
             _p2_up = st.file_uploader("📤 Form ki photo (JPG / PNG) ya PDF — ek ya kai", type=["jpg", "jpeg", "png", "webp", "pdf"],
-                                      accept_multiple_files=True, key="p2_form_photos",
-                                      help="PDF me ek page = ek form. PDF ke saare forms ek-ek karke padhe jayenge.")
-            _p2_files, _p2_exp_errs = p2_expand_uploads(_p2_up)
-            for _e in _p2_exp_errs:
-                st.error("⚠️ " + _e)
-            _p2_files = _p2_files + p2s_desktop_panel()          # 📱 phone se aayi photos bhi
-            if _p2_files:
-                _n_pdf = sum(1 for _u in (_p2_up or []) if _u.name.lower().endswith(".pdf"))
-                st.info(f"📄 कुल {len(_p2_files)} फॉर्म मिले" + (f" (PDF: {_n_pdf} फाइल)" if _n_pdf else "") + " — हर फॉर्म अलग-अलग पढ़ा जाएगा।")
-                with st.expander(f"🖼️ Upload ki gayi photos / pages ({len(_p2_files)})", expanded=False):
-                    for _f in _p2_files:
-                        st.image(_f["bytes"], caption=_f["name"], width=320)
-
-            if st.button("🔍 फॉर्म पढ़ें", type="primary", disabled=not _p2_files, key="p2_read_btn", use_container_width=True):
-                _parsed, _errs, _blank = [], list(_p2_exp_errs), []
-                _prog = st.progress(0.0)
-                _stat = st.empty()
-                # 🟢 LIVE: har page padhte hi uska data niche dikhega
-                st.markdown("#### 📄 पढ़ा जा रहा डेटा (live)")
-                _live_tbl = st.empty()
-                _live_log = st.container()
-                st.session_state["p2_parsed_df"] = None
-                st.session_state.pop("p2_review_editor", None)
-                st.session_state.setdefault("p2_auto_done", set()).update(f["id"] for f in _p2_files if f.get("id"))
-                st.session_state["p2_auto_failed"] = {}
-                for _i, _f in enumerate(_p2_files):
-                    _stat.caption(f"फॉर्म {_i + 1}/{len(_p2_files)} पढ़ रहे हैं: {_f['name']}")
-                    _rec, _err = p2_ocr_form_image(p2_image_to_data_url(_f["bytes"], _f["mime"]))
-                    if _err:
-                        _errs.append(f"{_f['name']}: {_err}")
-                        _live_log.error(f"⚠️ {_f['name']}: {_err}")
-                    elif not any(str(_rec.get(k, "")).strip() for k in ("Form No.", "Applicant Name (English)", "Mobile No.")):
-                        _blank.append(_f["name"])          # khali / form-jaisa nahi page -> chhod do
-                        _live_log.warning(f"⏭️ {_f['name']}: कोई डेटा नहीं मिला, पेज छोड़ा गया")
-                    else:
-                        _rec = {"Source File": _f["name"], **_rec}
-                        _parsed.append(_rec)
-                        _live_tbl.dataframe(pd.DataFrame(_parsed), hide_index=True, use_container_width=True, column_config=p1_photo_colcfg())
-                        st.session_state["p2_parsed_df"] = pd.DataFrame(_parsed)   # beech me ruke to bhi padha hua data bacha rahe
-                        _live_log.success(f"✅ {_f['name']} — {_rec.get('Applicant Name (English)', '') or '(नाम नहीं मिला)'} | Form No.: {_rec.get('Form No.', '') or '-'}")
-                    _prog.progress((_i + 1) / len(_p2_files))
-                _prog.empty()
-                _stat.empty()
-                if _blank:
-                    _errs.append("खाली / बिना डेटा के पेज छोड़ दिए गए: " + ", ".join(_blank))
-                if _parsed:
-                    with st.spinner("Hindi naam English naam se mila rahe hain..."):
-                        _parsed = p2_fix_hindi_names(_parsed)
-                st.session_state["p2_parsed_df"] = pd.DataFrame(_parsed) if _parsed else None
-                st.session_state["p2_parse_errors"] = _errs
+                                      accept_multiple_files=True, key=f"p2_form_photos_{st.session_state.get('p2_up_n', 0)}",
+                                      help="PDF me ek page = ek form.")
+            if _p2_up:
+                _imgs, _exp_errs = p2_expand_uploads(_p2_up)
+                for _f in _imgs:
+                    try:
+                        p2_inbox_add(_f["bytes"])
+                    except Exception as _ie:
+                        _exp_errs.append(f"{_f['name']}: {_ie}")
+                st.session_state["p2_up_errs"] = _exp_errs
+                st.session_state["p2_up_n"] = st.session_state.get("p2_up_n", 0) + 1
                 st.rerun()
-
-            for _e in st.session_state.get("p2_parse_errors", []):
+            for _e in st.session_state.pop("p2_up_errs", []):
                 st.error("⚠️ " + _e)
+            _p2_files = p2s_desktop_panel()          # 📱 phone + PC ki sabhi bachi hui photo
 
             p2_auto_read_phone(_p2_files)          # 📱 QR wali photo apne aap padho
 
@@ -7066,24 +7053,34 @@ else:
             if _p2_df is not None and not _p2_df.empty:
                 st.subheader(f"✅ पढ़ा गया डेटा ({len(_p2_df)}) — ज़रूरत हो तो सुधारें")
                 st.caption("हाथ की लिखावट में गलती हो सकती है, इसलिए Save से पहले एक बार मिलान कर लें। Form No. खाली न रहे।")
-                _p2_edit = st.data_editor(_p2_df, use_container_width=True, hide_index=True, num_rows="dynamic", key="p2_review_editor", column_config=p1_photo_colcfg())
+                _p2_df = _p2_df.copy()
+                if "Confirm ✅" not in _p2_df.columns:
+                    _p2_df.insert(0, "Confirm ✅", False)
+                _p2_df["Confirm ✅"] = _p2_df["Confirm ✅"].map(lambda v: v is True or str(v) == "True")
+                st.info("👉 जो form सही हों उनके आगे **Confirm ✅** पर tick करें, फिर नीचे Save दबाएँ।")
+                _p2_edit = st.data_editor(_p2_df, use_container_width=True, hide_index=True, num_rows="dynamic", key="p2_review_editor",
+                                          column_config={**p1_photo_colcfg(), "Confirm ✅": st.column_config.CheckboxColumn("Confirm ✅", default=False)})
                 if st.button("🔤 Hindi naam English naam se theek karo", key="p2_fix_hindi_btn",
                              help="English naam badla ho ya Hindi naam galat laga ho to dabayein."):
                     _recs = _p2_edit.fillna("").astype(str).to_dict("records")
                     with st.spinner("Hindi naam theek kar rahe hain..."):
                         _recs = p2_fix_hindi_names(_recs)
+                    for _x in _recs:
+                        _x["Confirm ✅"] = str(_x.get("Confirm ✅")) == "True"
                     st.session_state["p2_parsed_df"] = pd.DataFrame(_recs)
                     st.session_state.pop("p2_review_editor", None)
                     st.rerun()
                 _p2_over = conf_select("पहले से सेव Form No. हो तो उसे नए डेटा से बदल दें (वरना छोड़ दिया जाएगा)", key="p2_overwrite")
-                if st.button("💾 P3 में Save करें", type="primary", key="p2_save_btn", use_container_width=True):
+                _p2_ok = _p2_edit["Confirm ✅"].map(lambda v: v is True or str(v) == "True")
+                if st.button(f"💾 Confirm वाले {int(_p2_ok.sum())} form P3 में भेजें", type="primary", key="p2_save_btn",
+                             disabled=not _p2_ok.any(), use_container_width=True):
                     _cur = p1_form_load()
                     _ed = _p2_edit.fillna("").astype(str)
                     _added, _updated, _skipped, _autos = 0, 0, [], []
                     _stamp = pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S")
                     _src = {f["name"]: f["bytes"] for f in _p2_files}
-                    _scans, _used = {}, set()
-                    for _, _r in _ed.iterrows():
+                    _scans, _saved, _seen_no = {}, [], set()
+                    for _ix, _r in _ed[_p2_ok].iterrows():
                         _fn = _r.get("Form No.", "").strip()
                         _rec = {c: str(_r.get(c, "")).strip() for c in P1_FORM_COLUMNS}
                         if not _fn:
@@ -7094,10 +7091,15 @@ else:
                         _rec["Applied Certificate Course"], _rec["Duration"] = p1_default_course_duration(_rec.get("Applied Certificate Course"), _rec.get("Duration"))
                         _rec["Entry Timestamp"] = _stamp
                         _hit = _cur.index[_cur["Form No."].astype(str).str.strip() == _fn]
+                        if _fn in _seen_no:
+                            _skipped.append(f"Form No. {_fn} (दो बार है — Form No. सुधारें)")
+                            continue
+                        _seen_no.add(_fn)
                         _sn = _r.get("Source File", "")
-                        if _sn in _src and (not len(_hit) or _p2_over):
-                            _scans[_fn] = _src[_sn]
-                            _used.add(_sn)
+                        if not len(_hit) or _p2_over:
+                            _saved.append(_ix)
+                            if _sn in _src:
+                                _scans[_sn] = _fn
                         if len(_hit):
                             if _p2_over:
                                 if not _rec.get("Photo"):
@@ -7110,24 +7112,19 @@ else:
                             _cur = pd.concat([_cur, pd.DataFrame([_rec])], ignore_index=True)
                             _added += 1
                     p1_form_save(_cur)
-                    _scan_errs = []
-                    for _k, _raw in _scans.items():
+                    _scan_errs, _sent = [], set()
+                    for _sn, _k in _scans.items():
                         try:
-                            scan_store(_k, _raw)
+                            scan_store(_k, _src[_sn])
+                            _sent.add(_sn)
                         except Exception as _se:
                             _scan_errs.append(f"{_k}: {_se}")
-                    # jo photo kisi entry se nahi judi wo bhi mitne na paye
-                    for _f in _p2_files:
-                        if _f.get("id") and _f["name"] not in _used:
-                            try:
-                                scan_store(os.path.splitext(_f["id"])[0], _f["bytes"], "_unlinked")
-                            except Exception as _se:
-                                _scan_errs.append(f"{_f['name']}: {_se}")
-                    # 📱 Form upload ho gaya -> phone apne aap logout, uski photos hata do
-                    p2s_close(st.session_state.get("p2s_token"))
-                    p2s_clear(st.session_state.get("p2s_token"))
-                    st.session_state["p2_parsed_df"] = None
-                    st.session_state["p2_parse_errors"] = []
+                    for _f in _p2_files:          # sirf P3 me gayi photo hatao, baaki rehne do
+                        if _f["name"] in _sent:
+                            p2s_delete(os.path.join(P2_INBOX, _f["id"]))
+                    _left = _p2_edit.drop(index=_saved)
+                    st.session_state["p2_parsed_df"] = _left.reset_index(drop=True) if len(_left) else None
+                    st.session_state.pop("p2_review_editor", None)
                     st.session_state["p2_save_msg"] = f"✅ {_added} नई एंट्री जुड़ी, {_updated} अपडेट हुई — P3 (Data Panel) में देखें। अब कुल एंट्रियाँ: {len(_cur)}"
                     _w = []
                     if _autos:
