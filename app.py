@@ -820,22 +820,31 @@ def p2s_save(tok, file_bytes, pts=None):
 
 _P2S_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#0F2A4A}
-.btn{display:block;box-sizing:border-box;width:100%;text-align:center;padding:16px 8px;margin:0 0 10px;border:0;border-radius:12px;font-size:16px;font-weight:700;background:#0F2A4A;color:#fff}
-.del{background:#eee;color:#B02A2A}
+body{margin:0;padding:2px;font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#0F2A4A}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;box-sizing:border-box;width:100%;min-height:68px;padding:12px;margin:0 0 14px;border:0;border-radius:18px;font:800 20px -apple-system,Segoe UI,Roboto,sans-serif;background:#0F2A4A;color:#fff;box-shadow:0 6px 16px rgba(15,42,74,.22);-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.btn:active{transform:scale(.97);opacity:.85}
+#cam{flex-direction:column;min-height:190px;font-size:23px;background:linear-gradient(145deg,#0F2A4A,#1D5A94);border-bottom:6px solid #C9973F}
+#cam i{font-style:normal;font-size:62px;line-height:1}
+#send{min-height:82px;font-size:22px;background:linear-gradient(145deg,#1E9E57,#146C3A)}
+.row{display:flex;gap:12px}
+.row .btn{flex:1;font-size:18px;box-shadow:none}
+#auto{background:#FFF3D6;color:#7A5200;border:2px solid #E3B64F}
+.del{background:#FDECEC;color:#B02A2A;border:2px solid #F2B8B8}
 input{display:none}
 #edit{display:none}
-canvas{display:block;width:100%;touch-action:none;margin-bottom:10px}
-p{margin:0 0 8px;font-size:14px}
+canvas{display:block;width:100%;touch-action:none;margin-bottom:14px;border-radius:14px}
+p{margin:0 0 10px;font-size:16px;line-height:1.4;text-align:center}
 </style></head><body>
-<label class="btn" id="cam">📷 फॉर्म की फोटो खींचें<input id="file" type="file" accept="image/*" capture="environment"></label>
+<label class="btn" id="cam"><i>📷</i>फॉर्म की फोटो खींचें<input id="file" type="file" accept="image/*" capture="environment"></label>
 <div id="edit">
 <p>👆 चारों <b>पीले गोले</b> ऊँगली से फॉर्म के चार कोनों पर रखें</p>
 <p id="st"></p>
 <canvas id="cv"></canvas>
+<button class="btn" id="send">📤 PC में भेजें</button>
+<div class="row">
 <button class="btn" id="auto">✨ Auto Crop</button>
-<button class="btn" id="send">📤 A4 बनाकर PC में भेजें</button>
-<button class="btn del" id="del">🗑️ Delete (दोबारा खींचें)</button>
+<button class="btn del" id="del">🗑️ दोबारा खींचें</button>
+</div>
 </div>
 <script>
 function msg(type, data){ window.parent.postMessage(Object.assign({isStreamlitMessage:true, type:type}, data), "*"); }
@@ -981,14 +990,24 @@ def p2s_phone_page(tok):
     st.markdown(
         "<style>[data-testid='stSidebar'],[data-testid='collapsedControl'],[data-testid='stSidebarCollapsedControl'],"
         "header[data-testid='stHeader']{display:none !important}"
-        ".block-container{padding-top:1.2rem !important;max-width:560px !important}</style>",
+        ".block-container{padding:1rem 1rem 2rem !important;max-width:560px !important}"
+        "[data-testid='stAppViewContainer']{background:#F3F6FA}"
+        ".scan-head{background:linear-gradient(135deg,#0F2A4A,#1D4A7A);border-bottom:5px solid #C9973F;border-radius:18px;padding:18px;text-align:center;color:#fff}"
+        ".scan-head b{display:block;font-size:26px}.scan-head span{font-size:15px;color:#D5E0EE}"
+        ".scan-tips{display:flex;gap:8px;margin:12px 0 4px}.scan-tips div{flex:1;background:#fff;border:1px solid #DCE3EC;border-radius:14px;padding:10px 4px;text-align:center;font-size:14px;font-weight:600;color:#0F2A4A;line-height:1.5}"
+        ".scan-count{background:#fff;border:2px solid #C5D5EA;border-radius:18px;padding:14px;text-align:center;font-size:17px;font-weight:700;color:#0F2A4A}.scan-count b{font-size:30px;display:block}"
+        "[data-testid='stButton'] button{min-height:58px;border-radius:16px}"
+        "[data-testid='stButton'] button p{font-size:18px;font-weight:700}"
+        ".st-key-p2s_logout{margin-top:28px}"
+        ".st-key-p2s_logout button{min-height:64px;background:#fff !important;border:2px solid #C53A48 !important;color:#B02A2A !important}"
+        "</style>",
         unsafe_allow_html=True,
     )
-    st.title("📄 Form Scanner")
+    st.markdown('<div class="scan-head"><b>📄 Form Scanner</b><span>फोटो खींचें → PC में भेजें</span></div>', unsafe_allow_html=True)
     if not p2s_active(tok):
         st.success("🔒 यह फोन Logout हो चुका है / QR बंद है। अब इससे कोई फोटो नहीं भेजी जा सकती। यह पेज बंद कर दें।")
         return
-    st.caption("📄 A4 फॉर्म को गहरे रंग की सतह पर सपाट रखें, फोन सीधा (खड़ा) पकड़ें, चारों कोने दिखें और परछाईं न पड़े। फोटो खींचकर 'PC में भेजें' दबाएँ।")
+    st.markdown('<div class="scan-tips"><div>⬛<br>गहरी सतह</div><div>📐<br>चारों कोने दिखें</div><div>💡<br>परछाईं न पड़े</div></div>', unsafe_allow_html=True)
     _n = st.session_state.setdefault("p2s_shot", 0)
     _val = _p2s_component()(key=f"p2s_cam_{_n}", default=None)
     if isinstance(_val, dict) and str(_val.get("data", "")).startswith("data:image/"):
@@ -1004,11 +1023,11 @@ def p2s_phone_page(tok):
     _msg = st.session_state.pop("p2s_msg", None)
     if _msg:
         st.success(_msg)
-    st.info(f"📤 कंप्यूटर पर पहुँची फोटो: **{len(p2s_files(tok))}**")
+    st.markdown(f'<div class="scan-count"><b>{len(p2s_files(tok))}</b>कंप्यूटर पर पहुँची फोटो</div>', unsafe_allow_html=True)
+    p2s_photo_list(tok)
     if st.button("✅ काम पूरा — Logout", type="primary", use_container_width=True, key="p2s_logout"):
         p2s_close(tok)
         st.rerun()
-    p2s_photo_list(tok)
 
     @st.fragment(run_every=3)
     def _watch():                                          # computer se logout hua to phone turant band
