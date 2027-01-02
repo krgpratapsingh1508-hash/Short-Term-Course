@@ -2765,6 +2765,7 @@ img.pimg:hover{box-shadow:0 0 0 2px #C9973F}
 <script>
 (function(){
 var D = __DATA__;
+var SYNC = "__SYNC__";
 var H = D.headers, R = D.rows, W = D.widths;
 var N = R.length, C = H.length;
 var HAS_PH = (H.indexOf('Photo') >= 0);
@@ -2855,6 +2856,7 @@ function recompute(){
     });
   }
   view = out;
+  if (SYNC) window.P4_VIEW = {key: SYNC, n: N, view: out.slice()};
   if (act.length) {
     cnt.innerHTML = '🔎 सर्च फ़िल्टर सक्रिय है — कुल <b>' + out.length + '</b> रिकॉर्ड मैच हुए (पूरे <b>' + N + '</b> रिकॉर्ड्स में से)।';
     clr.style.display = 'inline-block';
@@ -2942,7 +2944,7 @@ recompute();
 </script></body></html>"""
 
 
-def render_inline_filter_table(df, height=520):
+def render_inline_filter_table(df, height=520, sync_key=""):
     """DataFrame को ऐसी टेबल में दिखाता है जिसमें हेडर-रो और पहली डेटा-रो के बीच हर कॉलम का सर्च बॉक्स होता है।
     S.No. कॉलम टेबल खुद जोड़ती है (फ़िल्टर/सॉर्ट के बाद 1, 2, 3... दोबारा गिनती है)।"""
     safe_df = df.fillna("").astype(str)
@@ -2960,7 +2962,7 @@ def render_inline_filter_table(df, height=520):
     # <script> के अंदर सुरक्षित रखने के लिए
     payload = payload.replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
-    html_doc = _INLINE_FILTER_TABLE_HTML.replace("__PH__", "46").replace("__HEIGHT__", str(int(height))).replace("__DATA__", payload)
+    html_doc = _INLINE_FILTER_TABLE_HTML.replace("__PH__", "46").replace("__HEIGHT__", str(int(height))).replace("__SYNC__", sync_key).replace("__DATA__", payload)
     components.html(html_doc, height=int(height) + 44, scrolling=False)
 
 
@@ -4605,7 +4607,7 @@ def pphoto_cell(photo_val, w=34, h=44):
     return f'<div style="margin:0 auto;width:{w}px;height:{h}px;font-size:8px;line-height:11px;color:#999;text-align:center;padding-top:{max(h // 2 - 11, 0)}px;box-sizing:border-box;border:1px solid #C9D3E0;">फोटो<br>नहीं</div>'
 
 
-def p67_export_block(df_out, title, fname, key, sign=False, excel=True, show_date=True, landscape=True, subtitle=""):
+def p67_export_block(df_out, title, fname, key, sign=False, excel=True, show_date=True, landscape=True, subtitle="", sync_key=""):
     """List ke niche: 📥 Excel + 📄 PDF + 🖨️ Print (A4 Landscape). sign=True: aakhir me khali 'Signature' column."""
     import html as _h
     _df = df_out.fillna("").astype(str).reset_index(drop=True)
@@ -4682,6 +4684,8 @@ async function mkpdf(){
                  + (f'<img class="logo" src="{_lg_r}">' if _lg_r else '<div class="logo" style="border:none"></div>') + '</div>')
     _html = (_html.replace("__HEADER__", _hdr_html).replace("__TITLE__", _h.escape(title)).replace("__ORIENT__", "landscape" if landscape else "portrait").replace("__W__", "1062" if landscape else "740").replace("__DATELINE__", f"Date: {_stamp}" if show_date else "")
                   .replace("__TBLATTR__", _tbl_attr).replace("__COLGROUP__", _colgrp).replace("__HEAD__", _head).replace("__BODY__", _body).replace("__FNAME__", fname))
+    if sync_key:
+        _html += P4_SYNC_JS.replace("__KEY__", sync_key)
     if excel:
         _c1, _c2 = st.columns([1, 2])
         with _c1:
@@ -4881,7 +4885,92 @@ def p4_att_excel_bytes(df_out, title, dates, session="", subtitle="", holidays=N
     return buf.getvalue()
 
 
-def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", photo=False, autofit=False, form_no=True, holidays=None):
+# 🔗 P4: Print / PDF me wahi order aur wahi rows, jo upar wali list me dikh rahi hain (header sort + search)
+P4_SYNC_JS = """
+<script>
+(function(){
+var KEY = "__KEY__", last = null;
+var area = document.getElementById('area');
+var orig = area.cloneNode(true);
+var N = orig.querySelectorAll('tbody tr').length;
+function state(){
+  try {
+    var f = window.parent.frames;
+    for (var i = 0; i < f.length; i++) {
+      try { var s = f[i].P4_VIEW; if (s && s.key === KEY) return s; } catch(e) {}
+    }
+  } catch(e) {}
+  return null;
+}
+function copy(n){ return n.cloneNode(true); }
+function list(view){                       // S4.1
+  var body = area.querySelector('tbody');
+  var rows = orig.querySelectorAll('tbody tr');
+  body.innerHTML = '';
+  view.forEach(function(i, n){ var tr = copy(rows[i]); tr.cells[0].textContent = n + 1; body.appendChild(tr); });
+}
+function register(view){                   // S4.2 : har mahine ke pages dobara bante hain
+  var groups = {}, order = [];
+  orig.querySelectorAll('.pg').forEach(function(pg){
+    var m = pg.getAttribute('data-m');
+    if (!groups[m]) { groups[m] = []; order.push(m); }
+    groups[m].push(pg);
+  });
+  area.innerHTML = '';
+  var rpp = N / order.length;
+  order.forEach(function(m){
+    var pages = groups[m], rows = [];
+    pages.forEach(function(pg){ pg.querySelectorAll('tbody tr').forEach(function(tr){ rows.push(tr); }); });
+    var dates = rows[0].querySelectorAll('td.dt');
+    var size = pages[0].querySelectorAll('tbody tr').length;
+    for (var s = 0; s < view.length; s += size) {
+      var page = copy(pages[0]), body = page.querySelector('tbody');
+      var part = view.slice(s, s + size);
+      body.innerHTML = '';
+      part.forEach(function(i, n){
+        var tr = copy(rows[i]);
+        tr.querySelectorAll('td.dt').forEach(function(td){ td.remove(); });
+        tr.cells[0].textContent = s + n + 1;
+        dates.forEach(function(td){
+          var hol = td.classList.contains('hol');
+          if (hol && n > 0) return;
+          var c = copy(td); if (hol) c.rowSpan = part.length;
+          tr.appendChild(c);
+        });
+        body.appendChild(tr);
+      });
+      area.appendChild(page);
+    }
+  });
+  var all = area.querySelectorAll('.pg');
+  all.forEach(function(pg, i){ pg.querySelector('.d').lastElementChild.textContent = 'Page ' + (i + 1) + ' / ' + all.length; });
+}
+function sync(){
+  var s = state();
+  var total = orig.querySelector('.pg') ? null : N;
+  if (!s) return;
+  if (total === null) {
+    var ms = {}; orig.querySelectorAll('.pg').forEach(function(p){ ms[p.getAttribute('data-m')] = 1; });
+    total = N / Object.keys(ms).length;
+  }
+  if (s.n !== total) return;
+  var sig = s.view.join(',');
+  if (sig === last) return;
+  last = sig;
+  if (orig.querySelector('.pg')) { register(s.view); if (window.drawHol) drawHol(); }
+  else list(s.view);
+  if (window.pfit) pfit();
+}
+sync();
+setInterval(sync, 700);
+document.getElementById('pdfBtn').addEventListener('click', sync, true);
+document.getElementById('prBtn').addEventListener('click', sync, true);
+window.addEventListener('beforeprint', sync);
+})();
+</script>
+"""
+
+def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", photo=False, autofit=False, form_no=True, holidays=None, sync_key=""):
     """S4.2 ka PDF / Print (A4 Landscape). Har page alag banta hai, isliye badi list bhi sahi aati hai."""
     import html as _h
     _df = df_out.fillna("").astype(str).reset_index(drop=True)
@@ -4923,7 +5012,7 @@ def p4_att_print_html(df_out, title, dates, fname, session="", subtitle="", phot
                 + _date_cells(i) + "</tr>"
                 for i, row in enumerate(_page_rows))
             _pages.append(
-                '<div class="pg"><div class="hd">'
+                f'<div class="pg" data-m="{_chunk[0]:%Y%m}"><div class="hd">'
                 + ('<img class="logo l">' if _lg_l else '<div class="logo none"></div>')
                 + f'<div class="ttl"><div class="hi">{P67_COLLEGE_HI}</div><div class="en">{P67_COLLEGE_EN}</div>'
                 + (f'<div class="sub">{_h.escape(subtitle)}</div>' if subtitle else "")
@@ -5021,7 +5110,8 @@ async function mkpdf(){
 </script>
 """
     return (_html.replace("__LGL__", _lg_l or "").replace("__LGR__", _lg_r or "")
-                 .replace("__FNAME__", fname).replace("__PAGES__", "".join(_pages)))
+                 .replace("__FNAME__", fname).replace("__PAGES__", "".join(_pages))
+            ) + (P4_SYNC_JS.replace("__KEY__", sync_key) if sync_key else "")
 
 
 # ==========================================================
@@ -8480,7 +8570,7 @@ setTimeout(fit,400);
                     _p4_course, _p4_dur = p1_default_course_duration(_p4_course_in, _p4_dur_in)  # खाली हो तो default
                     _a2, _a3 = st.columns(2)
                     _p4_date = _a2.text_input("📅 Date", value=pd.Timestamp.now().strftime("%d/%m/%Y"), key="p4_date")
-                    _p4_sort = _a3.selectbox("↕️ Order", ["Master के क्रम में", "Name A → Z", "Form No. के क्रम में"], key="p4_sort")
+                    _p4_sort = _a3.selectbox("↕️ Order", ["Form No. के क्रम में", "Name A → Z", "Master के क्रम में"], key="p4_sort")
                     if _p4_sort == "Name A → Z":
                         _p4 = _p4.sort_values("Student Name", key=lambda c: c.str.lower()).reset_index(drop=True)
                     elif _p4_sort == "Form No. के क्रम में":
@@ -8488,11 +8578,11 @@ setTimeout(fit,400);
                     p3s_stats([(len(_p4), "👥 कुल students"), (_p4_date.strip() or "—", "📅 Date"), (_p4_sort, "↕️ Order")])
                     p3s_sec("📋 Attendance की सूची")
                     st.caption("🔎 हर कॉलम के नीचे के बॉक्स में टाइप करके सर्च करें, हेडर पर क्लिक करके Sort (▲/▼) करें।")
-                    render_inline_filter_table(_p4.assign(Signature=""), height=520)
+                    render_inline_filter_table(_p4.assign(Signature=""), height=520, sync_key="p4")
                     p3s_sec("📤 Export / Print")
                     _p4_title = "Attendance List" + (f" | Date: {_p4_date.strip()}" if _p4_date.strip() else "")
                     _p4_sub = f"{_p4_course} | {_p4_dur}"   # 🟢 label के बिना, सिर्फ़ Course | Duration
-                    p67_export_block(_p4, _p4_title, f"attendance_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p4_excel_download", sign=True, show_date=False, landscape=False, subtitle=_p4_sub)
+                    p67_export_block(_p4, _p4_title, f"attendance_list_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}", "p4_excel_download", sign=True, show_date=False, landscape=False, subtitle=_p4_sub, sync_key="p4")
                 with _t42:
                     _today = pd.Timestamp.now().date()
                     _b1, _b1d = st.columns([3, 1])
@@ -8503,7 +8593,7 @@ setTimeout(fit,400);
                     _r_course, _r_dur = p1_default_course_duration(_r_course_in, _r_dur_in)  # खाली हो तो default
                     _r_from = _b2.date_input("📅 किस Date से", value=_today, format="DD/MM/YYYY", key="p4r_from")
                     _r_to = _b3.date_input("📅 किस Date तक", value=_today + pd.Timedelta(days=14), format="DD/MM/YYYY", key="p4r_to")
-                    _r_sort = _b4.selectbox("↕️ Order", ["Master के क्रम में", "Name A → Z", "Form No. के क्रम में"], key="p4r_sort")
+                    _r_sort = _b4.selectbox("↕️ Order", ["Form No. के क्रम में", "Name A → Z", "Master के क्रम में"], key="p4r_sort")
                     _r_sy = _r_from.year if _r_from.month >= 7 else _r_from.year - 1
                     _r_session = _b5.text_input("🎓 Session", value=f"{_r_sy}-{(_r_sy + 1) % 100:02d}", key="p4r_session").strip()
                     _r_skip = conf_select("🚫 रविवार (Sunday) की date हटाएँ", value=False, key="p4r_skip_sunday")
@@ -8546,7 +8636,7 @@ setTimeout(fit,400);
                         p3s_stats([(len(_p4r), "👥 कुल students"), (len(_r_dates), "📅 कुल Dates"), (_r_pages, "📄 PDF के pages")])
                         p3s_sec("📋 P / A Register")
                         st.caption("✍️ Date वाले खाली box में teacher **P** (Present / उपस्थित) या **A** (Absent / अनुपस्थित) लिखें।")
-                        render_inline_filter_table(_r_view.assign(**{f"{d:%d-%m}": _r_hol.get(f"{d:%Y%m%d}", "") for d in _r_dates}), height=520)
+                        render_inline_filter_table(_r_view.assign(**{f"{d:%d-%m}": _r_hol.get(f"{d:%Y%m%d}", "") for d in _r_dates}), height=520, sync_key="p4r")
                         p3s_sec("📤 Export / Print")
                         _r_title = "Attendance Register"
                         _r_sub = f"{_r_course} | {_r_dur}"   # 🟢 label के बिना, सिर्फ़ Course | Duration
@@ -8558,10 +8648,10 @@ setTimeout(fit,400);
                                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                                key="p4r_excel_download", use_container_width=True)
                         with _x2:
-                            components.html(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo, autofit=_r_fit, form_no=_r_formno, holidays=_r_hol), height=56)
+                            components.html(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo, autofit=_r_fit, form_no=_r_formno, holidays=_r_hol, sync_key="p4r"), height=56)
                         st.caption(f"📄 PDF / 🖨️ Print A4 Landscape में बनता है — हर महीने का अलग page (एक page पर {_r_rpp} students)।")
                         if pprev_button("p4r"):                  # 👁️ Print / PDF Preview button
-                            components.html(pprev_wrap(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo, autofit=_r_fit, form_no=_r_formno, holidays=_r_hol), 1050), height=780, scrolling=True)
+                            components.html(pprev_wrap(p4_att_print_html(_p4r, _r_title, _r_dates, _r_fname, _r_session, subtitle=_r_sub, photo=_r_photo, autofit=_r_fit, form_no=_r_formno, holidays=_r_hol, sync_key="p4r"), 1050), height=780, scrolling=True)
 
         elif current_panel_id == "P5":
             st.markdown("""
