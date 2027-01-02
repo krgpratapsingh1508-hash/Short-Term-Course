@@ -101,7 +101,7 @@ def _p7_gemini_rows(data_url, prompt):
     # 🔎 Google se is key ke liye abhi chalne wale models ki live list (naam badal jaye to bhi chalega)
     try:
         _lr = _rq.get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
-                      headers={"x-goog-api-key": _key}, timeout=30)
+                      headers={"x-goog-api-key": _key}, timeout=10)
         if _lr.status_code == 200:
             _found = []
             for _mm in _lr.json().get("models", []):
@@ -110,23 +110,27 @@ def _p7_gemini_rows(data_url, prompt):
                 if ("generateContent" in (_mm.get("supportedGenerationMethods") or [])) and "flash" in _low \
                         and not any(_x in _low for _x in ("image", "tts", "live", "audio", "embed", "robotics", "computer")):
                     _found.append(_nm)
-            # lite wale baad me, baaki naya (bada naam) pehle
-            _found.sort(key=lambda _n: ("lite" in _n.lower(), _n), reverse=False)
-            _nolite = sorted([_n for _n in _found if "lite" not in _n.lower()], reverse=True)
-            _lite = sorted([_n for _n in _found if "lite" in _n.lower()], reverse=True)
-            _models = [_n for _n in (_nolite + _lite)] + [_m0 for _m0 in _models if _m0 not in _found]
+            # ⚡ pehle GEMINI_OCR_MODELS wale (jo is key par chalte hain), phir baaki naye flash
+            _pref = [_m0 for _m0 in GEMINI_OCR_MODELS if _m0 in _found or _m0.endswith("-latest")]
+            _rest = sorted([_n for _n in _found if _n not in _pref], key=lambda _n: ("preview" in _n, "lite" in _n))
+            _models = (_pref + _rest) or _models
     except Exception:
         pass
-    for _model in _models:
+    import time as _time
+    _end = _time.monotonic() + 90          # ⏱️ ek photo par kul 90 second se zyada nahi
+    for _model in _models[:3]:             # sirf 3 model try karo
+        _left = _end - _time.monotonic()
+        if _left < 5:
+            break
         _tried.append(_model)
         try:
             _r = _rq.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{_model}:generateContent",
                 headers={"x-goog-api-key": _key, "Content-Type": "application/json"},
-                json=_body, timeout=120,
+                json=_body, timeout=(10, min(45, _left)),
             )
         except Exception as _e:
-            _last = f"Gemini से connect नहीं हो पाया: {_e}"
+            _last = f"Gemini ने समय पर जवाब नहीं दिया ({_model}) — इंटरनेट जाँचकर 'दोबारा पढ़ें' दबाएँ। {type(_e).__name__}"
             continue
         if _r.status_code == 200:
             try:
