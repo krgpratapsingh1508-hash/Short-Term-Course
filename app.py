@@ -101,7 +101,7 @@ def _p7_gemini_rows(data_url, prompt):
     # 🔎 Google se is key ke liye abhi chalne wale models ki live list (naam badal jaye to bhi chalega)
     try:
         _lr = _rq.get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
-                      headers={"x-goog-api-key": _key}, timeout=10)
+                      headers={"x-goog-api-key": _key}, timeout=30)
         if _lr.status_code == 200:
             _found = []
             for _mm in _lr.json().get("models", []):
@@ -110,31 +110,23 @@ def _p7_gemini_rows(data_url, prompt):
                 if ("generateContent" in (_mm.get("supportedGenerationMethods") or [])) and "flash" in _low \
                         and not any(_x in _low for _x in ("image", "tts", "live", "audio", "embed", "robotics", "computer")):
                     _found.append(_nm)
-            # ⚡ pehle GEMINI_OCR_MODELS wale (jo is key par chalte hain), phir baaki naye flash
-            _pref = [_m0 for _m0 in GEMINI_OCR_MODELS if _m0 in _found or _m0.endswith("-latest")]
-            _rest = sorted([_n for _n in _found if _n not in _pref], key=lambda _n: ("preview" in _n, "lite" in _n))
-            _all = _pref + _rest
-            _big = [_n for _n in _all if "lite" not in _n]
-            _small = [_n for _n in _all if "lite" in _n]
-            _models = (_big[:4] + _small[:2]) or _models      # lite ki free limit alag hoti hai
+            # lite wale baad me, baaki naya (bada naam) pehle
+            _found.sort(key=lambda _n: ("lite" in _n.lower(), _n), reverse=False)
+            _nolite = sorted([_n for _n in _found if "lite" not in _n.lower()], reverse=True)
+            _lite = sorted([_n for _n in _found if "lite" in _n.lower()], reverse=True)
+            _models = [_n for _n in (_nolite + _lite)] + [_m0 for _m0 in _models if _m0 not in _found]
     except Exception:
         pass
-    import time as _time
-    _end = _time.monotonic() + 150         # ⏱️ ek photo par kul 150 second se zyada nahi
-    _limit = False
-    for _model in _models[:6]:
-        _left = _end - _time.monotonic()
-        if _left < 5:
-            break
+    for _model in _models:
         _tried.append(_model)
         try:
             _r = _rq.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{_model}:generateContent",
                 headers={"x-goog-api-key": _key, "Content-Type": "application/json"},
-                json=_body, timeout=(10, min(75, _left)),
+                json=_body, timeout=120,
             )
         except Exception as _e:
-            _last = f"Gemini ने समय पर जवाब नहीं दिया ({_model}) — इंटरनेट जाँचकर 'दोबारा पढ़ें' दबाएँ। {type(_e).__name__}"
+            _last = f"Gemini से connect नहीं हो पाया: {_e}"
             continue
         if _r.status_code == 200:
             try:
@@ -150,14 +142,11 @@ def _p7_gemini_rows(data_url, prompt):
             _last = "Gemini का कोई model नहीं मिला (आज़माए: " + ", ".join(_tried[:6]) + ") — GEMINI_API_KEY जाँचें या GEMINI_OCR_MODELS में सही नाम लिखें।"
             continue          # agla model try karo
         if _r.status_code == 429:
-            _limit = True
             _last = "Gemini की free limit (प्रति मिनट/दिन) अभी पूरी हो गई — थोड़ी देर बाद दोबारा कोशिश करें।"
             continue          # ho sakta hai is model ki free limit na ho, agla try karo
         if _r.status_code in (400, 401, 403):
             return None, f"Gemini key/request में समस्या ({_r.status_code}): {_r.text[:200]}"
         _last = f"Gemini error {_r.status_code}: {_r.text[:200]}"
-    if _limit:      # kisi bhi model ki limit lagi ho to yahi batao, photo baad me padhi jayegi
-        _last = "Gemini की free limit (प्रति मिनट/दिन) अभी पूरी हो गई — थोड़ी देर बाद दोबारा कोशिश करें।"
     return None, _last
 
 
@@ -5623,10 +5612,6 @@ def p2_auto_read_phone(items):
         st.session_state["p2_parsed_df"] = pd.DataFrame(_kept) if _kept else None
         st.session_state.pop("p2_review_editor", None)
 
-    import time as _time
-    if _time.time() < st.session_state.get("p2_limit_until", 0):
-        _new = []          # limit ke baad 60 second tak nayi request nahi
-
     if len(_kept) != len(_rows) or (_new and len(_kept) < P2_BATCH):   # delete hui photo ki row hatao / nayi padho
         _commit()
         for _f in _new:
@@ -5634,9 +5619,6 @@ def p2_auto_read_phone(items):
                 break
             with st.spinner(f"📖 {_f['name']} से फॉर्म पढ़ रहे हैं..."):
                 _rec, _err = p2_ocr_form_image(p2_image_to_data_url(_f["bytes"], _f["mime"]))
-                if _err and "free limit" in _err:      # ye aur baaki photo line me hi rahen
-                    st.session_state["p2_limit_until"] = _time.time() + 60
-                    break
                 if not _err and any(str(_rec.get(k, "")).strip() for k in ("Form No.", "Applicant Name (English)", "Mobile No.")):
                     _kept.append(p2_fix_hindi_names([{"Source File": _f["name"], **_rec}])[0])
                     _commit()
@@ -5647,11 +5629,6 @@ def p2_auto_read_phone(items):
     _wait = sum(1 for f in items if f["id"] not in _done)
     if _wait:
         st.info(f"⏳ {_wait} photo बाकी हैं — नीचे वाले form P3 में भेजते ही अगले अपने आप पढ़े जाएँगे।")
-    if _wait and st.session_state.get("p2_limit_until", 0):
-        st.warning("⏳ Gemini की free limit पूरी हुई है। Photo सुरक्षित line में हैं — 1 मिनट बाद नीचे का बटन दबाएँ।")
-        if st.button("▶️ बाकी photo पढ़ें", key="p2_limit_resume"):
-            st.session_state["p2_limit_until"] = 0
-            st.rerun()
     _in_table = {r.get("Source File") for r in _kept}
     _lost = [f["id"] for f in items if f["id"] in _done and f["name"] not in _in_table
              and f["id"] not in st.session_state.get("p2_auto_failed", {})]
